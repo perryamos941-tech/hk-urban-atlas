@@ -1,10 +1,10 @@
 # HK Urban Atlas · 香港未來發展地圖
 
-V0.3 Beta 2D.1-B.2 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。簡化底圖及地名為 2026 年 12 月 14 日快照。
+V0.3 Beta 2D.2 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。簡化底圖及地名為 2026 年 12 月 14 日快照。
 
 ## 使用及部署
 
-以 Python 3.12 執行 `python -m http.server 8000 -d site`，瀏覽 http://localhost:8000/ 。GitHub Pages 採用 GitHub Actions。推送 main 時驗證倉庫快照，手動或每日香港時間約 06:37 排程時重新下載及驗證。只有 site 目錄上線。排程不會把新資料寫回 Git，倉庫快照為初版基準。後續推送須先用最新資料重建，以免回退。
+以 Python 3.12 執行 `python -m http.server 8000 -d site`，瀏覽 http://localhost:8000/ 。GitHub Pages 採用 GitHub Actions。推送 main 時驗證倉庫快照，手動或每日香港時間約 06:37 排程時重新下載及驗證。只有 site 目錄上線。排程及手動更新通過驗證後，將公開工程快照、按月分組的 changes.json 及雜湊清單 manifest.json 一併提交到 main，再部署同一批資料。提交失敗會停止部署。開發前先同步 main。
 
 安裝 `python -m pip install -r requirements.txt`，執行 `python build.py` 及 `python verify.py`。下載失敗、資料大幅減少、出現未知欄位於成品或必要署名缺失時停止部署。若授權失效，先在 Pages 取消發布，再把 registry.json 的對應項目設為 SUSPENDED，重建及驗證後才恢復。歷史 Git、舊下載或第三方快取不會自動刪除。
 
@@ -24,3 +24,9 @@ V0.3 Beta 2D.1-B.2 公開測試版。只提供已接入的政府工程及房屋�
 
 ### 詳細地圖
 © Map from Lands Department · 香港特別行政區政府地政總署 · CSDI [地形圖](https://portal.csdi.gov.hk/csdi-webpage/apidoc/TopographicMapAPI)及[繁體中文標籤](https://portal.csdi.gov.hk/csdi-webpage/apidoc/MapLabelAPI)。自動模式於第 14 級起顯示，亦可選擇詳細模式（第 10 至 20 級）或簡圖。圖塊按視窗直接向官方服務請求，不打包或批量下載。標籤及建築輪廓由官方提供，並非測量或通行權證明。若載入失敗可按重試。搜尋詞不傳送給地圖服務，但服務會收到 IP 及可視範圍的圖塊編號。
+
+### Beta 2D.2
+
+2026-12-14 22:23 香港時間的 1,207 項工程為比較基準。時間代表本站觀察時間。來源缺項會保留為待核實，不能單憑缺項判定已落成。測試可執行 `python journal_test.py`。地址及座別只顯示索引內可辨識的紀錄，距離按圖示位置估算。
+
+收藏、備註、關注範圍和最近搜尋留在瀏覽器，清除網站資料前請在「更多」匯出備份，備份含私人資料。關注提示在網站內顯示。分享網址可包含地圖中心、選定位置、範圍和篩選，傳送前請核對。簡繁搜尋與 QR 碼使用 site/vendor.js 內的 OpenCC 字典及 qrcode-generator，授權資訊見檔案內文。

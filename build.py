@@ -109,6 +109,7 @@ def refs(k,raw):
 def run():
  keys=[i for k in approved for i in inputs(k)]
  with ThreadPoolExecutor(3) as pool:raw=dict(zip(keys,pool.map(obtain,keys)))
+ completed={};states={}
  records=[];latest='—';stats={}
  for k in approved:
   if k in ("los","north"):continue
@@ -123,7 +124,11 @@ def run():
   before=len(records)
   for r in rows.values():
    if k=='water' and ('WIN' in r['title'] or '智管' in r['title']):continue
-   if r['phase'] in ('done','stale') or not r['g']:continue
+   if not r['g']:continue
+   if r['phase'] in ('done','stale','withdrawn'):
+    rec=project(k,r);states[rec['pid']]=r['phase']
+    if r['phase']=='done':completed[rec['pid']]=rec
+    continue
    facilities.apply(r)
    if k=='walk':
     r['tags']=['行人交通'];r['facilities']={'行人交通':['工程類型',r['title'].split(' · ')[0]]}
@@ -144,8 +149,9 @@ def run():
  for r in records:scrub(encode({k:v for k,v in r.items() if k not in ('g','url','pid')}))
  dest=site/'projects.json'
  if dest.exists():
-  prev=json.loads(dest.read_text())['records']
+  previous=json.loads(dest.read_text());prev=[i for i in previous['records'] if i['phase'] not in ('stale','done','withdrawn')]
   for k in approved:require(sum(i['origin']==k for i in records)>=.8*sum(i['origin']==k for i in prev),'abnormal count')
  print('total',len(records),day)
- dest.write_text(payload)
+ from journal import save
+ save(site,out,previous,completed,states)
 if __name__=='__main__':run()

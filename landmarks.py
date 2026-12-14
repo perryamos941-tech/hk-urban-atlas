@@ -4,6 +4,7 @@ from pathlib import Path
 source='https://www.als.gov.hk/data/ALS-GeoJSON.zip'
 def tidy(s):return ' '.join(unicodedata.normalize('NFKC',s or '').split())
 def build(path):
+ towers=collections.defaultdict(set)
  groups=collections.defaultdict(set)
  with zipfile.ZipFile(path) as z:
   files=[n for n in z.namelist() if n.startswith('als_addresses_(') and n.lower().endswith(('.json','.geojson'))]
@@ -23,12 +24,18 @@ def build(path):
     if re.search(r'[<>@]|\d{8}|\b[A-Z]\d{6}\(',name+en+street+eng):continue
     x,y=f['geometry']['coordinates'][:2]
     if 113.7<x<114.6 and 22.13<y<22.61:groups[name,en,street,num,eng].add((y,x))
+    b=tidy(c.get('BuildingName'));ph=tidy(c.get('ChiEstate',{}).get('ChiPhase',{}).get('PhaseName',''))
+    if re.fullmatch(r'(?:第)?[A-Z0-9一二三四五六七八九十百東西南北-]{1,6}[座幢棟](?:\([0-9A-Z]{1,4}\))?',b) and 113.7<x<114.6 and 22.13<y<22.61:
+     if not re.fullmatch('第?[一二三四五六七八九十0-9A-Z]{1,5}期',ph):ph=''
+     towers[name,en,street,num,eng].add((ph+b,y,x))
  out=[]
  for (name,en,st,num,eng),pts in sorted(groups.items()):
   y,x=[sum(t)/len(t) for t in zip(*sorted(pts))]
   if any(math.hypot(a-y,b-x)>.008 for a,b in pts):continue
   alias=' · '.join(filter(None,[en,st+(num+'號' if num else ''),(num+' '+eng.title()).strip()]))
-  out.append([name,round(y,6),round(x,6),'屋苑／地標',alias])
+  row=[name,round(y,6),round(x,6),'屋苑／地標',alias]
+  if towers[name,en,st,num,eng]:row.append(sorted(towers[name,en,st,num,eng]))
+  out.append(row)
  return out
 if __name__=='__main__':
  out=build(sys.argv[1])

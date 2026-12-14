@@ -1,0 +1,79 @@
+:root{--bg:#fff;--ink:#16383f;--muted:#455f67;--soft:#edf5f3;--rim:#d5e5e4;--accent:#00675f}
+#workspace{width:min(470px,94vw);max-height:85dvh;border:0;color:var(--ink);background:var(--bg);padding:0;border-radius:16px;box-shadow:0 15px 60px #071e3b38;overflow:auto;overflow-wrap:anywhere}
+#workspace::backdrop{background:#0c273979}
+#workspace header{position:sticky;top:0;z-index:2;background:#103744;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 18px;height:55px;font-size:17px}
+#workspace header button{color:white;background:none;font-size:24px}
+#workspace section{padding:16px 20px 22px}
+#workspace h3{margin:10px 0;font-size:16px}
+#workspace article{border-block-start:1px solid var(--rim);padding:12px 0}
+#workspace small,#workspace label,.nearCount{color:var(--muted);font-size:13px}
+#workspace p{margin:5px 0 12px;white-space:pre-wrap}
+#workspace input:not([type=checkbox]),#workspace textarea,#workspace select,#activity select,#dates input{color:var(--ink);background:var(--bg);border:1px solid var(--rim);border-radius:8px;display:block;width:100%;margin:5px 0 13px;padding:10px;font:inherit;font-size:16px}
+#workspace fieldset{border:1px solid var(--rim);border-radius:10px;display:grid;grid-template-columns:1fr 1fr;padding:8px;margin:8px 0 15px}
+#workspace fieldset label{display:flex;align-items:center;gap:5px;min-height:40px}
+#workspace input[type=checkbox]{accent-color:#00796e}
+#workspace section button,.actions a,.actions button,#cardActions button,.chip,#grip button{display:inline-block;background:var(--soft);color:var(--accent);font-size:14px;font-weight:600;padding:9px 12px;border-radius:8px;margin:2px;line-height:1.4;text-decoration:none}
+#workspace section button.primary,#cardActions button:first-child{background:#006d63;color:#fff}
+#workspace section button:hover,#cardActions button:hover,.chip:hover{box-shadow:inset 0 0 0 1px #159b88}
+#qr svg{display:block;background:white;max-width:100%;width:270px;height:auto;margin:15px auto 0}
+#activity{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#activity select,#dates input{min-width:0;padding:8px;font-size:13px;margin:0 0 10px}
+#dates{display:flex;gap:3px}
+#areaBox{margin-bottom:9px}
+#notice{position:fixed;top:70px;left:50%;transform:translateX(-50%);padding:12px 17px;background:#0c4445;color:white;z-index:5000;width:max-content;max-width:88vw;box-shadow:0 4px 20px #14282142;border-radius:10px}
+.nearCount{display:block;font-size:12px;margin:-3px 0 6px 28px}
+.blocks{margin:0 0 8px 26px}.blocks summary{font-size:13px}
+.radii{display:grid;grid-template-columns:repeat(4,1fr);margin-top:4px}
+.radii button{white-space:nowrap;min-width:45px}
+#nearby .actions button{padding:5px 8px;font-size:12px}
+#detail .row{gap:10px}
+#detail h2{line-height:1.4}
+#cardActions{display:flex;margin-bottom:10px;gap:6px}
+#cardActions button{flex:1;margin:0}
+.eta{display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--soft);color:var(--ink);margin:10px 0;border-radius:10px}
+#detail .eta strong{font-size:18px}
+.distance{font-size:13px;color:var(--muted)}
+.newsline{padding:8px;border-left:3px solid #c78c18;background:var(--soft)}
+#grip{display:none}
+.updateFlag{background:#175bad;color:white;font:bold 10px/16px system-ui;padding:1px 5px;border-radius:7px;white-space:nowrap}
+.updateFlag.new{background:#007354}.updateFlag.start{background:#73329f}.updateFlag.delay{background:#a94500}.updateFlag.done{background:#47545a}.updateFlag.early{background:#006479}
+.leaflet-marker-icon>.updateFlag{position:absolute;left:65%;top:-10px;box-shadow:0 0 0 1px white;pointer-events:none}
+.petal{display:grid;place-items:center;background:white;border:2px solid #50747d;border-radius:50%;box-shadow:0 2px 9px #1237}
+.selected .leaflet-marker-pane .marker{opacity:.63}
+.dark{color-scheme:dark;--bg:#17232d;--soft:#233743;--ink:#e8f0f2;--muted:#b7cdd2;--rim:#415663;--accent:#69dfcb}
+.dark body{--teal:var(--accent);--bd:var(--rim);background:#101820;color:var(--ink)}
+.dark :is(aside,.floating,dialog,#detail,#group,#boot,.field,select,textarea,input,.listitem,.placeItem,.tabs,.line,.field:focus-within,#detail .row:first-child){background:var(--bg)!important;color:var(--ink)!important;border-color:var(--rim)!important}
+.dark :is(#side,#workspace,#detail,#group,#info,#basePanel,#areaSearch,#count) :is(small,summary,label,p,b,strong,em,span,button,h2,h3,a,div){color:var(--ink)}
+.dark :is(#side,#workspace,#detail,#group,#info,#basePanel,#areaSearch,#count) :is(.text,.tabs .on,a,.chip,summary){color:var(--accent)!important}
+.dark :is(.history,.audit,.proof,.note,.brief,.pill,.related,.chip,.section button,#focus button,.radii button,.row button,.flag,.prefs7,#foot,#facNote,.listitem:hover,.placeItem:hover,.line:hover,.pressed,#key,.subhead,.switch,.tag,.tags span,.actions button){background:var(--soft)!important;color:var(--ink)!important}
+.dark :is(#focus,#tools,.radii,.section) button:is(.pressed,[aria-pressed=true]){background:#00685f!important;color:#fff!important}
+.dark :is(#side,#detail,#group,.floating) button{border-color:var(--rim)}
+.dark #map:not(.detailed){background:#163849}
+.dark #map:not(.detailed) :is(.leaflet-sketch-pane,.leaflet-extraRoads-pane){filter:invert(.87) hue-rotate(170deg) saturate(.68)}
+.dark #map:not(.detailed) .label{background:#17232dd9;color:#d7e8ed;text-shadow:none}
+.dark .leaflet-marker-icon .zoomName{color:#17363c;background:#fff}
+.dark #map{color-scheme:light}
+@media(max-width:760px){
+ main{height:calc(var(--available,100dvh) - 54px)}
+ header .tools button:not(:last-child){display:none}
+ #mobile{display:grid;grid-template-columns:repeat(5,1fr);width:min(94%,388px);padding:3px;border-radius:16px}
+ #mobile button{font-size:13px;min-width:0;min-height:44px;padding:8px 1px;color:white;border-right:1px solid #ffffff30}
+ #mobile button:last-child{border:0}
+ #mobile.floating{background:#103744!important}
+ aside.open{height:min(84%,735px);max-height:100%}
+ aside.open:has(#q:not(:placeholder-shown)){height:98%}
+ aside.open:has(#q:focus) #foot{display:none}
+ #results{min-height:0}
+ #grip{display:flex;justify-content:space-between;touch-action:none;position:sticky;top:-13px;z-index:3;background:var(--bg);padding:3px 0;align-items:center}
+ #grip:before{content:'';position:absolute;height:5px;width:42px;background:#8da7a9;border-radius:4px;left:calc(50% - 21px);top:14px}
+ #grip button{font-size:12px;padding:7px 10px}
+ #detail[data-sheet]{height:48%;max-height:88%;overscroll-behavior:contain;padding-bottom:30px}
+ #detail[data-sheet="2"]{height:86%}
+ #detail[data-sheet="0"]{height:max(146px,20%);overflow:hidden}
+ #detail[data-sheet="0"] h2{font-size:15px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #detail[data-sheet="0"] #cardActions{display:none}
+ #detail .close{height:34px;width:34px}
+ .leaflet-marker-icon:has(.marker):before{content:'';position:absolute;width:44px;height:44px;left:50%;top:50%;transform:translate(-50%,-50%)}
+ .tools small{display:none}
+}
+.dark .floating button:is(:hover,:focus-visible){background:#324d5b!important;color:#fff!important}
