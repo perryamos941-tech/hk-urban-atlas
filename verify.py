@@ -1,0 +1,47 @@
+from build import *
+def verify():
+ require({p.name for p in site.iterdir()}==set('index.html atlas.js osm.json zones.json projects.json'.split()),'unexpected files')
+ for p in site.iterdir():
+  require(not p.is_symlink() and p.is_file(),'asset')
+  t=p.read_text()
+  require(not re.search(r'PRIVATE_CANARY|TPB_PRIVATE|@[^\s@<>"\']+\.(?:com|hk)\b|HTTP 403|\.sqlite|BEGIN PRIVATE KEY|ghp_[a-z0-9]{24}|A/[A-Z]+-[A-Z]+/[0-9]+',t,re.I),'leak')
+ out=json.loads((site/'projects.json').read_text())
+ m=out['meta'];rows=out['records']
+ require(set(out)=={'meta','records'} and set(m)==set('policies checked latest sales north sources decisions'.split()),'metadata')
+ require(not m['sales'] and not m['decisions'] and m['policies']==approved and set(m['sources'])==set(approved)-{'north','los'},'registry or source drift')
+ require(('north' in approved)==bool(m['north']),'north')
+ for obj in m['north']:require(set(obj)=={'title','geo','hectares','url'} and obj['url']==approved['north']['url'],'boundary')
+ require(len({x['pid'] for x in rows})==len(rows)>0,'ids')
+ for r in rows:
+  k=r['origin']
+  require(k in approved and r['url']==approved[k]['url'] and r['publisher']==approved[k]['provider'],'provenance')
+  require(set(r)<=allowed|set('origin pid accuracy publisher url openSpace'.split()),'field')
+  require(re.fullmatch('p-[a-f0-9]{24}',r['pid']) and r['g'] and r['districts'] and set(r['districts'])<=zones.keys(),'invalid record')
+  require(r['phase'] in 'approved consent started build plan forecast'.split(),'status')
+  require(all(set(g)=={'coordinates','type'} and box(113.7,22.1,114.6,22.61).covers(shape(g)) for g in r['g']),'location')
+  scrub(encode({f:v for f,v in r.items() if f not in ('g','url','pid')}))
+  if 'openSpace' in r:require(k=='ho' and 'los' in approved and r['openSpace']['url']==approved['los']['url'],'space')
+ require('ODbL 1.0' in (site/'osm.json').read_text(),'licence')
+ for x in ['DATA.GOV.HK','CSDI','OpenStreetMap contributors','ODbL 1.0','Volodymyr Agafonkin']:
+  require(x in (site/'index.html').read_text()+(site/'atlas.js').read_text(),'credits')
+ print('PASS',len(rows),len(m['north']),sum('facilities' in r for r in rows))
+def tests():
+ for v in ('PRIVATE_CANARY','a@example.org','A123456(0)','9123 4567','HTTP 403'):
+  try:scrub(v)
+  except ValueError:continue
+  raise ValueError('negative test')
+ for k in ('unknown','tp','rail','mall','sales'):
+  try:project(k,{'pid':'test'})
+  except ValueError:continue
+  raise ValueError('disallowed origin')
+ for k in approved:
+  require('applicant' not in project(k,dict(pid='x',title='example',applicant='PRIVATE_CANARY')),'field leak')
+  break
+ if 'work' in approved:
+  obj={'listing':dict(projectCode='TEST-123',projectTitle='驗收測試',easting=835000,northing=820000,projectType='社福',scheduledProjectCompletion='2030',scheduledProjectStart='2027',buildingType='學校',contact='PRIVATE_CANARY')}
+  r=sources('work',{'newwork':encode([obj])},{},zones)['ac-TEST-123']
+  require('PRIVATE_CANARY' not in encode(project('work',r)),'new field')
+ try:sources('ce',{'cedata':'{"features":[]}', 'cecount':'{"count":10}'},{},zones)
+ except ValueError:return
+ raise ValueError('incomplete feed')
+if __name__=='__main__':tests();verify()

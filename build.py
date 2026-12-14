@@ -1,0 +1,151 @@
+from tracking import *
+import facilities,datetime,subprocess,sys,os
+from pathlib import Path
+from shapely.geometry import box,mapping
+from pyproj import Transformer
+from concurrent.futures import ThreadPoolExecutor
+root=Path(__file__).resolve().parent
+os.chdir(root)
+site=root/'site'
+reg=json.loads(Path('registry.json').read_text())
+feeds=json.loads(Path('feeds.json').read_text())
+approved={k:v for k,v in reg.items() if v.get('status')=='APPROVED'}
+zones={k:shape(g) for k,g in json.loads((site/'zones.json').read_text()).items()}
+require(len(zones)==18,'districts')
+def obtain(k):
+ url=feeds[k]
+ require(url.startswith(('https://portal.csdi.gov.hk/server/','https://www.archsd.gov.hk/tc/psi/')),'unexpected endpoint')
+ if '--fixture' in sys.argv:return Path('../raw',k).read_bytes()
+ return subprocess.check_output(['curl','-fsS','--retry','2','--max-time','120','--max-filesize','20000000',url])
+def inputs(k):
+ if k=='bd':return [p+str(n) for n in range(53,57) for p in ('bd','cnt')]
+ if k in ('work','plan'):return ['new'+k]
+ return [k+'data',k+'count']
+def sources(k,raw,old,zones):
+ results={}
+ if k in ['work','plan']:
+  tr=Transformer.from_crs(2326,4326,always_xy=True)
+  for a in json.loads(raw['new'+k]):
+   p=a['listing'];code=p['projectCode'];pid='ac-'+code;t=clean(p['projectTitle'])
+   require(t and re.fullmatch('[A-Za-z0-9-]+',code) and pid not in results,'invalid code')
+   east,north=[[float(piece.strip().split()[0]) for piece in str(p[col]).split(';') if piece.strip()] for col in ('easting','northing')]
+   require(len(east)==len(north)>0,'unpaired coordinates')
+   geom=[];ds=[]
+   for x,y in [tr.transform(a,b) for a,b in zip(east,north)]:
+    names=[n for n,v in zones.items() if v.covers(Point(x,y))]
+    require(names,'outside districts '+pid);ds.extend(names)
+    geom.append(dict(type='Point',coordinates=[round(x,7),round(y,7)]))
+   ds=sorted(set(ds))
+   results[pid]=dict(pid=pid,title=t,category='ac',phase='build' if k=='work' else 'plan',url=approved[k]['url'],publisher='建築署',label=code+' · '+p['projectType'],period=p['scheduledProjectCompletion'],start=p['scheduledProjectStart'],g=geom,districts=ds,buildingType=clean(p['buildingType']))
+ else:
+  f=json.loads(raw[k+'data']);a=f['features']
+  require(len(a)==json.loads(raw[k+'count'])['count'] and not f.get('exceededTransferLimit'),'incomplete layer')
+  for item in a:
+   g=json.loads(encode(mapping(shape(item['geometry']))));s=shape(g);p=item['properties'];ds=sorted([n for n,z in zones.items() if z.intersects(s)])
+   require(not s.is_empty and ds and box(113.7,22.1,114.6,22.61).covers(s),'bad geometry')
+   template=approved[k];url=template['url'];period=units=None;phase='forecast';label='';alias=[]
+   if k=='rd':
+    id=p['URL'].split('/')[-2].replace('6087th','6087ti');pid='rd-'+id
+    require(re.fullmatch('[a-zA-Z0-9_-]+',id),'bad road id')
+    label=p['ProjectName'];title=label;phase={'1':'plan','2':'build','3':'done'}[str(p['Status'])]
+    if pid in results:
+     r=results[pid];require(r['phase']==phase,'road conflict');r['g'].append(g);r['districts']=sorted(set(r['districts']+ds));continue
+   elif k=='ce':
+    title=p['Traditional_Chinese_Title'];label=p['ProjectCode'].strip();alias=[p['English_Title']];phase={'Completed':'done','Under Construction':'build','Under Planning':'plan'}[p['CategoryID']]
+   elif k in ['ho','ha']:
+    title=p.get('PROJECT_TITLE_TC') or p['Project_Title_TC'];alias=[p.get('PROJECT_TITLE_EN') or p.get('Project_Title_EN')];period=p['COMPLETION_YEAR'];units=p['ESTIMATED_FLAT_NUMBER'];label=p['DISTRICT_COUNCIL_DISTRICTS_TC']+' · '+p['HOUSING_TYPE_TC']
+   elif k=='de':
+    title=p['Site_tc'];alias=[p['Site_en']];phase='plan';label=p['Status_tc'];period=p['Estimated_Land_Availability_Year_tc'];u=str(p['Estimated_Flat_Number_About']).replace(',','');units=int(u) if u.isdigit() else None
+   elif k in ('walk','noise'):
+    label=clean(p['ProjectName'])
+    prefix={'UA':'無障礙通道','WC':'行人通道上蓋','DF':'地區行人設施','HEL':'斜坡扶梯及升降機'}[p['ProjectType']] if k=='walk' else '隔音屏障'
+    title=prefix+' · '+label;phase={'1':'plan','2':'build','3':'done'}[str(p['Status'])]
+   elif k=='water':
+    title=clean(p['PROJECT'].split(' / ')[-1]);phase={'UC':'build','C':'done'}[p['PROGRESS']]
+   else:raise ValueError('unregistered')
+   if k!='rd':pid=k+'-'+digest(p['URL'] if k in ('walk','noise') else label if k=='ce' else [title,label])
+   if pid in results:pid+='-'+digest(g)
+   require(pid not in results and title,'conflict')
+   results[pid]=dict(pid=pid,title=clean(title),label=clean(label),phase=phase,category=k,period=period,flats=units,g=[g],districts=ds,aliases=alias)
+ return results
+allowed=set('title label phase category period flats start g districts events aliases units tags facilities'.split())
+def project(k,r):
+ require(k in approved,'unapproved')
+ item={key:r[key] for key in allowed if r.get(key)!=None}
+ if k=='bd':item['aliases']=[item['title'].split(' · ',1)[-1]]
+ item.update(origin=k,pid='p-'+digest([k if k not in ('work','plan') else 'ac',r['pid']]),accuracy='B',publisher=approved[k]['provider'],url=approved[k]['url'])
+ return item
+def scrub(s):
+ require(not re.search(r'@|[A-Za-z]{1,2}\d{6}\([\dAa]\)|(?<!\d)[2356789][0-9]{3}[ -]?\d{4}(?!\d)|<script|javascript:|\.pdf\b|HTTP 403|A/[A-Z]+-[A-Z]+/[0-9]+|PRIVATE_CANARY',s,re.I),'sensitive string')
+from pyproj import Geod
+geo=Geod(ellps='WGS84')
+def associate(homes,spaces):
+ pairs={};claimed={}
+ for lid,x in spaces.items():
+  if x['phase']!='plan':continue
+  opts=[h for h in homes.values() if not h.get('missing') and h.get('period')==x['year'] and ''.join(h['title'].split())==''.join(x['title'].split())]
+  if len(opts)!=1:continue
+  h=opts[0];pts=[pt for g in h['g'] for pt in (g['coordinates'] if g['type']=='MultiPoint' else [g['coordinates']])]
+  d=min(geo.inv(*a,*b)[2] for a in pts for b in x['geo']['coordinates'])
+  if d<=100:claimed.setdefault(h['pid'],[]).append((lid,d))
+ for pid,cases in claimed.items():
+  if len(cases)==1:
+   lid,d=cases[0];pairs[pid]={**spaces[lid],'distance':round(d)}
+ return pairs
+def refs(k,raw):
+ rows=json.loads(raw[k+'data'])
+ require(not rows.get('exceededTransferLimit') and len(rows['features'])==json.loads(raw[k+'count'])['count']>0,'partial reference data')
+ out={}
+ for i,f in enumerate(rows['features']):
+  p=f['properties'];g=shape(f['geometry'])
+  require(g.is_valid and box(113.7,22.1,114.6,22.61).covers(g),'bad reference')
+  if k=='north':
+   name=clean(p['Name_Chi']);scrub(name)
+   out[i]=dict(title=name,geo=mapping(g),hectares=round(float(p['Area_ha']),1),url=approved[k]['url'])
+  elif p['OS_STATUS']=='Planned':
+   require(p['OS_TYPE'] in ('PUBLIC','ANCILLARY'),'unknown type')
+   out[i]=dict(phase='plan',year=p['COMPLETION_YEAR'],title=clean(p['BLDG_CHTNM']),geo=mapping(g),usage=p['OS_TYPE'],url=approved[k]['url'],asof=datetime.datetime.fromtimestamp(p['LAST_UPDATE']/1000,datetime.timezone(datetime.timedelta(hours=8))).date().isoformat())
+ return out
+def run():
+ keys=[i for k in approved for i in inputs(k)]
+ with ThreadPoolExecutor(3) as pool:raw=dict(zip(keys,pool.map(obtain,keys)))
+ records=[];latest='—';stats={}
+ for k in approved:
+  if k in ("los","north"):continue
+  if k=='bd':
+   events={}
+   for n in range(53,57):
+    events.update(parse(n,raw['bd'+str(n)].decode('utf8'),json.loads(raw['cnt'+str(n)])['count']))
+   latest=max(e['date'] for e in events.values())
+   rows=projects(*join(events,{}),{},zones,latest)
+  else:rows=sources(k,raw,{},zones)
+  stats[k]=dict(status='ok',days=120,period=latest if k=='bd' else '',basis='月報')
+  before=len(records)
+  for r in rows.values():
+   if k=='water' and ('WIN' in r['title'] or '智管' in r['title']):continue
+   if r['phase'] in ('done','stale') or not r['g']:continue
+   facilities.apply(r)
+   if k=='walk':
+    r['tags']=['行人交通'];r['facilities']={'行人交通':['工程類型',r['title'].split(' · ')[0]]}
+   records.append(project(k,r))
+  print(k,len(records)-before)
+ require(len({x['pid'] for x in records})==len(records),'duplicate')
+ north=list(refs('north',raw).values()) if 'north' in approved else []
+ if 'los' in approved:
+  homes={r['pid']:r for r in records if r['origin']=='ho'}
+  for pid,v in associate(homes,refs('los',raw)).items():
+   r=homes[pid];r['openSpace']={t:v[t] for t in ['usage','url','asof']}
+   name='附屬休憩用地' if v['usage']=='ANCILLARY' else '公眾休憩用地'
+   r['tags']=[name];r['facilities']={name:['房委會規劃用途',v['usage']]}
+ day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
+ out=dict(records=records,meta=dict(checked=day,latest=latest,sales=[],north=north,sources=stats,decisions={},policies=approved))
+ payload=encode(out)
+ scrub(encode(dict(out['meta'],north=[])))
+ for r in records:scrub(encode({k:v for k,v in r.items() if k not in ('g','url','pid')}))
+ dest=site/'projects.json'
+ if dest.exists():
+  prev=json.loads(dest.read_text())['records']
+  for k in approved:require(sum(i['origin']==k for i in records)>=.8*sum(i['origin']==k for i in prev),'abnormal count')
+ print('total',len(records),day)
+ dest.write_text(payload)
+if __name__=='__main__':run()

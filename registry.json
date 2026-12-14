@@ -1,0 +1,156 @@
+{
+  "walk": {
+    "name": "行人設施",
+    "provider": "路政署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-hyd-csdi-walkability-projects",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "noise": {
+    "name": "隔音屏障",
+    "provider": "路政署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-hyd-csdi-retrofitting-of-noise-barrier-projects",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "water": {
+    "name": "水務基建",
+    "provider": "水務署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-wsd-wsd9-major-infrastructure-projects",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "ho": {
+    "name": "房委會房屋",
+    "provider": "房委會",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-housing-hcp-hcp-ha",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "ha": {
+    "name": "房協房屋",
+    "provider": "房協",
+    "url": "https://data.gov.hk/tc-data/dataset/hkhs-hkhs-hkhs-hcp",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "de": {
+    "name": "長遠公營房屋用地",
+    "provider": "發展局",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-devb-house-house",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "ce": {
+    "name": "土地發展及基建",
+    "provider": "土木工程拓展署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-cedd-csu-cedd-major-projects",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "rd": {
+    "name": "道路及橋隧",
+    "provider": "路政署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-hyd-csdi-road-projects",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "plan": {
+    "name": "建築署規劃",
+    "provider": "建築署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-archsd-archsddata-cpup",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "work": {
+    "name": "建築署施工",
+    "provider": "建築署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-archsd-archsddata-cpuc",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "bd": {
+    "name": "屋宇署月報四表",
+    "provider": "屋宇署",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-bd-opendata-monthly-digests",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "north": {
+    "name": "北都研究界線",
+    "provider": "發展局",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-devb-nmco-nmco",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  },
+  "los": {
+    "name": "房屋休憩用地",
+    "provider": "房委會",
+    "url": "https://data.gov.hk/tc-data/dataset/hk-housing-los-los",
+    "terms": [
+      "https://data.gov.hk/en/terms-and-conditions",
+      "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+    ],
+    "status": "APPROVED",
+    "scope": "選定工程事實、位置及標明推算的設施分類",
+    "reviewed": "2026-12-14"
+  }
+}
