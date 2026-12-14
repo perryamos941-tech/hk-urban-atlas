@@ -9,13 +9,114 @@ function stageName(r){return r.missing?'來源缺項 · 待核實':r.application
 function tint(r){return byStage?pal[phaseKey(r)]:cats[r.category][1]}
 function colour(b){byStage=b;$('kind').setAttribute('aria-pressed',!b);$('stage').setAttribute('aria-pressed',b);closeD();render()}
 let enabled=new Set(keys),mode=0,rail=false,shown=[],matches=[],near=null,focusId=null;
-const map=L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:1,minZoom:8,maxZoom:19,attributionControl:false,maxBounds:[[21.89,113.43],[22.85,114.84]],preferCanvas:true});
+const map=L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:1,minZoom:8,maxZoom:20,attributionControl:false,maxBounds:[[21.89,113.43],[22.85,114.84]],preferCanvas:true});
 function home(){closeD();map.fitBounds([[22.17,113.84],[22.56,114.405]],{paddingTopLeft:[12,58],paddingBottomRight:[12,mob()?92:32],animate:false})}
 L.control.attribution({prefix:false}).addTo(map).addAttribution('香港特區政府 · CSDI · DATA.GOV.HK · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>');
 L.control.scale({imperial:false}).addTo(map);
 const labels=L.layerGroup().addTo(map),markers=L.layerGroup().addTo(map),lines=L.layerGroup().addTo(map),hilite=L.layerGroup().addTo(map);
 home();if(mob())map.setView([22.36,114.123],10.25,{animate:false});
-function draw(k,fillColor,color,weight,opacity=1){return L.geoJSON(base[k],{interactive:false,style:{color,weight,opacity,fillColor,fillOpacity:1,fill:!!fillColor,smoothFactor:.65}})}
+// The public XYZ services are used only for the visible viewport.
+const sketchPane=map.createPane('sketch'),detailPane=map.createPane('survey')
+sketchPane.style.zIndex=250;detailPane.style.zIndex=300
+for(const pane of [sketchPane,detailPane])pane.style.pointerEvents='none'
+const sketchRenderer=L.canvas({pane:'sketch',padding:.2})
+const provider='https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/'
+const sourceLogo=new Image(28,28)
+sourceLogo.alt='地政總署';sourceLogo.referrerPolicy='no-referrer'
+const badge=L.control({position:'bottomright'})
+badge.onAdd=()=>{const a=L.DomUtil.create('a','surveyCredit');a.href='https://mapapiportal.hkmapservice.gov.hk/disclaimer';a.target='_blank';a.rel='noopener';a.append(sourceLogo,'© Map from Lands Department');return a}
+let modeMap='auto',survey=null,visibleSurvey=false,unavailable=false,requestTimer,stalled,revision=0
+const pendingTiles=[]
+let activeTiles=0
+function pump(){
+ while(activeTiles<6&&pendingTiles.length){
+  const job=pendingTiles.shift()
+  if(job.id!==revision||job.el.cancelled)continue
+  activeTiles++
+  let finished=false
+  const finish=err=>{
+   if(finished)return
+   finished=true;activeTiles--
+   if(job.id===revision&&!job.el.cancelled)job.done(err,job.el)
+   pump()
+  }
+  job.el.stopLoading=()=>finish(null);job.el.onload=()=>finish(null);job.el.onerror=()=>finish(new Error('tile unavailable'))
+  job.el.src=job.url
+ }
+}
+const SurveyLayer=L.TileLayer.extend({
+ createTile(coords,done){
+  const el=document.createElement('img')
+  el.referrerPolicy='no-referrer';el.alt='';el.setAttribute('role','presentation')
+  pendingTiles.push({el,id:revision,url:this.getTileUrl(coords),done})
+  queueMicrotask(pump)
+  return el
+ }
+})
+function syncCredit(){
+ $('baseMode').value=modeMap
+ $('baseToggle').setAttribute('aria-pressed',String(visibleSurvey))
+ $('baseState').textContent=unavailable?'詳細底圖暫未能載入，已使用簡圖。':visibleSurvey?'地政總署地形圖 · 繁體標籤':survey?'正在載入詳細底圖…':modeMap==='simple'?'簡化底圖':'放大至街區會自動顯示詳細底圖'
+ $('baseToggle').textContent=unavailable?'重試':'底圖'
+}
+function showSurvey(on){
+ detailPane.style.visibility=on?'visible':'hidden'
+ sketchPane.style.visibility=map.getPane('extraRoads').style.visibility=on?'hidden':'visible'
+ if(on!==visibleSurvey){
+  visibleSurvey=on;map.getContainer().classList.toggle("detailed",on)
+  if(on){badge.addTo(map);map.removeLayer(labels)}else{badge.remove();labels.addTo(map)}
+ }
+ syncCredit()
+}
+function detachSurvey(){
+ clearTimeout(stalled);clearTimeout(requestTimer);revision++
+ pendingTiles.length=0
+ if(survey)for(const layer of survey)layer.off('load tileerror').remove()
+ survey=null;showSurvey(false)
+}
+function failSurvey(){
+ unavailable=true;detachSurvey()
+}
+function tryShow(){
+ if(!survey||!sourceLogo.naturalWidth||survey[0].isLoading())return
+ if(survey[1].isLoading()){showSurvey(true);return}
+ clearTimeout(stalled);showSurvey(true)
+}
+function updateBase(){
+ clearTimeout(requestTimer)
+ const z=map.getZoom()
+ if(unavailable||modeMap==='simple'||z<(modeMap==='auto'?14:10)){detachSurvey();return}
+ if(survey){if(survey.some(l=>l.isLoading())){clearTimeout(stalled);stalled=setTimeout(failSurvey,42000)}return}
+ requestTimer=setTimeout(()=>{
+  if(!sourceLogo.naturalWidth){
+   sourceLogo.onload=tryShow;sourceLogo.onerror=()=>{if(survey)failSurvey()}
+   sourceLogo.src='https://api.hkmapservice.gov.hk/mapapi/landsdlogo.jpg'
+  }
+  const id=++revision
+  survey=['basemap','label/hk/tc'].map((name,i)=>new SurveyLayer(provider+name+'/WGS84/{z}/{x}/{y}.png',{
+   pane:'survey',minZoom:10,maxZoom:20,zIndex:i+1,noWrap:true,keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false,
+   bounds:[[22.12,113.8],[22.58,114.47]]
+  }).on('tileunload',e=>{e.tile.cancelled=true;queueMicrotask(()=>e.tile.stopLoading?.())}).on('tileerror',()=>{if(id===revision)failSurvey()}))
+  for(const layer of survey)layer.addTo(map)
+  for(const layer of survey)layer.on('load',tryShow)
+  stalled=setTimeout(failSurvey,42000);syncCredit();tryShow()
+ },240)
+}
+function chooseBase(value){
+ modeMap=value;unavailable=false
+ try{localStorage.setItem('atlas.basemap',value)}catch{}
+ detachSurvey();updateBase()
+}
+try{const m=localStorage.getItem('atlas.basemap');if(['simple','survey'].includes(m))modeMap=m}catch{}
+$('baseToggle').onclick=()=>{
+ if(unavailable){chooseBase(modeMap);return}
+ $('basePanel').hidden=!$('basePanel').hidden
+}
+$('baseClose').onclick=()=>{$('basePanel').hidden=true}
+$('baseMode').onchange=e=>{chooseBase(e.target.value);$('basePanel').hidden=true}
+map.on('click dragstart',()=>{$('basePanel').hidden=true})
+
+function draw(k,fillColor,color,weight,opacity=1){return L.geoJSON(base[k],{renderer:sketchRenderer,interactive:false,style:{color,weight,opacity,fillColor,fillOpacity:1,fill:!!fillColor,smoothFactor:.65}})}
 draw('outside','#e0e9e8','#b9c9cc',1).addTo(map);draw('land','#f8f7ef','#98c0c7',1).addTo(map);
 draw('park','#dcebd9','#cfe1ce',.4).addTo(map);
 draw('lake','#c4e2ee','#bedae2',.5).addTo(map);
@@ -25,7 +126,7 @@ map.createPane('projects');map.getPane('projects').style.zIndex=420;
 const projects=L.canvas({pane:'projects',padding:.2,tolerance:4});
 const routes=base.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds(coords.map(([x,y])=>[y,x]))}));
 const fine=L.layerGroup().addTo(map),boundsLayer=L.layerGroup().addTo(map);
-map.createPane('extraRoads');map.getPane('extraRoads').style.zIndex=405;map.getPane('extraRoads').style.pointerEvents='none';
+map.createPane('extraRoads');map.getPane('extraRoads').style.zIndex=260;map.getPane('extraRoads').style.pointerEvents='none';
 const canvas=L.canvas({pane:'extraRoads',padding:.2});
 function roads(){
  fine.clearLayers();let z=map.getZoom();streets.setStyle({weight:z<12?1:z<14?2:4});mainRoad.setStyle({weight:z<12?1.8:z<14?3:5});
@@ -80,7 +181,7 @@ function sourceRow([k,v]){
 $('health').innerHTML='<b>公開測試版 · 香港時間 '+esc(meta.checked.slice(0,16).replace('T',' '))+'</b><p>按資料來源查閱官方目錄。不同資料集的更新周期各異。</p>'+Object.entries(meta.policies).map(([k,p])=>'<div class="srcrow"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.provider)+' · '+esc(p.name)+' ↗</a>　'+(k==='north'?meta.north.length:k==='los'?data.filter(r=>r.openSpace).length:data.filter(r=>r.origin===k).length)+' 項</div>').join('')
 
 
-$('edition').textContent='V0.3 Beta 2D.1-B.1　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.1-B.2　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -438,7 +539,7 @@ function saveNow(){
 function restore(){
  try{
  const v=JSON.parse(localStorage.getItem(storeKey))
- if(!v||!Array.isArray(v.enabled)||!Array.isArray(v.center)||!Number.isFinite(v.zoom)||v.zoom<8||v.zoom>19||!v.center.every(Number.isFinite))return
+ if(!v||!Array.isArray(v.enabled)||!Array.isArray(v.center)||!Number.isFinite(v.zoom)||v.zoom<8||v.zoom>20||!v.center.every(Number.isFinite))return
  enabled=new Set(v.enabled.filter(k=>keys.includes(k)))
  $('sites').checked=v.sites!==false;north.checked=!!v.north
  if([...region.options].some(x=>x.value===v.region))region.value=v.region
@@ -450,7 +551,7 @@ function restore(){
 }
 function defaults(){
  ready=false;clearTimeout(saveTimer);try{localStorage.removeItem(storeKey)}catch{}
- reset();if(edge)borderSwitch();colour(false);if(mob())map.setView([22.36,114.123],10.25,{animate:false})
+ chooseBase("auto");reset();if(edge)borderSwitch();colour(false);if(mob())map.setView([22.36,114.123],10.25,{animate:false})
  ready=true
 }
 
@@ -515,5 +616,5 @@ function pick(r,zoom){detail.classList.remove('expanded');
  else map.panInside(box.getCenter(),{paddingTopLeft:[25,65],paddingBottomRight:pad,animate:false})
  }}
 map.on('moveend',()=>{roads();paint()});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'){hide();closeD()}};render();
-restore();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
+restore();map.on('moveend',updateBase);updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
 $('boot').remove()

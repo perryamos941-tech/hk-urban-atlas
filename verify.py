@@ -27,7 +27,7 @@ def verify():
   scrub(encode({f:v for f,v in r.items() if f not in ('g','url','pid')}))
   if 'openSpace' in r:require(k=='ho' and 'los' in approved and r['openSpace']['url']==approved['los']['url'],'space')
  require('ODbL 1.0' in (site/'osm.json').read_text(),'licence')
- for x in ['DATA.GOV.HK','CSDI','OpenStreetMap contributors','ODbL 1.0','Volodymyr Agafonkin']:
+ for x in ['Map from Lands Department','landsdlogo.jpg','mapapi.hkmapservice.gov.hk','label/hk/tc','DATA.GOV.HK','CSDI','OpenStreetMap contributors','ODbL 1.0','Volodymyr Agafonkin']:
   require(x in (site/'index.html').read_text()+(site/'atlas.js').read_text(),'credits')
  print('PASS',len(rows),len(m['north']),sum('facilities' in r for r in rows))
 def tests():
