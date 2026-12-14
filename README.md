@@ -1,6 +1,6 @@
 # HK Urban Atlas · 香港未來發展地圖
 
-V0.3 Beta 2D.1-B 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。底圖及地名為 2026 年 12 月 14 日快照。
+V0.3 Beta 2D.1-B.1 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。底圖及地名為 2026 年 12 月 14 日快照。
 
 ## 使用及部署
 
@@ -17,3 +17,7 @@ V0.3 Beta 2D.1-B 公開測試版。只提供已接入的政府工程及房屋資
 - [民政事務總署行政區界](https://data.gov.hk/tc-data/dataset/hk-had-json1-hong-kong-administrative-boundaries)
 - [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 經 Geofabrik 香港摘錄。site/osm.json 為可機讀衍生資料庫，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
 - Leaflet 採用 BSD 2-Clause，完整條款見 site/index.html 的資料說明。
+
+### 地標索引
+
+數字政策辦公室 [地址搜尋服務](https://data.gov.hk/tc-data/dataset/hk-dpo-als_01-als) · 香港特別行政區政府 / DATA.GOV.HK。2026-12-14 取得官方二維地址，按同名屋苑及街址分組，採用不同地址點的算術平均。12,745 筆為地標紀錄，並非獨立屋苑數目。與每日工程同步分開維護。以官方 ALS-GeoJSON.zip 執行 `python landmarks.py ALS-GeoJSON.zip` 更新，核對後才發布。沒有匯出樓層、單位或原始識別碼。

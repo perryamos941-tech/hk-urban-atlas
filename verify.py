@@ -1,10 +1,15 @@
 from build import *
 def verify():
- require({p.name for p in site.iterdir()}==set('index.html atlas.js osm.json zones.json projects.json'.split()),'unexpected files')
+ require({p.name for p in site.iterdir()}==set('index.html atlas.js landmarks.json osm.json zones.json projects.json'.split()),'unexpected files')
  for p in site.iterdir():
   require(not p.is_symlink() and p.is_file(),'asset')
   t=p.read_text()
   require(not re.search(r'PRIVATE_CANARY|TPB_PRIVATE|@[^\s@<>"\']+\.(?:com|hk)\b|HTTP 403|\.sqlite|BEGIN PRIVATE KEY|ghp_[a-z0-9]{24}|A/[A-Z]+-[A-Z]+/[0-9]+',t,re.I),'leak')
+ lm=json.loads((site/'landmarks.json').read_text())
+ require(lm['source']=='https://www.als.gov.hk/data/ALS-GeoJSON.zip' and len(lm['places'])>10000,'landmarks')
+ for n,y,x,k,en in lm['places']:
+  require(k=='屋苑／地標' and 113.7<x<114.6 and 22.13<y<22.61 and not re.search(r'[<>@]|\d{8}',n+en),'place')
+ require(any(n=='朗天峰' and 'HAVA' in en and '十八鄉路39號' in en and abs(y-22.4377)<.0005 and abs(x-114.0301)<.0005 for n,y,x,k,en in lm['places']),'HAVA missing')
  out=json.loads((site/'projects.json').read_text())
  m=out['meta'];rows=out['records']
  require(set(out)=={'meta','records'} and set(m)==set('policies checked latest sales north sources decisions'.split()),'metadata')

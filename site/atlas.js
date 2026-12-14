@@ -1,4 +1,4 @@
-const [{records:data,meta},base,locs]=atlasPayload;
+const [{records:data,meta},base,locs,estates]=atlasPayload;
 const $=id=>document.getElementById(id),q=$('q'),detail=$('detail'),phase=$('phase'),info=$('info'),mob=()=>innerWidth<=760;
 const cats={rd:['道路及橋隧','#dc6221'],ce:['土地發展及基建','#007e73'],ac:['公共建築及設施','#8c529f'],ho:['房委會房屋','#285ed1'],ha:['房協房屋','#be4072'],de:['長遠公營房屋用地','#a1750a'],mall:['發展中商場','#a04c0b'],bd:['新建樓宇 · 屋宇署','#156f94'],tp:['規劃申請 · 城規會','#754ab0'],walk:['行人設施','#00689b'],noise:['隔音屏障','#b15d34'],water:['水務基建','#227f93'],rail:['鐵路工程','#476075']},keys=Object.keys(cats).filter(k=>data.some(x=>x.category===k));
 const stages={pending:'申請審議中',rezoning:'申請改劃',deferred:'延期審議',appeal:'覆核中',awaiting:'待核實決定',withdrawn:'已撤回',rejected:'已拒絕',revoked:'已撤銷',agreed:'同意改劃申請',granted:'規劃獲批',approved:'圖則獲批',consent:'獲准施工',started:'已申報動工',stale:'進度待核實',review:'狀態待核實',listed:'列於興建中商場名單',plan:'規劃／研究中',build:'建造中',forecast:'房屋建設預測',done:'已完成／已通車',unknown:'階段待核實'};
@@ -9,7 +9,7 @@ function stageName(r){return r.missing?'來源缺項 · 待核實':r.application
 function tint(r){return byStage?pal[phaseKey(r)]:cats[r.category][1]}
 function colour(b){byStage=b;$('kind').setAttribute('aria-pressed',!b);$('stage').setAttribute('aria-pressed',b);closeD();render()}
 let enabled=new Set(keys),mode=0,rail=false,shown=[],matches=[],near=null,focusId=null;
-const map=L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:1,minZoom:8,maxZoom:18,attributionControl:false,maxBounds:[[21.89,113.43],[22.85,114.84]],preferCanvas:true});
+const map=L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:1,minZoom:8,maxZoom:19,attributionControl:false,maxBounds:[[21.89,113.43],[22.85,114.84]],preferCanvas:true});
 function home(){closeD();map.fitBounds([[22.17,113.84],[22.56,114.405]],{paddingTopLeft:[12,58],paddingBottomRight:[12,mob()?92:32],animate:false})}
 L.control.attribution({prefix:false}).addTo(map).addAttribution('香港特區政府 · CSDI · DATA.GOV.HK · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>');
 L.control.scale({imperial:false}).addTo(map);
@@ -80,20 +80,20 @@ function sourceRow([k,v]){
 $('health').innerHTML='<b>公開測試版 · 香港時間 '+esc(meta.checked.slice(0,16).replace('T',' '))+'</b><p>按資料來源查閱官方目錄。不同資料集的更新周期各異。</p>'+Object.entries(meta.policies).map(([k,p])=>'<div class="srcrow"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.provider)+' · '+esc(p.name)+' ↗</a>　'+(k==='north'?meta.north.length:k==='los'?data.filter(r=>r.openSpace).length:data.filter(r=>r.origin===k).length)+' 項</div>').join('')
 
 
-$('edition').textContent='V0.3 Beta 2D.1-B　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.1-B.1　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
 const extraLocations=[...Object.entries(base.zones).map(([n,g])=>{let c=L.geoJSON(g).getBounds().getCenter();return [n,c.lat,c.lng,'行政區','']}),...places.filter(([n])=>!locs.some(a=>a[0]===n&&a[3]==='地名')).map(([n,y,x])=>[n,y,x,'地名',''])]
-const gazette=extraLocations.concat(locs).map(a=>[a,norm(a[0]),norm(a[4])])
+const gazette=extraLocations.concat(estates,locs).map(a=>[a,norm(a[0]),norm(a[4])])
 function searchPlaces(term){
- let seen=new Set(),l=[]
+ let seen=new Set(),l=[];const short=term.replace(/^(?:新界|九龍|香港島)?(?:元朗|屯門|大埔|沙田|荃灣|葵青|北區|西貢|離島|油尖旺|深水埗|九龍城|黃大仙|觀塘|中西區|灣仔|東區|南區)區?(?=.{3})/,'')
  for(let [r,n,e] of gazette){
-  if(!n.includes(term)&&!e.includes(term))continue
-  let id=r[0]+(r[3]==='地名'?'':r[1].toFixed(2)+r[2].toFixed(2))
+  if(!n.includes(term)&&!e.includes(term)&&!(short!==term&&(n===short||e.split('·').includes(short))))continue
+  let id=r[0]+(r[3]==='地名'?'':r[1].toFixed(3)+r[2].toFixed(3))
   if(seen.has(id))continue
   seen.add(id)
-  let score=n===term||e===term||norm(r[4].split(' · ')[0])===term?0:n.startsWith(term)||e.startsWith(term)?1:2
+  let score=n===term||e===term||(r[4].includes(' · ')&&r[4].split(' · ').some(t=>norm(t)===term))?0:n.startsWith(term)||e.startsWith(term)?1:2
   l.push([score,r])
  }
  return l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).slice(0,7).map(x=>x[1])
@@ -131,7 +131,7 @@ const searchIndex=data.map((r,i)=>{
 function placeList(term){
  choices=term?searchPlaces(term):[]
  if(!term)return ''
- return '<div class="subhead">地點 <small>定位後保留附近工程</small></div>'+(choices.length?choices.slice(0,placeLimit).map(([n,y,x,k,en],i)=>'<button class="placeItem" onclick="locate('+i+')"><span class="where">⌖</span><span><b>'+esc(n)+'</b><small>'+esc(en||y.toFixed(4)+' · '+x.toFixed(4))+'</small></span><em>'+esc(k)+'</em></button>').join('')+(choices.length>placeLimit?'<button class="text" onclick="placeLimit=7;render()">更多地點 ↓</button>':''):'<p class="note">離線地名索引找不到相符位置。</p>')
+ return '<div class="subhead">地點 <small>屋苑位置為概算</small></div>'+(choices.length?choices.slice(0,placeLimit).map(([n,y,x,k,en],i)=>'<button class="placeItem" onclick="locate('+i+')"><span class="where">⌖</span><span><b>'+esc(n)+'</b><small>'+esc(en||y.toFixed(4)+' · '+x.toFixed(4))+'</small></span><em>'+esc(k)+'</em></button>').join('')+(choices.length>placeLimit?'<button class="text" onclick="placeLimit=7;render()">更多地點 ↓</button>':''):'<p class="note">離線地名索引找不到相符位置。</p>')
 }
 function updateArea(){
  let holder=$('nearby');holder.hidden=!anchor&&!viewBox
@@ -152,7 +152,7 @@ function around(m){
   if(m){
    let circle=L.circle(pt,{radius:m,color:'#137467',weight:2,dashArray:'6 4',fillOpacity:.055,interactive:false}).addTo(pinLayer)
    map.fitBounds(circle.getBounds(),{paddingTopLeft:[15,mob()?130:108],paddingBottomRight:[45,92],maxZoom:16,animate:false})
-  }else map.setView(pt,k==='地名'?13:15,{animate:false})
+  }else map.setView(pt,k==='地名'?13:k==='屋苑／地標'||k==='建築'||k==='屋苑'?17:15,{animate:false})
   L.marker(pt,{interactive:false,keyboard:false,zIndexOffset:3000,icon:L.divIcon({className:'focuspin',iconAnchor:[9,9],iconSize:[18,18],html:'<span>'+esc(n)+'</span>'})}).addTo(pinLayer)
  }
  updateArea();render()
@@ -221,20 +221,47 @@ function timeline(r){
  return t+(r.why?'<div class="brief">'+esc(r.why)+'</div>':'')
 }
 
+// 0.01 degree cells keep label work proportional to the viewport.
+const labelGrid=new Map()
+function indexPoint([name,y,x,type],min,style){
+ if(!min||!name||name.length>25)return
+ const cell=Math.floor(y*100)*100000+Math.floor(x*100)
+ if(!labelGrid.has(cell))labelGrid.set(cell,[])
+ labelGrid.get(cell).push([name,y,x,min,style])
+}
+for(const r of estates)indexPoint(r,15,'estateLabel')
+for(const r of locs){
+ const t=r[3],min=({'屋苑':15,'車站':15,'道路':16,'商場':16,'設施':16,'公園':16,'建築':17})[t]
+ indexPoint(r,min,t==='建築'?'building':t==='道路'?'street':t==='車站'?'station':'local')
+}
+function nearbyLabels(box,z){
+ if(z<15)return []
+ const rows=[]
+ for(let i=Math.floor(box.getSouth()*100);i<=Math.floor(box.getNorth()*100);i++)
+ for(let j=Math.floor(box.getWest()*100);j<=Math.floor(box.getEast()*100);j++)
+ for(let r of labelGrid.get(i*100000+j)||[])if(r[3]<=z&&box.contains([r[1],r[2]]))rows.push(r)
+ return rows.sort((a,b)=>a[3]-b[3]||Number(b[4]==='estateLabel')-Number(a[4]==='estateLabel'))
+}
 function paint(){showSites();
  labels.clearLayers();markers.clearLayers();
  let taken=[],seen=new Set(),z=map.getZoom();
  const labelPlaces=()=>{let box=map.getBounds().pad(.12);
- for(let [n,y,x,k=0] of places.concat(base.text)){
+ if(anchor){
+   const p=map.latLngToContainerPoint([anchor[1],anchor[2]])
+   seen.add(anchor[0]);taken.push([p.x,p.y-16,Math.min(228,anchor[0].length*14+24),58])
+ }
+ let placed=0
+ for(let [n,y,x,k=0,style] of nearbyLabels(box,z).concat(places,base.text)){
+ if(placed>=(mob()?80:220))break
  if(k===2&&z<12||k>=10&&z<k||seen.has(n)||!box.contains([y,x]))continue;
- let pt=map.latLngToContainerPoint([y,x]),w=n.length*(k>=13?12:15)+6,h=20;
+ let pt=map.latLngToContainerPoint([y,x]),w=n.length*(k>=13?12:15)+14,h=22;
  if(k===0&&z<10&&['荃灣','東涌'].includes(n))continue;
- for(let [dx,dy] of (k>=11?[[0,0]]:[[0,0],[0,19],[0,-19],[19,0],[-19,0],[0,31],[0,-31]])){
+ for(let [dx,dy] of (style==='estateLabel'?[[0,0],[0,26],[0,-26]]:k>=11?[[0,0]]:[[0,0],[0,19],[0,-19],[19,0],[-19,0],[0,31],[0,-31]])){
  let a=pt.x+dx,b=pt.y+dy;
  if(taken.some(([cx,cy,m,l])=>Math.abs(a-cx)<(m+w)/2+4&&Math.abs(b-cy)<(l+h)/2+3))continue;
- let kind=k===1?'sea':k>=11?(n.endsWith('站')?'station':k>=13?'local':'place'):'';
+ let kind=style||(k===1?'sea':k>=11?(n.endsWith('站')?'station':k>=13?'local':'place'):'');
  L.marker([y,x],{interactive:false,keyboard:false,zIndexOffset:-5000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-dx,-dy],html:'<div class="label '+kind+'">'+esc(n)+'</div>'})}).addTo(labels);
- taken.push([a,b,w,h]);seen.add(n);break
+ placed++;taken.push([a,b,w,h]);seen.add(n);break
  }}};
  const groups=[],radius=z>=17?23:z>=15?27:z>=12?34:z>=10?41:50;
  const visible=map.getBounds().pad(.25);for(let r of shown)for(let g of r.g)if(g.type.includes('Point'))for(let xy of g.type==='Point'?[g.coordinates]:g.coordinates){
@@ -248,7 +275,7 @@ function paint(){showSites();
  if(n===1){
   let el=m.getElement().firstElementChild;el.classList.add('single');el.innerHTML=glyph(a[0].category,color,s)
   if(z>=16.5 && !taken.slice(0,-1).some(([x,y])=>Math.abs(x-p.x)<135&&Math.abs(y-p.y)<41)){
-   const title=a[0].title;let label=document.createElement('span');label.className='zoomName';label.textContent=title.length>14?title.slice(0,14)+'…':title;el.appendChild(label)
+   const title=a[0].title;let label=document.createElement('span');label.className='zoomName';label.textContent=title.length>14?title.slice(0,14)+'…':title;el.appendChild(label);taken.push([p.x,p.y+23,Math.min(title.length,15)*13+16,26])
   }
  }
  if(n>1){
@@ -411,7 +438,7 @@ function saveNow(){
 function restore(){
  try{
  const v=JSON.parse(localStorage.getItem(storeKey))
- if(!v||!Array.isArray(v.enabled)||!Array.isArray(v.center)||!Number.isFinite(v.zoom)||v.zoom<8||v.zoom>18||!v.center.every(Number.isFinite))return
+ if(!v||!Array.isArray(v.enabled)||!Array.isArray(v.center)||!Number.isFinite(v.zoom)||v.zoom<8||v.zoom>19||!v.center.every(Number.isFinite))return
  enabled=new Set(v.enabled.filter(k=>keys.includes(k)))
  $('sites').checked=v.sites!==false;north.checked=!!v.north
  if([...region.options].some(x=>x.value===v.region))region.value=v.region
