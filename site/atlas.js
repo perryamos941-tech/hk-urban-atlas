@@ -197,18 +197,61 @@ function unpackVector(tile){
  if(!items.length)throw Error('No supported features')
  return items
 }
+let geomWorker=null,workerSequence=0
+const vectorWaiting=new Map()
+function stopDecoder(){
+ geomWorker?.terminate();geomWorker=null
+ for(const job of vectorWaiting.values())job.reject(Error('decoder unavailable'))
+ vectorWaiting.clear()
+}
+function decodeTile(buf,signal){
+ if(signal.aborted)return Promise.reject(Error('cancelled'))
+ const fallback=async()=>unpackVector((await import(rootURL+'vector.js?v='+assets.vector)).read(new Uint8Array(buf)))
+ if(!window.Worker)return fallback()
+ return new Promise((resolve,reject)=>{
+  if(!geomWorker){
+   geomWorker=new Worker(rootURL+'decoder.js?v='+assets.decoder,{type:'module'})
+   geomWorker.onerror=stopDecoder
+   geomWorker.onmessage=({data})=>{
+    const j=vectorWaiting.get(data.id)
+    if(!j)return
+    vectorWaiting.delete(data.id)
+    if(data.error)j.reject(Error('vector data'))
+    else{
+     let offset=0
+     for(const f of data.items){f.xy=data.coords.subarray(offset,f.stop);offset=f.stop}
+     j.resolve(data.items)
+    }
+   }
+  }
+  const id=++workerSequence
+  vectorWaiting.set(id,{resolve,reject})
+  signal.addEventListener('abort',()=>{if(vectorWaiting.delete(id))reject(Error('cancelled'))},{once:true})
+  const copy=buf.slice(0)
+  geomWorker.postMessage({id,buf:copy,decoder:assets.vector},[copy])
+ }).catch(err=>{if(signal.aborted)throw err;return fallback()})
+}
+function featurePath(f){
+ if(!f.path){
+  const p=new Path2D(),a=f.xy
+  for(let i=0;i<a.length;i+=3){
+   if(a[i]){if(i)p.closePath();p.moveTo(a[i+1],a[i+2])}
+   else p.lineTo(a[i+1],a[i+2])
+  }
+  p.closePath();f.path=p;f.xy=null
+ }
+ return f.path
+}
 function vectorParent(key){
  let entry=vectorParents.get(key)
  if(entry)return entry
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000)
  entry={ctl,refs:0,pending:true}
- entry.promise=Promise.all([
-  import(rootURL+'vector.js?v='+assets.vector),
-  fetch('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt/basemap/WGS84/tile/15/'+key+'.pbf',{signal:ctl.signal,referrerPolicy:'no-referrer'})
+ entry.promise=fetch('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt/basemap/WGS84/tile/15/'+key+'.pbf',{signal:ctl.signal,referrerPolicy:'no-referrer'})
   .then(r=>{if(!r.ok)throw Error('Vector HTTP');return r.arrayBuffer()})
- ]).then(([mod,buf])=>{
+ .then(buf=>{
   if(buf.byteLength>8000000)throw Error('Large vector tile')
-  return unpackVector(mod.read(new Uint8Array(buf)))
+  return decodeTile(buf,ctl.signal)
  }).catch(err=>{
   if(vectorParents.get(key)===entry)vectorParents.delete(key)
   throw err
@@ -233,7 +276,7 @@ function drawVector(coords,items){
  c.lineJoin='round'
  for(const f of items){
   if(f.left*n>a+1.01||f.top*n>b+1.01||f.right*n<a-.01||f.bottom*n<b-.01)continue
-  c.fillStyle=ink[f.kind];c.fill(f.path,'evenodd')
+  c.fillStyle=ink[f.kind];c.fill(featurePath(f),'evenodd')
   if(f.kind==='water')continue
   c.strokeStyle=['podium','building'].includes(f.kind)?ink.edge:ink.rim
   c.lineWidth=.8/(256*n);c.stroke(f.path)
@@ -338,19 +381,33 @@ const roadCells=new Map(),roadLoads=new Map()
 let roadSeq=0,roadKey='',roadLabels=[],lastFailure=0
 const lightDevice=(navigator.deviceMemory||8)<=3||(navigator.hardwareConcurrency||8)<=3
 let economical=lightDevice
+const roadIndexes=new Map(),roadControllers=new Map()
+async function readCell(k){
+ const [,s,x,y]=k.match(/^g(\d+)_(\d+)_(\d+)$/)
+ const index='net'+Math.floor(x*10/s)+'_'+Math.floor(y*10/s)
+ const ctl=new AbortController()
+ roadControllers.set(k,ctl)
+ if(!roadIndexes.has(index))roadIndexes.set(index,asset(index).catch(e=>{roadIndexes.delete(index);throw e}))
+ const hashes=await roadIndexes.get(index)
+ if(ctl.signal.aborted)throw Error('obsolete')
+ return hashes[k]?getAsset(k,hashes,rootURL,ctl.signal):{lines:[]}
+}
 function requestRoads(){
  const z=map.getZoom()
  if(!base.roadDate||z<15){
+  for(const c of roadControllers.values())c.abort()
+  roadControllers.clear();roadLoads.clear()
   if(roadKey){roadKey='';roadSeq++;routes.length=0;roadLabels=[]}
   if(z>=12)loadStreets()
   return false
  }
- const b=map.getBounds().pad(.15),keys=[]
- for(let a=Math.floor(b.getWest()*40);a<=Math.floor(b.getEast()*40);a++)
- for(let j=Math.floor(b.getSouth()*40);j<=Math.floor(b.getNorth()*40);j++){
-  const k='g'+a+'_'+j
-  if(assets[k])keys.push(k)
+ const b=map.getBounds().pad(.15),keys=[],scale=z>=17.5?200:z>=15.75?100:40
+ for(let a=Math.floor(b.getWest()*scale);a<=Math.floor(b.getEast()*scale);a++)
+ for(let j=Math.floor(b.getSouth()*scale);j<=Math.floor(b.getNorth()*scale);j++){
+  const index='net'+Math.floor(a*10/scale)+'_'+Math.floor(j*10/scale)
+  if(assets[index])keys.push('g'+scale+'_'+a+'_'+j)
  }
+ for(const [k,c] of roadControllers)if(!keys.includes(k)){c.abort();roadLoads.delete(k);roadControllers.delete(k)}
  if(!keys.length){roadKey='';roadSeq++;routes.length=0;roadLabels=[];loadStreets();return false}
  const key=keys.join(',')
  if(key===roadKey)return true
@@ -358,11 +415,11 @@ function requestRoads(){
  const seq=++roadSeq
  Promise.allSettled(keys.map(k=>{
   if(roadCells.has(k))return roadCells.get(k)
-  if(!roadLoads.has(k))roadLoads.set(k,asset(k).then(d=>{
+  if(!roadLoads.has(k)){const job=readCell(k).then(d=>{
     roadCells.set(k,d.lines)
     while(roadCells.size>(economical?6:16))roadCells.delete(roadCells.keys().next().value)
     return d.lines
-  }).finally(()=>roadLoads.delete(k)))
+  }).finally(()=>{if(roadLoads.get(k)===job){roadLoads.delete(k);roadControllers.delete(k)}});roadLoads.set(k,job)}
   return roadLoads.get(k)
  })).then(result=>{
   if(seq!==roadSeq)return
@@ -488,7 +545,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.8　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.9　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -595,6 +652,7 @@ function inArea(g){
  return g.type==='LineString'?path(c):g.type==='MultiLineString'&&c.some(path)
 }
 function areaList(){
+ if(window.Works?.enabled())window.Works.update()
  if(anchor&&radiusM){q.value='';tab(1);$('results').scrollTop=0}
  else withinView()
 }
@@ -758,7 +816,7 @@ function drawNorth(move=false){
 }
 north.onchange=()=>drawNorth(north.checked&&!mob())
 region.onchange=()=>drawNorth(true)
-function reset(){Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
+function reset(){window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
 const siteLayer=L.layerGroup().addTo(map)
 const ongoing=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning'],closed=['withdrawn','rejected','revoked']
 function applyPhase(r){
@@ -937,7 +995,11 @@ function render(){
  if(a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
  lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
- for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update()
+ for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
+ if(window.Works?.enabled()&&(radiusM||viewBox)){
+  const btn=document.createElement('button');btn.className='related';btn.id='localWorks'
+  btn.textContent=$('worksList').textContent;btn.onclick=()=>Works.list();$('results').prepend(btn)
+ }
 }
 function flip(k){enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
 $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(keys);closeD();render()};
@@ -972,3 +1034,19 @@ map.on('moveend',()=>{
 });map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
 map.on('moveend',updateBase);updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
 finishPlus().catch(e=>{console.error(e);fail()})
+let worksInit
+function ensureWorks(){
+ if(!worksInit)worksInit=new Promise((resolve,reject)=>{
+  const tag=document.createElement('script')
+  tag.src=rootURL+'works.js?v='+assets.works
+  tag.onload=()=>window.Works?resolve(window.Works):reject(Error())
+  tag.onerror=reject
+  document.body.appendChild(tag)
+ }).catch(()=>{worksInit=null;alertText('道路功能暫未載入，請重試')})
+ return worksInit
+}
+$('roadPanel').addEventListener('toggle',()=>{if($('roadPanel').open)ensureWorks()})
+$('closureList').onclick=async()=> (await ensureWorks())?.notices()
+$('worksWatch').onclick=async()=> (await ensureWorks())?.watch()
+$('worksView').onclick=()=>{hide();closeD()}
+$('worksList').onclick=async()=> (await ensureWorks())?.list()
