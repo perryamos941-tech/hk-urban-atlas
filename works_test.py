@@ -20,6 +20,11 @@ for layers in [[],[[],[],[]]]:
 assert works.category('UNKNOWN')=='other'
 assert works.category('COLD MILLING & RESURFACING WORKS')=='surface'
 assert works.category('LAY CABLE DUCTS')=='cable'
+assert works.category('Gas Supply-burst or leaking gas main')=='gas'
+assert works.category('REPLACE SWD')=='drain'
+assert works.category('LAY PE MAIN')=='pipe'
+assert works.category('')=='other'
+assert all((g['cat']+':[') in Path('site/works.js').read_text() for g in data['groups'])
 now=datetime.now(works.HK)
 example={'type':'FeatureCollection','features':[{'type':'Feature','geometry':{'type':'Point','coordinates':[114.030117,22.437707]},'properties':{'roadworks_id':'77','starttime':(now-timedelta(hours=1)).strftime('%Y-%m-%d %H:%M'),'endtime':(now+timedelta(hours=1)).strftime('%Y-%m-%d %H:%M'),'roadname_tc':'模擬道路','district_tc':'元朗區','workstype_tc':'測試'}}]}
 with sync_playwright() as pw:
