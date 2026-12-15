@@ -38,6 +38,8 @@ def fetch(i):
    ids.add(n);rows.append(item)
   print('layer',i,len(rows),count,flush=True)
  require(len(rows)==count,'changed during sync')
+ check=get('returnIdsOnly=true&f=json')
+ require(set(check['objectIds'])==ids,'incomplete IDs')
  return rows
 def all_layers():
  with ThreadPoolExecutor(3) as pool:return list(pool.map(fetch,range(3)))
@@ -54,15 +56,16 @@ def load(path):return json.loads(path.read_bytes()) if path.exists() else {}
 def category(text):
  s=text.upper()
  if re.search('RESURF|COLD MILL|RE-PAV|REPA[V]|RECONSTRUCTION OF CARRIAGEWAY',s):return 'surface'
- if 'SEWER' in s and 'WATER' in s:return 'utility'
+ if 'WATER' in s and ('SEWER' in s or 'DRAIN' in s):return 'utility'
  if re.search('LIGHTING|LAMP POST|LAMPPOST',s):return 'light'
  if re.search('FOOTPATH|FOOTWAY|PEDESTRIAN|PAVEMENT REPAIR',s):return 'walk'
  if re.search('PIT COVER|CHAMBER FRAME|M/H COVER|MANHOLE COVER',s):return 'cover'
- if re.search('SEWER|DRAIN|STORMWATER',s):return 'drain'
+ if re.search('SEWER|DRAIN|STORM ?WATER',s):return 'drain'
  if re.search('WATER|\\b(FW|SW) (PIPE|MAIN)',s):return 'water'
  if re.search('CABLE|DUCT|TELECOM|FIBRE',s):return 'cable'
- if re.search('ROAD ?WORK|CARRIAGEWAY|ROAD REPAIR|ROAD MAINTENANCE',s):return 'road'
- if 'TRIAL HOLE' in s:return 'trial'
+ if re.search('ROAD ?WORK|CARRIAGEWAY|ROAD REPAIR|ROAD MAINTENANCE|ROAD RE-ALIGNMENT',s):return 'road'
+ if re.search('TRIALS? (HOLE|PIT)',s):return 'trial'
+ if re.search('PAVING BLOCKS|TACTILES WARNING',s):return 'walk'
  if 'LIFT' in s:return 'lift'
  return 'utility' if 'UTILIT' in s else 'other'
 def assemble(layers,old,day):
@@ -98,7 +101,7 @@ def assemble(layers,old,day):
   if not h or h[-1][1]!=value:h.append([day,value])
  require(len(perms)>.8*old.get('total',0),'permit loss')
  print('permits',len(perms),'sections',len(groups),'geometry',counts,Counter(g['cat'] for g in groups.values()))
- return dict(checked=day,counts=counts,total=len(perms),groups=list(groups.values()),history=hist)
+ return dict(baseline=old.get('baseline',min((v[0][0] for v in hist.values()),default=day)),checked=day,counts=counts,total=len(perms),groups=list(groups.values()),history=hist)
 def notices(raw):
  rows={}
  require(b'<!DOCTYPE' not in raw.upper(),'xml')
@@ -115,11 +118,12 @@ def notices(raw):
 def pack(put):
  d=load(xpfile)
  if d:
-  index=[];parts=defaultdict(list)
+  d.setdefault('baseline',d['checked']);index=[];parts=defaultdict(list)
   zones={n:shape(g) for n,g in load(Path('site/zones.json')).items()}
   for j,g in enumerate(d.pop('groups')):
    w,s,e,n=g['bounds'];geom=g.pop('geo')
    g['zones']=[k for k,z in zones.items() if z.intersects(box(w,s,e,n)) and any(z.intersects(shape(r)) for r in geom)]
+   g['cat']=category(g['title'])
    g['part']='xp'+str(int((w+e)*10))+'_'+str(int((s+n)*10))
    g['key']=j;g['bounds']=[round(x,7) for x in g['bounds']]
    parts[g['part']].append([j,geom]);index.append(g)
