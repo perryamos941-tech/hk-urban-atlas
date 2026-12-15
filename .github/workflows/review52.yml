@@ -44,3 +44,26 @@ jobs:
           rows=json.load(open("mobility.json"))["places"]
           print("Factory name lookup",sum("恆香餅廠" in (r[0]+r[-1]).replace("恒","恆") for r in rows if r[3]=="工廠地標"))
           PY
+      - run: python3 -m pip install playwright
+      - run: python3 pack.py && python3 planning_test.py && python3 rights52_test.py && python3 -u planning_browser.py
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt playwright pillow zxing-cpp
+      - run: for f in *.js site/*.js; do node --check "$f" || exit 1; done
+      - run: python catalogue52_test.py && python -c "import planning as p; p.refresh({},False)"
+      - run: python verify.py && python rail_checks.py && python pack.py && python planning_test.py && python rc_gate.py --reference-only && python audit04.py && python rights52_test.py && python release04.py
+      - run: python -u rc_browser.py
+      - run: python -u poster_test.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python -u area_test.py && python -u works_test.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python occupancy_test.py && python environment_test.py
+        if: always() && hashFiles('dist/release.json') != ''

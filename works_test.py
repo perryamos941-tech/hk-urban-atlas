@@ -12,7 +12,7 @@ threading.Thread(target=s.serve_forever,daemon=True).start()
 data=json.loads(Path('dist/permits.json').read_bytes())
 assert len({g['id'] for g in data['groups']})==data['total'] and data['total']>0
 parts={g['part'] for g in data['groups']}
-assert sum(len(geo)for k in parts for i,geo in json.loads(Path('dist/'+k+'.json').read_bytes()))==sum(data['counts'])
+assert sum(len(geo)for k in parts for i,geo in json.loads(Path('dist/'+k+'.json').read_bytes())['items'])==sum(data['counts'])
 print('counts',data['counts'],data['total'],len(data['groups']))
 for layers in [[],[[],[],[]]]:
  try:works.assemble(layers,data,works.today);raise AssertionError()

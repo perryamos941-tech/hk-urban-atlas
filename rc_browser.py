@@ -24,7 +24,7 @@ with sync_playwright()as pw:
   assert '規劃' in p.inner_text('#health5')
   ev("pop.close();reset();hide();true")
   p.click('#findAtlas')
-  for term,k in [('恆香','A/YL/263'),('Y/YL/19','Y/YL/19'),('恒香','Y/YL/19'),('A/YL/263','A/YL/263')]:
+  for term,k in [('大旗嶺 安老院','A/YL/302'),('Y/YL/19','Y/YL/19'),('大旗岭 护老院','A/YL/289'),('A/YL/263','A/YL/263')]:
    p.fill('#q',term);p.wait_for_timeout(350)
    p.wait_for_selector('#results [data-case="'+k+'"]')
    assert '主要發展清單 · 0' not in p.inner_text('#results')
@@ -53,7 +53,7 @@ with sync_playwright()as pw:
    p.click('#near44');p.wait_for_selector('#clues5 h3')
    assert ev('shown.length')==before
    print(p.inner_text('#clues5')[:125])
-   if name=='朗天峰':assert p.locator('#workspace .rec44').count()>=2
+   if name=='朗天峰':assert p.locator('#clues5 [data-name]').count()>=2
    if w==390 and Path('../qa5').is_dir():p.screenshot(path='../qa5/c'+name+'.png')
    ev('District.summary()');p.click('[data-radius="5000"]')
    assert ev("radiusM===5000")
@@ -70,7 +70,7 @@ with sync_playwright()as pw:
    ctx.set_offline(True)
    p.reload(wait_until='domcontentloaded')
    p.wait_for_function("searchReady&&!document.querySelector('#boot')")
-   p.click('#findAtlas');p.fill('#q','恆香');p.wait_for_selector('#results [data-case="A/YL/263"]')
+   p.click('#findAtlas');p.fill('#q','A/YL/263');p.wait_for_selector('#results [data-case="A/YL/263"]')
    print('Offline PASS')
   assert not errors,errors
   print('PASS',w);ctx.close()

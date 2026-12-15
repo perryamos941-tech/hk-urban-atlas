@@ -8,6 +8,24 @@ window.Works=(()=>{
  for(const [id,[name]] of Object.entries(categories))kind.add(new Option(name,id))
  kind.add(new Option('緊急工程','urgent'))
  function clock(t){return new Date(t+28800000).toISOString().slice(0,16).replace('T',' ')}
+ // Use Hong Kong calendar dates. Friday itself remains available for retries.
+ function permitStatus(checked,today=currentHK()){
+  const day=Date.parse(today),date=Date.parse(checked)
+  if(!Number.isFinite(date)||new Date(date).toISOString().slice(0,10)!==checked||date>day)return '路政署 · 准許證快照日期待核'
+  const lastFriday=day-((new Date(day).getUTCDay()+1)%7+1)*86400000
+  return '路政署 '+checked+' 快照'+(date<lastFriday?'（更新逾期，請查閱官方資料）':'（逢星期五更新）')
+ }
+ function noticeStatus(checked,now=Date.now()){
+  const stamp=Date.parse(checked)
+  if(!/(Z|[+-]\d\d:\d\d)$/.test(checked)||!Number.isFinite(stamp)||stamp>now)return '運輸署 · 通告核對時間待核，請查閱官方資料。'
+  const hours=(now-stamp)/3600000
+  const warning=hours>=24?'已達 24 小時未更新，請查閱運輸署最新通告。':hours>=12?'已達 12 小時未更新，可能有新通告。':''
+  return '運輸署 · '+clock(stamp)+'（香港時間）取得。'+warning
+ }
+ function refreshNotice(){
+  const el=$('noticeStatus52')
+  if(el)el.textContent=noticeStatus(el.dataset.checked)
+ }
  function instant(s){
   if(typeof s==='number')return s
   return Date.parse(String(s).trim().replace(' ','T')+'+08:00')
@@ -47,7 +65,7 @@ window.Works=(()=>{
  async function part(k){
   if(!parts.has(k)){
    if(parts.size>=24)parts.delete(parts.keys().next().value)
-   parts.set(k,asset(k).then(rows=>new Map(rows)).catch(e=>{parts.delete(k);throw e}))
+   parts.set(k,asset(k).then(v=>new Map(creditedItems(v))).catch(e=>{parts.delete(k);throw e}))
   }
   return parts.get(k)
  }
@@ -238,7 +256,7 @@ window.Works=(()=>{
  function summary(rows){return '准許證 '+unique(rows.filter(r=>!r.live))+' 張 · 封線 '+rows.filter(r=>r.live).length+' 項'}
  function status(){
   const items=[]
-  if(xp.checked)items.push(loadError||(!index?'讀取准許證…':'路政署 '+index.checked+' 快照'+(Date.parse(currentHK())-Date.parse(index.checked)>8*86400000?'（更新逾期）':'')))
+  if(xp.checked)items.push(loadError||(!index?'讀取准許證…':permitStatus(index.checked)))
   if(td.checked)items.push(tdError||(!seenAt?'取得封線資料…':source+' '+clock(seenAt).slice(11)+' 取得 · 限速 70 公里或以上涉及封線的路政署工程，預告最長 12 小時'))
   $('worksStatus').textContent=items.join(' ｜ ')
   $('worksRetry').hidden=!(tdError||loadError)
@@ -382,7 +400,8 @@ window.Works=(()=>{
  async function notices(){
   try{
    const d=await asset('closures')
-   panel('臨時封路通告','<small>運輸署 · '+esc(d.checked.slice(0,16).replace('T',' '))+' 取得。日期為通告生效日，實施時段見內文。位置未核實，沒有推算封路範圍。</small><p><input id="noticeSearch" placeholder="搜尋地區、道路或通告編號" aria-label="搜尋交通通告"></p><div id="trafficNotices"></div><button id="moreNotices">顯示更多</button><p><a href="https://data.gov.hk/tc-data/dataset/hk-td-tis_22-traffic-notices" target="_blank" rel="noopener">運輸署交通通告 ↗</a></p>')
+   panel('臨時封路通告','<small><strong id="noticeStatus52" role="status"></strong>日期為通告生效日，實施時段見內文。位置未核實，沒有推算封路範圍。</small><p><input id="noticeSearch" placeholder="搜尋地區、道路或通告編號" aria-label="搜尋交通通告"></p><div id="trafficNotices"></div><button id="moreNotices">顯示更多</button><p><a href="https://data.gov.hk/tc-data/dataset/hk-td-tis_22-traffic-notices" target="_blank" rel="noopener">運輸署交通通告 ↗</a></p>')
+   $('noticeStatus52').dataset.checked=d.checked;refreshNotice()
    let count=30
    const fill=()=>{
     const term=$('noticeSearch').value.trim().toLowerCase()
@@ -407,6 +426,7 @@ window.Works=(()=>{
  map.on('moveend',update)
  function tick(){
   if(document.hidden)return
+  refreshNotice()
   if(td.checked&&Date.now()-seenAt>=600000)traffic()
   if(td.checked||day!==currentHK()){day=currentHK();update()}
  }

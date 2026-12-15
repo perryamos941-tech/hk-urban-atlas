@@ -94,6 +94,15 @@ window.District=(()=>{
    return '<button class="drow" data-tenure="'+n+'"><b>'+n+' · '+a.length+' 項</b><small>'+(b.length?b.reduce((a,b)=>a+b,0).toLocaleString()+' 伙':'伙數未列')+'　已披露 '+b.length+'/'+a.length+'</small></button>'
   }).join('')+'<small>按來源分列，未跨表加總。不包括供地和預售紀錄，屋宇署住宅類別可能包括混合用途。</small></details>'
  }
+ function coverageNote(today){
+  const start=Date.parse(journal.baseline),end=Date.parse(journal.checked)
+  if(!Number.isFinite(start+end)||end<start)return '本站觀測期未能核實，未見變更不代表沒有新進展。'
+  const hk=t=>new Date(t+28800000).toISOString().slice(0,10)
+  const last=hk(end),range=hk(start)+' 至 '+last
+  if(today-Date.parse(last)>=30*86400000)return '最近 30 日未有觀測資料。上次核對 '+last+'。'
+  if(end-start<30*86400000)return '本站觀測期 '+range+'，未滿 30 日。未見變更不代表沒有新進展。'
+  return '只計本站收錄的變更，最近核對 '+last+'。'
+ }
  function summary(){
   const rows=shown.slice(),at=anchor&&radiusM?anchor:null
   const distances=new Map(at?rows.map(r=>[r,distance(r,at[1],at[2])]):[])
@@ -118,10 +127,10 @@ window.District=(()=>{
   if(old)plans.insertAdjacentHTML('afterend','<small class="age5">'+old+' 項樓宇紀錄至少兩年未更新 · 只反映最後確認階段</small>')
   host.querySelector('.dhead').insertAdjacentHTML('afterend','<button class="entry41" id="share41">一圖分享　<span>發展 ／ 工程影響　›</span></button>')
   const supply=rows.filter(r=>r.period&&r.origin==='de').length
-  host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000,5000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
+  host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div><small id="coverage52">'+esc(coverageNote(today))+'</small>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000,5000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
   $('land04').onclick=()=>LandView.open(!!at||!!viewBox)
   host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{around(+b.dataset.radius);summary()})
-  $('sum32').insertAdjacentHTML('beforebegin','<details id="future04"><summary>預計進度與歷史比較</summary><div class="future04"><select id="horizon04" aria-label="時間模式">'+[['','一般篩選'],['year','指定年份'],['until','截至該年']].map(([k,t])=>opt(k,t)).join('')+'</select><input type="number" id="year04" aria-label="自訂年份" min="2000" max="2100" value="2030" list="years04"><datalist id="years04">'+[2026,2028,2030,2035,2040].map(n=>'<option value="'+n+'">').join('')+'</datalist></div><small>跨年按可能涵蓋列出，累計按期末。未知年份另列，通車資料見鐵路卡。</small><p>本站變更紀錄由 '+esc(journal.baseline.slice(0,10))+' 起。選日期比較當日及現時範圍。</p><div class="future04"><input aria-label="歷史日期" id="asof04" type="date" max="'+meta.checked.slice(0,10)+'" value="'+meta.checked.slice(0,10)+'"><button id="compare04">比較歷史</button></div><div id="diff04"></div></details>')
+  $('sum32').insertAdjacentHTML('beforebegin','<details id="future04"><summary>預計進度與歷史比較</summary><div class="future04"><select id="horizon04" aria-label="時間模式">'+[['','一般篩選'],['year','指定年份'],['until','截至該年']].map(([k,t])=>opt(k,t)).join('')+'</select><input type="number" id="year04" aria-label="自訂年份" min="2000" max="2100" value="2030" list="years04"><datalist id="years04">'+[2026,2028,2030,2035,2040].map(n=>'<option value="'+n+'">').join('')+'</datalist></div><small>跨年按可能涵蓋列出，累計按期末。未知年份另列，通車資料見鐵路卡。</small><p>本站變更紀錄由 '+esc(journal.baseline?.slice(0,10)||'未列明日期')+' 起。選日期比較當日及現時範圍。</p><div class="future04"><input aria-label="歷史日期" id="asof04" type="date" max="'+meta.checked.slice(0,10)+'" value="'+meta.checked.slice(0,10)+'"><button id="compare04">比較歷史</button></div><div id="diff04"></div></details>')
   const cls=$('class32'),time=$('time32'),list=$('sum32')
   for(const b of host.querySelectorAll('[data-step]'))b.onclick=()=>{
    cls.value=cls.value===b.dataset.step?'全部':b.dataset.step
@@ -217,7 +226,7 @@ window.District=(()=>{
   await Promise.all(Array.from({length:Math.min(4,keys.length)},async()=>{
    while(keys.length){
     const part=keys.pop()
-    parts.set(part,new Map(await asset(part)))
+    parts.set(part,new Map(creditedItems(await asset(part))))
    }
   }))
   for(const r of rows){

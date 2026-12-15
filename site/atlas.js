@@ -853,10 +853,24 @@ map.createPane('research');map.getPane('research').style.zIndex=365;map.getPane(
 const region=$('region'),north=$('north')
 $('northControl').hidden=!meta.north.length
 for(let [i,r] of meta.north.entries())region.add(new Option(r.title,String(i)))
+// Older snapshots use a bare array. New standalone downloads carry credits.
+function creditedItems(v){
+ const rows=Array.isArray(v)?v:v?.items
+ if(!Array.isArray(rows))throw Error('Missing data rows')
+ return rows
+}
 function drawNorth(move=false){
  northGroup.clearLayers();region.hidden=$('northNote').hidden=!north.checked
  if(!north.checked)return
- if(!meta.north[0]?.geo){$('northNote').textContent='正在載入研究範圍…';asset('regions').then(v=>{meta.north=v;drawNorth(move)}).catch(()=>{north.checked=false;drawNorth();alertText('研究範圍暫時未能載入')});return}
+ if(!meta.north[0]?.geo){
+  $('northNote').textContent='正在載入研究範圍…'
+  asset('regions').then(v=>{
+   const areas=creditedItems(v)
+   if(!areas.length||areas.length!==meta.north.length||areas.some((a,i)=>!a?.geo||a.title!==meta.north[i].title))throw Error('Region mismatch')
+   meta.north=areas;drawNorth(move)
+  }).catch(()=>{north.checked=false;drawNorth();alertText('研究範圍暫時未能載入')})
+  return
+ }
  const list=region.value===''?meta.north:[meta.north[Number(region.value)]]
  const g=L.geoJSON(list.map(v=>v.geo),{pane:'research',interactive:false,style:{color:'#326056',fillColor:'#3fa981',fillOpacity:.16,weight:2,dashArray:'6 4'}}).addTo(northGroup)
  $('northNote').innerHTML=(list.length===1?esc(list[0].title)+' · 約 '+list[0].hectares+' 公頃':list.length+' 個研究範圍')+'<br>虛線代表研究範圍，並非施工界線或法定用途。<a target="_blank" rel="noopener" href="'+esc(list[0].url)+'">發展局 ↗</a>'

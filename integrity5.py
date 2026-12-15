@@ -35,22 +35,27 @@ def report(p,put):
  out=[]
  for key,v in meta['sources'].items():
   rs=[r for r in rows if r['origin']==key]
+  if key=='north':rs=meta['north']
+  if key=='los':rs=[r for r in rows if 'openSpace' in r]
   out.append(dict(id=key,fetch=v.get('check'),ok=v.get('ok'),since=v.get("content_since"),period=v.get('period') or None,status=v['status'],count=len(rs),schema=fields(rs),content=digest(rs)[:16]))
  def load(n):return json.loads(Path('dist',n+'.json').read_bytes())
  d=load('planning');items=d['items']
  stats=Counter(review(r,meta['latest'])for r in rows if r['category']=='bd')
- refs=sum(bool(r[5]) or r[0] in ('Y/YL/19','A/YL/263')for r in items)
- out.append(dict(id='tpb',fetch=max(d['checked'].values(),default=None),ok=None,period=d['through'][0][:4]+' Q'+d['through'][0][-1],status='fallback' if d['issues'] else 'ok',count=len(items),content=digest(items)[:16]))
+ refs=sum(bool(r[5]) for r in items)
+ out.append(dict(id='tpb',fetch=max(d['checked'].values(),default=None),ok=None,period=d['through'][0][:4]+' Q'+d['through'][0][-1],status='partial' if d['issues'] else 'ok',count=len(items),content=digest(items)[:16]))
  for k in ['cnp','eia','permits','closures','rail-news','construction']:
   x=load(k)
   out.append(dict(id=k,status=x.get('status','snapshot'),fetch=x.get('checked'),ok=x.get('ok'),period=x.get('through',x.get('date')),count=x.get('total',len(x.get('features',x.get('rows',[])))),content=digest(x.get('rows',x))[:16]))
- put('health5',dict(sources=out,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
+ als=load('landmarks')
+ out.append(dict(id='als',status='ok' if als.get('checked') else 'snapshot',fetch=als.get('checked'),ok=als.get('checked'),since=als.get('content_since'),count=len(als['places']),content=digest(als['places'])[:16]))
+ visible=sum(not r.get('missing') and r['phase'] not in ('stale','done','withdrawn','rejected','revoked') and not any((r.get('application') or {}).get(k)for k in ('temp','minor'))for r in rows)
+ put('health5',dict(sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
 def clues(snap,put):
  # Keep the OSM name dictionary separate. Locality centres do not identify parcels.
  from collections import defaultdict
  names=defaultdict(set)
  for n,y,x,kind,en in snap['places']:
-  if kind=='地名' and re.fullmatch('[一-鿿]{3,18}',n) and not n.endswith(('區','半島','新界','香港島','新市鎮')):
+  if kind in ('地名','道路') and re.fullmatch('[一-鿿]{3,25}',n) and not n.endswith(('區','半島','新界','香港島','新市鎮')):
    names[n].add((y,x))
  pts={k:next(iter(v))for k,v in sorted(names.items()) if len(v)==1}
  put('localities5',dict(points=pts,date=snap['date'],licence=snap['licence']))

@@ -1,4 +1,5 @@
-// Exact substring search over a bigram posting list. No query history stored.
+// One posting list for the most selective bigram, then verify every token.
+// An empty token list requests all documents. Never retain user queries.
 let docs=[],postings=new Map()
 onmessage=({data:d})=>{
  if(d.docs){
@@ -13,11 +14,12 @@ onmessage=({data:d})=>{
   })
   return
  }
- const {term,id}=d
+ const {terms,id}=d
  let p=null
- for(let j=1;j<term.length;j++){
+ for(const term of terms)for(let j=1;j<term.length;j++){
   const a=postings.get(term.slice(j-1,j+1))||[]
   if(!p||a.length<p.length)p=a
  }
- postMessage({id,rows:(p||Array.from(docs.keys())).filter(i=>docs[i].includes(term))})
+ const rows=(p||Array.from(docs.keys())).filter(i=>terms.every(t=>docs[i].includes(t)))
+ postMessage({id,rows})
 }
