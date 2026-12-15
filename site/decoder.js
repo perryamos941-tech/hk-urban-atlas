@@ -41,6 +41,7 @@ function unpackVector(tile){
 self.onmessage=async({data:{id,buf,decoder}})=>{
  try{
   const mod=await import('./vector.js?v='+decoder)
+  if(!buf)return
   const items=unpackVector(mod.read(new Uint8Array(buf)))
   const coords=new Float32Array(items.reduce((sum,f)=>sum+f.xy.length,0))
   let offset=0
