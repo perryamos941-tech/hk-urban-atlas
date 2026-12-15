@@ -1,0 +1,142 @@
+{
+  "res_pending": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lao-pcrdp",
+    "id": "landsd_rcd_1637222762687_21369",
+    "fields": {
+      "lot": "NAME_TC",
+      "address": "ADDRESS_TC",
+      "name": "NSEARCH01_TC",
+      "eta": "NSEARCH10_TC",
+      "units": "NSEARCH11_TC",
+      "published": "NSEARCH13_TC"
+    },
+    "aliases": {
+      "NAME_TC": "地段編號",
+      "ADDRESS_TC": "地址",
+      "NSEARCH01_TC": "發展項目名稱",
+      "NSEARCH10_TC": "預計落成日期",
+      "NSEARCH11_TC": "住宅單位數目",
+      "NSEARCH13_TC": "最後更新日期"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  },
+  "res_grant": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lao-pcrd",
+    "id": "landsd_rcd_1637303511514_65978",
+    "fields": {
+      "lot": "NAME_TC",
+      "address": "ADDRESS_TC",
+      "name": "NSEARCH01_TC",
+      "grant": "NSEARCH09_TC",
+      "effective": "NSEARCH10_TC",
+      "eta": "NSEARCH11_TC",
+      "units": "NSEARCH13_TC",
+      "published": "NSEARCH15_TC"
+    },
+    "aliases": {
+      "NAME_TC": "地段編號",
+      "ADDRESS_TC": "地址",
+      "NSEARCH01_TC": "發展項目名稱",
+      "NSEARCH09_TC": "(a) 同意書日期",
+      "NSEARCH10_TC": "(b) 同意書生效日期",
+      "NSEARCH11_TC": "(c) 預計落成日期",
+      "NSEARCH13_TC": "住宅單位數目",
+      "NSEARCH15_TC": "最後更新日期"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  },
+  "res_exit": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lao-pcrdw",
+    "id": "landsd_rcd_1637306224818_69555",
+    "fields": {
+      "lot": "NAME_TC",
+      "address": "ADDRESS_TC",
+      "name": "NSEARCH01_TC",
+      "eta": "NSEARCH10_TC",
+      "exit": "NSEARCH11_TC",
+      "units": "NSEARCH12_TC",
+      "published": "NSEARCH14_TC"
+    },
+    "aliases": {
+      "NAME_TC": "地段編號",
+      "ADDRESS_TC": "地址",
+      "NSEARCH01_TC": "發展項目名稱",
+      "NSEARCH10_TC": "預計落成日期",
+      "NSEARCH11_TC": "拒絕／撤回日期",
+      "NSEARCH12_TC": "住宅單位數目",
+      "NSEARCH14_TC": "最後更新日期"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  },
+  "consent_cancel": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lands-department-consent-scheme-presale-consent-cancelled",
+    "id": "landsd_rcd_1637309045440_2878",
+    "fields": {
+      "lot": "NAME_TC",
+      "address": "ADDRESS_TC",
+      "name": "NSEARCH01_TC",
+      "grant": "NSEARCH09_TC",
+      "effective": "NSEARCH10_TC",
+      "eta": "NSEARCH11_TC",
+      "cancel": "NSEARCH12_TC",
+      "units": "NSEARCH13_TC",
+      "published": "NSEARCH15_TC"
+    },
+    "aliases": {
+      "NAME_TC": "地段編號",
+      "ADDRESS_TC": "地址",
+      "NSEARCH01_TC": "發展項目名稱",
+      "NSEARCH09_TC": "(a) 同意書日期",
+      "NSEARCH10_TC": "(b) 同意書生效日期",
+      "NSEARCH11_TC": "(c) 預計落成日期",
+      "NSEARCH12_TC": "取消的日期",
+      "NSEARCH13_TC": "住宅單位數目",
+      "NSEARCH15_TC": "最後更新日期"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  },
+  "land_sale": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lao-lsr",
+    "id": "landsd_rcd_1631600922343_18223",
+    "fields": {
+      "lot": "NAME_TC",
+      "address": "ADDRESS_TC",
+      "sold": "NSEARCH01_TC",
+      "use": "NSEARCH02_TC",
+      "area": "NSEARCH03_TC"
+    },
+    "aliases": {
+      "NAME_TC": "設施名稱",
+      "ADDRESS_TC": "地址",
+      "NSEARCH01_TC": "賣地／招標成交日期",
+      "NSEARCH02_TC": "用途",
+      "NSEARCH03_TC": "面積（平方米）"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  },
+  "land_notice": {
+    "dataset": "https://data.gov.hk/en-data/dataset/hk-landsd-openmap-lao-land-acquisition",
+    "id": "landsd_rcd_1631605302496_6070",
+    "fields": {
+      "notice": "Government_Notice",
+      "published": "Publication_Date",
+      "name": "Project_Title",
+      "kind": "Type",
+      "part": "FeatureID"
+    },
+    "aliases": {
+      "Publication_Date": "Publication_Date",
+      "Project_Title": "Project_Title",
+      "Government_Notice": "Government_Notice",
+      "Type": "Type",
+      "FeatureID": "FeatureID"
+    },
+    "reviewed": "2026-12-15",
+    "terms": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC"
+  }
+}

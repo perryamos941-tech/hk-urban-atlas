@@ -1,18 +1,35 @@
 name: District and recovery acceptance
 on:
   push:
-    branches: [review/beta-2d12]
+    branches: [review/v04-rc]
 permissions:
   contents: read
 jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt && python v04_test.py && DOUBLE_READ=1 python lands.py && python replay.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-lands
+          path: |
+            observations.json
+            replay.json
+          retention-days: 2
   test:
+    needs: ingest
     concurrency:
       group: district-review-${{ matrix.suite }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
-        suite: [map_test, acceptance, deck_test, rail_test, district_test, area_test]
+        suite: [map_test, acceptance, deck_test, rail_test, district_test, area_test, neighbourhood04]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -24,7 +41,10 @@ jobs:
       - run: node --check district.js && node --check district_worker.js && node --check deck.js && node --check site/works.js && node --check site/atlas.js
       - if: matrix.suite == 'rail_test'
         run: python -c 'import rail_sync;rail_sync.sync()' && node --check site/rail.js
-      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: checked-lands
+      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py && python audit04.py && python release04.py
       - if: matrix.suite == 'deck_test'
         run: python environment_test.py && python -u works_test.py
       - run: python -u ${{ matrix.suite }}.py

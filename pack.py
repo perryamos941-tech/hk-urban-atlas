@@ -20,7 +20,11 @@ def put(name,d):
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
-import environment,works
+import environment,works,ledger
+ledger.pack(put)
+archive=json.load(open('replay.json'))
+assert archive['checked']==p['meta']['checked']
+put('replay',archive)
 works.pack(put)
 environment.assets(p['records'],put)
 roads={k:m.pop(k) for k in ('minor','park','extra')}
@@ -69,14 +73,14 @@ put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
 core=site/'atlas.js'
-core.write_text(Path('district.js').read_text()+'\n;'+core.read_text())
+core.write_text(Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text())
 shutil.copyfile('district_worker.js',site/'district_worker.js')
 for n in ['district_worker','landmarks','vector','vendor','plus','atlas','lookup','location','environment','works','decoder','rail']:
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text()
+s=f.read_text().replace('V0.3 Beta 2D.12','V0.4 RC').replace('Beta 2D.12','V0.4 RC')
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))

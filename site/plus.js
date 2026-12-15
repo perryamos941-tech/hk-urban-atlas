@@ -76,9 +76,15 @@ function resetPlus(){
  for(let k of ['days','eventType','from','to'])$(k).value=''
  $('dates').hidden=true
 }
+// Cubic local fit to EPSG:2326, for neighbourhood distance only.
+function grid04(a,b){
+ const x=a-114,y=b-22.4,X=x*x,Y=y*y
+ return [102970.47939*x+130.24939*y-2.00236*X-736.56324*x*y+2.79068*Y+3.73184*X*x+.01774*X*y-15.63651*x*Y-.00131*Y*y,
+ -121.11253*x+110736.16525*y+342.44532*X-4.30685*x*y+6.80256*Y-.0055*X*x+12.04171*X*y+.01567*x*Y+.08049*Y*y]
+}
 function distance(r,y,x){
- const p=L.latLng(y,x),zero=L.point(0,0)
- const at=([a,b])=>L.point((a-x)*111195*Math.cos(y*Math.PI/180),(b-y)*111195)
+ const [u,v]=grid04(x,y),zero=L.point(0,0)
+ const at=([a,b])=>{const [i,j]=grid04(a,b);return L.point(i-u,j-v)}
  function line(c){
   let d=Infinity
   for(let i=1;i<c.length;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(zero,at(c[i-1]),at(c[i])))
@@ -92,7 +98,7 @@ function distance(r,y,x){
   }return yes
  }
  const poly=c=>inside(c[0])&&!c.slice(1).some(inside)?0:Math.min(...c.map(line))
- const point=([a,b])=>p.distanceTo([b,a])
+ const point=([a,b])=>zero.distanceTo(at([a,b]))
  return Math.min(...r.g.map(({type:t,coordinates:c})=>t==='Point'?point(c):t==='MultiPoint'?Math.min(...c.map(point)):t==='Polygon'?poly(c):t==='MultiPolygon'?Math.min(...c.map(poly)):t==='LineString'?line(c):Math.min(...c.map(line))))
 }
 function watchMatch(a,r){
@@ -192,7 +198,7 @@ function theme(value){
  try{localStorage.setItem('atlas.theme',pref)}catch{}
 }
 function moreMenu(){
- panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.3 Beta 2D.12 · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
+ panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.4 RC · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
  $('exportBtn').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...model,recent:[],seen:'',version:1})],{type:'application/json'}));a.download='atlas-'+currentHK()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }

@@ -10,6 +10,10 @@ with sync_playwright() as pw:
   try:
    page.wait_for_function("typeof initFast==='function' && !document.querySelector('#boot')",timeout=15000)
    page.wait_for_function("searchReady",timeout=15000)
+   assert page.evaluate("!!assets.lands && !!assets.replay && !!window.LandView")
+   page.evaluate('LandView.open(false)')
+   page.wait_for_selector('#rows04 .drow')
+   page.evaluate("pop.close()")
    assert page.evaluate('meta.checked')==expected
    assert page.evaluate("searchPlaces(norm('HAVA'))[0][0]==='朗天峰' && data.length>0 && !$('gps').disabled")
    assert page.evaluate("typeof Env==='object' && !!assets.cnp && !!assets.eia && !!document.querySelector('#epLayers')")

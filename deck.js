@@ -24,6 +24,7 @@ function initDeck(){
  <section id="deck0"><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
  <div id="railMenu"></div>
+ <button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button>
  <details id="sub30"><summary>個別發展類別</summary></details>
  <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
  <div class="grid30" id="extraGrid">${Object.keys(extras).map((k,i)=>card(k,extras[k],i+6)).join('')}</div>

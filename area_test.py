@@ -54,4 +54,4 @@ with sync_playwright() as pw:
   values.append(ev("""([y,x])=>{anchor=['測試',y,x,'屋苑'];radiusM=1000;mode=0;render();const t=performance.now();District.summary();pop.getBoundingClientRect();const ms=performance.now()-t;if(Number(pop.querySelector('.dnums b').textContent)!==shown.length)throw Error();pop.close();return ms}""",[y,x]))
  print('Summary p95',sorted(values)[22])
  assert not errors,errors
- assert sorted(elapsed)[22]<=150 and sorted(values)[22]<=300
+ assert sorted(elapsed)[22]<=100 and sorted(values)[22]<=150

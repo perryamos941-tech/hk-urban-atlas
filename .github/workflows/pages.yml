@@ -32,6 +32,10 @@ jobs:
       - name: Refresh official sources
         if: github.event.schedule != '37 10 * * *' && github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
         run: python build.py
+      - name: Verify residential, sale and land notice observations
+        if: github.event_name != 'schedule' || github.event.schedule == '37 22 * * *' || hashFiles('observations.json') == ''
+        run: python lands.py
+      - run: python replay.py && python v04_test.py
       - run: python environment.py
         if: github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
       - run: python -u works.py
@@ -55,7 +59,7 @@ jobs:
               echo "::warning::OSM update unavailable, retaining last verified road network"
             fi
           fi
-      - run: python pack.py
+      - run: python pack.py && python audit04.py && python release04.py
         if: steps.release.outputs.publish == 'true'
       - run: |
           if [ -s mobility.json ]; then git add mobility.json; fi
@@ -63,18 +67,21 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
+          git add observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3
         if: steps.release.outputs.publish == 'true'
         with:
           path: dist
+          retention-days: 4
   publish:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
     needs: build
     permissions:
+      actions: read
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -83,3 +90,34 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: publish
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: smoke
+        name: Verify publicly served release and critical assets
+        run: python release04.py --live
+      - name: Recover the previous successful Pages artifact
+        if: failure() && steps.smoke.outcome == 'failure'
+        id: recover
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for run in $(gh run list --workflow pages.yml --branch main --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+            if gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/previous" && test -s "$RUNNER_TEMP/previous/artifact.tar"; then
+              echo "Restoring verified run $run"
+              exit 0
+            fi
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.recover.outcome == 'success'
+        with:
+          name: restore-pages
+          path: ${{ runner.temp }}/previous/artifact.tar
+          retention-days: 1
+      - uses: actions/deploy-pages@v4
+        if: failure() && steps.recover.outcome == 'success'
+        with:
+          artifact_name: restore-pages

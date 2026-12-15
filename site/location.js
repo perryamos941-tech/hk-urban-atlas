@@ -27,7 +27,7 @@ function startLookup(){
   const both=a.concat(b)
   d.index.forEach(([n,e],i)=>gazette.push([both[i],n,e]))
   labelGrid.clear();roadsByEnd.clear();fillLabels();fillRoads()
-  exact32.clear();searchIndex=null;searchReady=true
+  index04();exact32.clear();searchIndex=null;searchReady=true
   if(d.failed){searchTask=false;alertText('部分地名未載入，重新點選搜尋欄可重試')}
   if(q.value)render();else paint()
  }

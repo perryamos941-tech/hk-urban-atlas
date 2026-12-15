@@ -6,7 +6,7 @@ def get(path):
  return subprocess.check_output(['curl','-fsS','--max-time','25','--retry','2',base+path])
 def verify_live():
  html=get('?railcheck='+str(int(time.time()))).decode()
- check('Beta 2D.12' in html and 'rail-news' in html,'missing release')
+ check('V0.4 RC' in html and 'rail-news' in html,'missing release')
  def asset(n):
   h=re.search('"'+n+r'"\s*:\s*"([0-9a-f]{64})"',html)[1]
   raw=get(n+'.json?v='+h)
@@ -14,6 +14,9 @@ def verify_live():
   return json.loads(raw)
  data=asset('rail-news');g=asset('rail-osm')
  validate(data)
+ for group,record in asset('lands')['info'].items():
+  check((now().date()-dt.date.fromisoformat(record['checked'])).days<3,'stale land source '+group)
+  if record.get('fallback'):print('::warning::Lands fallback',group)
  main=asset('start')['p']
  env=asset('environment-meta');road=asset('permits')
  records=main['records']
