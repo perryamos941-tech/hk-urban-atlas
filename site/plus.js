@@ -169,7 +169,7 @@ function readLink(){
   reset();hide()
   if(v.a){anchor=[v.a[0],v.a[1],v.a[2],['行政區','地名','屋苑／地標','建築','屋苑'].includes(v.a[3])?v.a[3]:'分享位置',''];around(radii.includes(v.r)?v.r:0)}
   if(v.c){
-   if(['simple','auto','survey'].includes(v.b)){modeMap=v.b;detachSurvey()}
+   if(['simple','auto','survey','vector','hybrid'].includes(v.b)){modeMap=v.b;detachSurvey();roads()}
    enabled=new Set(v.l.filter(k=>keys.includes(k)));zone.value=Object.hasOwn(base.zones,v.d)?v.d:''
    phase.value=v.p;if(!phase.value)phase.value='active'
    scopeMode=v.f===null?'all':'amenity';ft.value=v.f||''
@@ -188,10 +188,11 @@ const mediaDark=matchMedia('(prefers-color-scheme: dark)')
 function theme(value){
  pref=['dark','light','auto'].includes(value)?value:'auto'
  document.documentElement.classList.toggle('dark',pref==='dark'||pref==='auto'&&mediaDark.matches)
+ if(survey&&wantsVector(map.getZoom()))survey.redraw()
  try{localStorage.setItem('atlas.theme',pref)}catch{}
 }
 function moreMenu(){
- panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.3 Beta 2D.6 · '+esc(day)+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
+ panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.3 Beta 2D.7 · '+esc(day)+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
  $('exportBtn').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...model,recent:[],seen:'',version:1})],{type:'application/json'}));a.download='atlas-'+currentHK()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
