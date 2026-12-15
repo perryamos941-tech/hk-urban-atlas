@@ -25,11 +25,16 @@ def refresh(local=None):
   else:get('.md5',md)
   expected=md.read_text().split()[0].lower()
   check(re.fullmatch('[a-f0-9]{32}',expected),'digest')
-  if expected==old.get('md5'):return
+  import construction
+  same=expected==old.get('md5')
+  if same and construction.DB.exists() and json.loads(construction.DB.read_bytes())['date']==old.get('date'):return
   if not local:get('',f)
   check(hashlib.md5(f.read_bytes()).hexdigest()==expected,'MD5 mismatch')
   r=osmium.io.Reader(str(f));stamp=r.header().get('osmosis_replication_timestamp');r.close()
-  check(stamp and old.get('stamp','')<stamp and dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))<=now+dt.timedelta(hours=1),'timestamp')
+  check(stamp and (old.get('stamp','')<stamp or same and old.get('stamp')==stamp) and dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))<=now+dt.timedelta(hours=1),'timestamp')
+  try:construction.update(f,stamp)
+  except Exception as exc:print('::warning::Retaining previous OSM construction snapshot',str(exc)[:120])
+  if same:return
   roads=[];names={}
   def name(t):
    def clean(s):
