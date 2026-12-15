@@ -112,7 +112,7 @@ window.Rail=(()=>{
  }
  function status(){
   const n=Object.keys(geo.layers).length,m=Object.values(geo.layers).reduce((s,g)=>s+g.points.length,0)
-  return '<details class="railStatus"><summary>資料覆蓋及更新 · '+n+' 項有位置，'+m+' 個站位</summary><p>公報檢查 '+esc(news.checked.slice(0,16).replace('T',' '))+' HKT'+(stale(news.checked,.5)?' · 可能延遲':'')+'<br>OSM '+esc(geo.stamp.slice(0,10))+' UTC'+(stale(geo.stamp,9)?' · 可能延遲':'')+'</p><p>待核公報 '+news.pending.length+' 篇 · 地圖待核 '+geo.review.length+' 項'+(news.gap?' · RSS 曾可能缺期 '+esc(news.gap):'')+'</p>'+news.pending.slice(-10).reverse().map(([date,url])=>'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(date)+' 公報待核 ↗</a><br>').join('')+'<p>'+esc(news.credit)+'</p><a href="rail-osm.json" download>© OpenStreetMap contributors · ODbL 1.0 下載</a></details>'
+  return '<details class="railStatus"><summary>資料覆蓋及更新 · '+n+' 項有位置，'+m+' 個站位</summary><p>公報檢查 '+esc(news.checked.slice(0,16).replace('T',' '))+' HKT'+(stale(news.checked,.5)?' · 可能延遲':'')+'<br>OSM '+esc(geo.stamp.slice(0,10))+' UTC'+(stale(geo.stamp,9)?' · 可能延遲':'')+'</p><p>待核公報 '+news.pending.length+' 篇 · 地圖待核 '+geo.review.length+' 項'+(news.missing?.length?' · 歷史快照待補 '+news.missing.length+' 日':'')+(news.gap?' · RSS 曾可能缺期 '+esc(news.gap):'')+'</p>'+news.pending.slice(-10).reverse().map(([date,url])=>'<a target="_blank" rel="noopener" href="'+esc(url)+'">'+esc(date)+' 公報待核 ↗</a><br>').join('')+'<p>'+esc(news.credit)+'</p><a href="rail-osm.json" download>© OpenStreetMap contributors · ODbL 1.0 下載</a></details>'
  }
  async function list(){
   await load()
@@ -148,14 +148,7 @@ window.Rail=(()=>{
   const local=data.filter(d=>!['done','stale','withdrawn'].includes(d.phase)&&d.g.length).map(d=>[d,distance(d,c.lat,c.lng)]).filter(x=>x[1]<=1000).sort((a,b)=>a[1]-b[1])
   panel('車站附近 1 公里','<p>'+esc(p.n)+'站 · 直線距離，附近項目未必與鐵路有關。</p><div id="railOther">正在核對附近工程…</div><h3>發展項目 · '+local.length+'</h3>'+local.slice(0,40).map(([d,m])=>'<button class="railRow" onclick="openProject('+d.idx+')">'+esc(d.title)+' · '+Math.round(m)+' 米</button>').join(''))
   const el=$('railOther')
-  const [cnp,xp]=await Promise.allSettled([asset('cnp'),asset('permits')])
-  if(!el.isConnected)return
-  const noise=cnp.value?.rows.filter(v=>!v.wide&&!v.missing&&v.start<=currentHK()&&v.end>=currentHK()&&c.distanceTo([v.y,v.x])<=1000)
-  const pts=xp.value?.groups.filter(v=>v.end>=currentHK()&&v.start<=currentHK()&&c.distanceTo([(v.bounds[1]+v.bounds[3])/2,(v.bounds[0]+v.bounds[2])/2])<=1000)
-  const roads=pts?[...new Set(pts.map(x=>x.id))]:null
-  el.innerHTML='<h3>有效噪音許可證 · '+(noise?.length??'未能取得')+'</h3>'+(noise||[]).slice(0,8).map((v,i)=>'<button data-rnoise="'+i+'">'+esc(v.id)+'</button>').join('')+'<h3>准許期內挖掘證 · '+(roads?.length??'未能取得')+'</h3><small>按分段範圍中心估算，僅列最近範圍內部分紀錄。</small>'+(roads||[]).slice(0,8).map(v=>'<button data-rroad="'+esc(v)+'">'+esc(v)+'</button>').join('')
-  el.querySelectorAll('[data-rnoise]').forEach(b=>b.onclick=()=>Env.open(noise[+b.dataset.rnoise].id))
-  el.querySelectorAll('[data-rroad]').forEach(b=>b.onclick=async()=>{window.Deck??=initDeck();close();(await ensureWorks())?.locate(b.dataset.rroad)})
+  await District.surroundings(el,c.lat,c.lng,1000)
  }
  async function open(k,j,move=false){
   await load()
