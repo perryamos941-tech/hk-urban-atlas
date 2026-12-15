@@ -24,3 +24,11 @@ reject(lambda:batch(k,[1],[]))
 reject(lambda:schema(k,{'fields':[]}))
 reject(lambda:change(db))
 print('PASS 1000 lifecycle assertions + partial, missing, zero, schema')
+pair=[dict(r,id='1',source='res_grant',grant=a,units=10),dict(r,id='2',source='consent_cancel',grant=a,cancel=b,units=10),dict(r,id='3',source='res_grant',grant=a,units=11)]
+relations(pair)
+assert pair[0]['revoked']==b and 'revoked' not in pair[2]
+print('PASS exact cancellation and different unit count')
+from unittest.mock import patch
+for err in (subprocess.CalledProcessError(22,'curl'),subprocess.CalledProcessError(28,'curl'),b'{"error":{"code":429}}',b'{"error":{"code":403}}',b'{"error":{"code":500}}',b'bad'):
+ with patch('subprocess.check_output',side_effect=[err,err,b'{"ok":true}'])as mock,patch('time.sleep'):
+  assert request('https://example.org')=={'ok':True} and mock.call_count==3

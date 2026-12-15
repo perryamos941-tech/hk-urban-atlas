@@ -44,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: checked-lands
-      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py && python release04.py
+      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py && python audit04.py && python release04.py
       - if: matrix.suite == 'deck_test'
         run: python environment_test.py && python -u works_test.py
       - run: python -u ${{ matrix.suite }}.py

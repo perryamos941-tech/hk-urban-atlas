@@ -14,6 +14,9 @@ def verify_live():
   return json.loads(raw)
  data=asset('rail-news');g=asset('rail-osm')
  validate(data)
+ for group,record in asset('lands')['info'].items():
+  check((now().date()-dt.date.fromisoformat(record['checked'])).days<3,'stale land source '+group)
+  if record.get('fallback'):print('::warning::Lands fallback',group)
  main=asset('start')['p']
  env=asset('environment-meta');road=asset('permits')
  records=main['records']

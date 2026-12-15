@@ -4,12 +4,13 @@ window.LandView=(()=>{
  const types={res_pending:'預售待批',res_grant:'預售已批',res_exit:'拒絕／撤回',consent_cancel:'已取消同意書',land_sale:'賣地紀錄',land_notice:'收地及填海等公告'}
  const part=r=>r.source==='land_notice'?'notices':r.source==='land_sale'?'lots':'housing'
  const title=r=>[r.lot,r.name==='待定'||r.name==='N.A.'?'':r.name].filter(Boolean).join(' · ')
+ const status=r=>r.revoked?'同意書已於 '+r.revoked+' 取消':types[r.source]
  const datum=r=>r.cancel||r.exit||r.grant||r.sold||r.published
  function clear(){serial++;if(layer)layer.remove();layer=null}
  const link=r=>'<a target="_blank" rel="noopener" href="'+esc(db.links[r.source])+'">地政總署原始資料 ↗</a>'
  function details(r){
-  const fields=[['地址',r.address],['預計落成',r.eta],['住宅單位',r.units],['同意書日期',r.grant],['生效',r.effective],['拒絕或撤回',r.exit],['取消',r.cancel],['成交',r.sold],['用途',r.use],['公告',r.notice],['類別',r.kind],['資料日期',r.published]]
-  return '<b>'+types[r.source]+'</b><p>'+esc(title(r))+'</p>'+fields.filter(x=>x[1]).map(([n,t])=>n+'　'+esc(String(t))).join('<br>')+'<p>'+(r.file?'簡化公告範圍，並非施工界線。':'代表位置。預售紀錄不代表動工、在售或已落成。')+'</p>'+link(r)+'<br><small>'+esc(db.credit)+'</small>'
+  const fields=[['地址',r.address],['預計落成',r.eta],['住宅單位',r.units],['同意書日期',r.grant],['生效',r.effective],['拒絕或撤回',r.exit],['取消',r.cancel||r.revoked],['成交',r.sold],['用途',r.use],['公告',r.notice],['類別',r.kind],['資料日期',r.published]]
+  return '<b>'+esc(status(r))+'</b><p>'+esc(title(r))+'</p>'+fields.filter(x=>x[1]).map(([n,t])=>n+'　'+esc(String(t))).join('<br>')+'<p>'+(r.file?'簡化公告範圍，並非施工界線。':'代表位置。預售紀錄不代表動工、在售或已落成。')+'</p>'+link(r)+(r.related?'<details><summary>同地段紀錄 · 未必同一期</summary>'+r.related.map(id=>{const x=db.rows.find(v=>v.id===id);return '<button class="drow" onclick="LandView.focus(&quot;'+id+'&quot;)">'+esc(status(x)+' · '+title(x)+' · '+(datum(x)||'日期未明'))+'</button>'}).join('')+'</details>':'')+'<br><small>'+esc(db.credit)+'</small>'
  }
  async function display(rows,focus=false){
   clear();const id=serial
@@ -46,7 +47,7 @@ window.LandView=(()=>{
    selected=$('kind04').value
    const which=part({source:selected}),info=db.info[which]
    const rows=db.rows.filter(r=>{
-    if(selected==='future'?(!['res_pending','res_grant'].includes(r.source)||!r.eta||r.eta<today):r.source!==selected)return false
+    if(selected==='future'?(!['res_pending','res_grant'].includes(r.source)||r.revoked||!r.eta||r.eta<today):r.source!==selected)return false
     if(term&&!norm([title(r),r.address,r.notice].join(' ')).includes(term))return false
     if(where==='all')return true
     if(r.bbox){
@@ -55,12 +56,12 @@ window.LandView=(()=>{
     }
     return where==='map'?bounds.contains(L.latLng(...r.g.coordinates.slice().reverse())):distance({g:[r.g]},anchor[1],anchor[2])<=radiusM
    }).sort((a,b)=>String(datum(b)).localeCompare(String(datum(a))))
-   $('note04').textContent=info?rows.length+' 筆獨立紀錄 · '+(info.fallback?'沿用上次資料 ':'核對 ')+info.checked+'。'+(which==='notices'?'按外框初選，須核對公告範圍。':'不計入發展總數。預計日期不等於實際落成。'):'來源未通過核對，暫不開放。'
+   $('note04').textContent=info?rows.length+' 筆獨立紀錄 · '+(info.fallback||Date.parse(today)-Date.parse(info.checked)>172800000?'沿用上次資料 ':'核對 ')+info.checked+'。'+(which==='notices'?'按外框初選，須核對公告範圍。':'不計入發展總數。預計日期不等於實際落成。'):'來源未通過核對，暫不開放。'
    $('show04').disabled=!rows.length||rows.length>120||which==='notices'
    $('show04').textContent=which==='notices'?'選擇公告查看界線':rows.length>120?'請縮窄至 120 筆內':'在地圖標示'
    $('show04').onclick=()=>{pop.close();hide();display(rows)}
    $('clear04').onclick=()=>{clear();pop.close()}
-   $('rows04').innerHTML=rows.slice(0,limit).map((r,i)=>'<button class="drow" data-id="'+i+'"><b>'+esc(title(r))+'</b><small>'+types[r.source]+' · '+esc(datum(r)||'日期未明')+(r.eta?' · 預計 '+esc(r.eta):'')+'</small></button>').join('')+(rows.length>limit?'<button id="next04">更多紀錄</button>':'')
+   $('rows04').innerHTML=rows.slice(0,limit).map((r,i)=>'<button class="drow" data-id="'+i+'"><b>'+esc(title(r))+'</b><small>'+esc(status(r))+' · '+esc(datum(r)||'日期未明')+(r.eta?' · 預計 '+esc(r.eta):'')+'</small></button>').join('')+(rows.length>limit?'<button id="next04">更多紀錄</button>':'')
    $('rows04').querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>{pop.close();hide();display([rows[+el.dataset.id]],true)})
    if($('next04'))$('next04').onclick=()=>fill(limit+50)
   }
@@ -72,5 +73,5 @@ window.LandView=(()=>{
   $('kind04').onchange=$('where04').onchange=$('find04').oninput=()=>fill()
   fill()
  }
- return {open,clear}
+ return {open,clear,focus:id=>display(db.rows.filter(v=>v.id===id),true)}
 })()

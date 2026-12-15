@@ -25,6 +25,17 @@ def update(old,keys,batches,today):
   record=dict(day=today,id=key,kind=kind,revision=digest(b),before={k:v for k,v in (a or {}).items()if k!='g'},after={k:v for k,v in (b or {}).items()if k!='g'})
   hist.append(record)
  return dict(rows=rows,baseline=old.get('baseline',today),checked=today,counts=counts,events=hist,periods={k:max(r.get('published','')for r in b)for k,b in zip(keys,batches)})
+def relations(rows):
+ lots=defaultdict(list)
+ for r in rows:
+  if r.get('lot') and r['lot'] not in ('待定','N.A.'):lots[r['lot']].append(r)
+ for group in lots.values():
+  for r in group:
+   related=[x for x in group if x['id']!=r['id']]
+   if related:r['related']=[x['id'] for x in related]
+   if r['source']!='res_grant' or not r.get('grant'):continue
+   matches=[x for x in related if x['source']=='consent_cancel' and all(x.get(n)==r.get(n)for n in ('grant','address','name','units','effective'))]
+   if len(matches)==1:r['revoked']=matches[0]['cancel']
 def pack(put):
  db=json.loads(Path('observations.json').read_bytes());check('housing'in db,'missing housing')
  info={};rows=[];groups=defaultdict(list)
@@ -34,11 +45,13 @@ def pack(put):
   for key,r in obj['rows'].items():
    k=r['source'];check(k in GROUPS[group] and set(r)==set(REG[k]['fields'])|{'g','source'},'scope')
    check(not re.search(r'@|PRIVATE_CANARY|<[^>]+>',encode(r)),'leak')
+   if k=='land_sale' and not r.get('sold'):continue
    row=dict(r,id=key)
    if k=='land_notice':
     g=shape(row.pop('g'));row['bbox']=g.bounds
     groupid='parcel'+key[:2];groups[groupid].append([key,r['g']]);row['file']=groupid
    rows.append(row)
  for name,items in groups.items():put(name,dict(credit=CREDIT,items=items))
+ relations(rows)
  put('landlog',dict(credit=CREDIT,events=[v for o in db.values()for v in o['events']]))
  put('lands',dict(credit=CREDIT,links={k:r['dataset']for k,r in REG.items()},info=info,rows=rows))

@@ -119,10 +119,11 @@ window.District=(()=>{
    if($('more32'))$('more32').onclick=()=>fill(limit+50)
   }
   for(const [id,v] of [['completion04','eta'],['supply04','land'],['recent04','30d']])$(id).onclick=()=>{cls.value='全部';time.value=v;fill();list.scrollIntoView({block:'nearest'})}
-  host.querySelectorAll('[data-tenure]').forEach(b=>b.onclick=()=>{cls.value=b.dataset.tenure;time.value='';fill();list.scrollIntoView({block:'nearest'})})
+  host.querySelectorAll('[data-tenure]').forEach(b=>b.onclick=()=>{$('horizon04').value='';cls.value=b.dataset.tenure;time.value='';fill();list.scrollIntoView({block:'nearest'})})
   cls.onchange=()=>fill()
   time.onchange=()=>{$('horizon04').value='';fill()}
-  $('year04').onchange=$('horizon04').onchange=()=>{time.value='';fill()}
+  $('horizon04').onchange=()=>{time.value='';fill()}
+  $('year04').onchange=()=>{if(!$('horizon04').value)$('horizon04').value='year';$('horizon04').onchange()}
   $('compare04').onclick=async()=>{
    const date=$('asof04').value,el=$('diff04')
    try{
@@ -136,7 +137,7 @@ window.District=(()=>{
     el.innerHTML='<p>'+(at||viewBox?'此範圍':'全港')+' · 不限類別 · 當時 '+keys.filter(k=>included(past[k])).length+' → 現時 '+keys.filter(k=>included(a.last[k])).length+' 項，變動 '+changed.length+' 項</p>'+changed.map(k=>'<p>'+esc((a.last[k]||past[k]).title)+'<br>'+[past[k],a.last[k]].map(r=>r?esc(stageName(r)+' · '+period(r)):'未收錄').join(' → ')+'</p>').join('')
    }catch{el.textContent='歷史資料未能載入，請重試'}
   }
-  pop.querySelectorAll('.dnums button').forEach((b,i)=>b.onclick=()=>{cls.value=i===1?'民生':'全部';time.value=['','','known','unknown'][i];fill()})
+  pop.querySelectorAll('.dnums button').forEach((b,i)=>b.onclick=()=>{$('horizon04').value='';cls.value=i===1?'民生':'全部';time.value=['','','known','unknown'][i];fill()})
   $('stops32').onclick=()=>railEntry.go('nearest')
   $('view32').onclick=()=>{pop.close();withinView()}
   if(at){
