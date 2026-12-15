@@ -35,11 +35,28 @@ with sync_playwright() as pw:
   t.wait_for_function('searchReady')
   assert ev("gazette.length>60000")
   print('Search ms',ev("()=>{let a=performance.now();searchPlaces(norm('朗天峰'));return performance.now()-a}"))
-  ev("chooseBase('simple');tab(1)")
+  ev("chooseBase('simple')")
+  assert not t.is_visible('#side') and t.is_visible('#findAtlas')
+  t.click('#findAtlas')
+  total=ev('shown.length')
+  for label in ['房屋','交通','民生','安老','規劃','全部']:
+   t.click('#quick button:text-is("'+label+'")')
+   assert ev('quickKey')==label and ev('shown.length')==total
+   assert t.locator('#quick button[aria-pressed=true]').count()==1
+   if label=='安老' and ev("matches.some(quickGroups['安老'])"):
+    assert t.locator('#results .listitem').count()
+  t.click('#drawerClose')
+  t.click('#mobile button:text-is("圖層")')
+  assert t.is_visible('#mapOptions') and t.is_visible('#showAtlas')
+  t.click('#showAtlas')
+  t.click('#findAtlas')
   t.fill('#q','HAVA');t.locator('.placeItem').first.click()
   assert ev("anchor[0]")=='朗天峰'
   t.click('.radii button:text-is("1 km")')
   print('Nearby',ev('shown.length'));assert ev('shown.length')>0
+  t.click('#areaList')
+  assert ev("radiusM===1000 && anchor[0]==='朗天峰'")
+  t.click('#drawerClose')
   t.wait_for_function('routes.length>0')
   assert not ev("performance.getEntriesByType('resource').some(e=>/cnp[.]json|eia[.]json/.test(e.name))")
   ev('tab(0)');t.click('#epLayers summary')
