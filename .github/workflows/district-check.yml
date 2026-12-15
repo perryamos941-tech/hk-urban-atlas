@@ -17,7 +17,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: checked-lands
-          path: observations.json
+          path: |
+            observations.json
+            replay.json
           retention-days: 2
   test:
     needs: ingest
@@ -27,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [map_test, acceptance, deck_test, rail_test, district_test, area_test]
+        suite: [map_test, acceptance, deck_test, rail_test, district_test, area_test, neighbourhood04]
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -42,7 +44,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: checked-lands
-      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py
+      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py && python release04.py
       - if: matrix.suite == 'deck_test'
         run: python environment_test.py && python -u works_test.py
       - run: python -u ${{ matrix.suite }}.py

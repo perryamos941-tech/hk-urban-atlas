@@ -1,0 +1,28 @@
+"""Verify packaged assets before upload and check immutable public release identity."""
+import hashlib,json,sys,time,subprocess,os
+from pathlib import Path
+def sha(b):return hashlib.sha256(b).hexdigest()
+def stamp():
+ p=Path('dist')
+ files={x.name:sha(x.read_bytes())for x in p.iterdir()if x.name!='release.json'}
+ assert sum(x.stat().st_size for x in p.iterdir())<349000000
+ assert all(n in files for n in ['lands.json','replay.json','start.json','index.html','rail-news.json'])
+ html=(p/'index.html').read_text()
+ assert 'V0.4 RC'in html and all(files[n]in html for n in ['lands.json','replay.json','start.json'])
+ meta=json.loads((p/'lands.json').read_bytes())['info']
+ assert meta['housing']['counts']['res_pending']>0
+ (p/'release.json').write_text(json.dumps(dict(version='V0.4 RC',schema=4,files=files,source=meta,commit=os.getenv('GITHUB_SHA','local')),sort_keys=True))
+def get(name):
+ return subprocess.check_output(['curl','-fsS','--max-time','25','https://perryamos941-tech.github.io/hk-urban-atlas/'+name+'?check='+str(time.time_ns())])
+def live():
+ for attempt in range(7):
+  try:
+   r=json.loads(get('release.json'))
+   assert r['commit']==os.environ['GITHUB_SHA'] and r['schema']==4
+   for n in ['index.html','start.json','lands.json','atlas.js','replay.json']:
+    assert sha(get(n))==r['files'][n],n
+   print('PASS public RC',r['commit']);return
+  except Exception:
+   if attempt==6:raise
+   time.sleep(12)
+if __name__=='__main__':live() if '--live' in sys.argv else stamp()
