@@ -53,6 +53,16 @@ with sync_playwright() as pw:
   p.uncheck('#tdOn');p.unroute('https://resource.data.one.gov.hk/**');p.check('#tdOn')
   p.wait_for_function("!$('worksRetry').hidden")
   p.evaluate('reset()');assert not p.is_checked('#xpOn') and not p.is_checked('#tdOn')
+  sample="GkIKFTQzX0h5ZHJvZ3JhcGh5UG9seV81SxIXEgIAABgDIg8JAIBAGgD/P4BAAACAQA8aB19zeW1ib2wiAiABKIAgeAIaOwoOMjZfQnVpbGRpbmdfMUsSFxICAAAYAyIPCQCAQBoA/z+AQAAAgEAPGgdfc3ltYm9sIgIgACiAIHgC"
+  for off in (False,True):
+   assert p.evaluate("""async ([b64,off])=>{
+    const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),worker=window.Worker
+    try{
+     if(off)window.Worker=undefined
+     const out=await decodeTile(bytes.buffer,new AbortController().signal)
+     return out.length>0&&!!out[0].xy===!off&&featurePath(out[0]) instanceof Path2D
+    }finally{window.Worker=worker}
+   }""",[sample,off])
   assert not errors,errors
   print('PASS layer',width)
   p.close()
