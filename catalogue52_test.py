@@ -32,6 +32,23 @@ for source in [fail,lambda:ledger]:
 assert all(s!='16' for q in ('20212','20213') for _,s,*rest in p.public_db(db)['apps'][q])
 # A catalogued but broken new quarter must never activate a cached import.
 candidate={k:dict(v) for k,v in ledger.items()}
-for k in ledger:candidate[k][p.nextq(max(ledger[k]))]='00000000-0000-0000-0000-000000000000'
+for i,k in enumerate(ledger):candidate[k][p.nextq(max(ledger[k]))]='00000000-0000-0000-0000-00000000000'+str(i)
 assert test(lambda:candidate)[1]==ledger
 print('PASS CKAN activation, withheld history, malformed / missing and changed resources')
+
+# A successful rollover with a genuinely new ID. Test from the last confirmed
+# quarter independently of the raw pre-catalogue cache.
+clean=p.public_db(db)
+clean['issues']=[]
+q=p.nextq(max(clean['apps']))
+n=p.nextq(q)
+today=date(int(n[:4]),3*int(n[-1])-2,1)
+day='01/%02d/%s'%(int(q[-1])*3-2,q[:4])
+def future(k,quarter):
+ if quarter!=q:raise TimeoutError()
+ body=''.join(f'<Application><ApplicationNo>A/TEST/{i}</ApplicationNo><Decision_Date>{day}</Decision_Date><Address_Land_Lot_CHT>測試街</Address_Land_Lot_CHT><Decision_ENG>Deferred</Decision_ENG></Application>'for i in range(90))
+ return '<Planning_Applications><S16>'+body+'</S16><S12A/><S17/></Planning_Applications>' if k=='apps' else f'<Statutory_Plans><Approved_Statutory_Plans_Gazetted><Statutory_Plan><Plan_Name>測試</Plan_Name><Plan_No>S/TEST/1</Plan_No><Exhibition_Date>{day}</Exhibition_Date></Statutory_Plan></Approved_Statutory_Plans_Gazetted></Statutory_Plans>'
+with contextlib.redirect_stdout(io.StringIO()):
+ added,activated=p.update(clean,today,lambda:candidate,future)
+assert activated['apps'][q]==candidate['apps'][q] and len(added['apps'][q])==90
+print('PASS catalogue rollout from checked baseline',q)
