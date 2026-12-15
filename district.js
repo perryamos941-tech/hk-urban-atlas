@@ -75,7 +75,7 @@ window.District=(()=>{
    b.onclick=action
   }
  }
- const groups={全部:()=>true,房屋:r=>quickGroups['房屋'](r),民生:r=>quickGroups['民生'](r),交通:r=>quickGroups['交通'](r),施工:r=>['build','started'].includes(r.phase)}
+ const groups={全部:()=>true,房屋:r=>quickGroups['房屋'](r),民生:r=>quickGroups['民生'](r),交通:r=>quickGroups['交通'](r),施工:r=>!r.missing&&['build','started'].includes(r.phase),規劃:r=>!r.missing&&['plan','forecast','pending','rezoning','deferred','appeal'].includes(r.phase),獲批:r=>!r.missing&&['approved','consent','granted','agreed'].includes(r.phase)}
  const period=r=>r.period?(r.origin==='de'?'預計供地 ':'預計落成 ')+r.period:'日期未明'
  const tenure=r=>{
   if(r.origin==='bd'&&r.tags?.includes('住宅'))return '私人住宅'
@@ -104,7 +104,8 @@ window.District=(()=>{
   const label=title()
   panel('地區發展摘要','<div id="district32"><div class="dhead"><strong>'+esc(label)+'</strong><small>依目前地圖篩選 · '+esc(day)+'</small><div class="dnums">'+
    [[rows.length,'發展項目'],[fac,'涉及設施'],[known,'有發展期'],[rows.length-known,'日期未明']].map(([n,t])=>'<button><b>'+n+'</b>'+t+'</button>').join('')+'</div></div>'+
-   '<small>項目可涉及多種用途。按記錄位置計算，供地不等於落成。鐵路及許可證另列。</small>'+
+   '<small>項目可涉及多種用途。按記錄位置計算，供地不等於落成。鐵路及許可證另列。社群施工圖形不計入總數。</small>'+
+   '<div class="fpSteps">'+['規劃','獲批','施工'].map(k=>'<button data-step="'+k+'" aria-pressed="false">'+k+' · '+rows.filter(groups[k]).length+'</button>').join('')+'</div>'+
    '<div class="dlinks">'+(at?'<button id="watch32">＋ 關注範圍</button>':'')+'<button id="stops32">附近未來車站</button>'+(at?'<button id="works32">工程及環境</button>':'')+'<button id="view32">搜尋此畫面</button></div>'+
    '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更'],['90d','近 90 日變更'],['eta','預計落成'],['land','預計供地']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
   const host=$('district32')
@@ -115,7 +116,12 @@ window.District=(()=>{
   host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{around(+b.dataset.radius);summary()})
   $('sum32').insertAdjacentHTML('beforebegin','<details id="future04"><summary>預計進度與歷史比較</summary><div class="future04"><select id="horizon04" aria-label="時間模式">'+[['','一般篩選'],['year','指定年份'],['until','截至該年']].map(([k,t])=>opt(k,t)).join('')+'</select><input type="number" id="year04" aria-label="自訂年份" min="2000" max="2100" value="2030" list="years04"><datalist id="years04">'+[2026,2028,2030,2035,2040].map(n=>'<option value="'+n+'">').join('')+'</datalist></div><small>跨年按可能涵蓋列出，累計按期末。未知年份另列，通車資料見鐵路卡。</small><p>本站變更紀錄由 '+esc(journal.baseline.slice(0,10))+' 起。選日期比較當日及現時範圍。</p><div class="future04"><input aria-label="歷史日期" id="asof04" type="date" max="'+meta.checked.slice(0,10)+'" value="'+meta.checked.slice(0,10)+'"><button id="compare04">比較歷史</button></div><div id="diff04"></div></details>')
   const cls=$('class32'),time=$('time32'),list=$('sum32')
+  for(const b of host.querySelectorAll('[data-step]'))b.onclick=()=>{
+   cls.value=cls.value===b.dataset.step?'全部':b.dataset.step
+   time.value='';$('horizon04').value='';fill();list.scrollIntoView({block:'nearest'})
+  }
   function fill(limit=40){
+   for(const b of host.querySelectorAll('[data-step]'))b.setAttribute('aria-pressed',cls.value===b.dataset.step)
    if(time.value)$('horizon04').value=''
    const t=time.value,days=t.endsWith('d')?parseInt(t):0
    const selected=rows.filter(r=>{
@@ -135,7 +141,7 @@ window.District=(()=>{
    $('share41').onclick=()=>poster(selected,[cls.value==='全部'?'':cls.value,t?time.selectedOptions[0].textContent:'',$('horizon04').value?$('horizon04').selectedOptions[0].textContent+$('year04').value:''].filter(Boolean).join(' · ')||'目前地圖篩選')
    if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
    const labels=$('horizon04').value?'<p>預計落成 '+selected.filter(v=>v.origin!=='de').length+' · 供地 '+selected.filter(v=>v.origin==='de').length+' · 年期待定 '+rows.filter(v=>groups[cls.value](v)&&!v.period).length+'</p>':''
-   list.innerHTML=labels+'<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
+   list.innerHTML=labels+(cls.value==='獲批'?'<small>包括圖則獲批、獲准施工及規劃獲批。獲批不代表已動工。</small>':cls.value==='規劃'?'<small>包括規劃、預測及審議中的項目，方案可能更改。</small>':'')+'<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
     selected.slice(0,limit).map((r,i)=>'<button class="drow" data-j="'+i+'"><b>'+esc(r.title)+'</b><small>'+esc((at?Math.round(distances.get(r))+' 米 · ':'')+stageName(r)+' · '+period(r))+'</small>'+(days?rolling(r,days).map(e=>'<small>'+esc(e[0].slice(0,10)+' '+describe(e))+'</small>').join(''):'')+'</button>').join('')+(selected.length>limit?'<button id="more32">更多項目 ↓</button>':'')
    list.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{pop.close();pick(selected[+b.dataset.j],true)})
    if($('more32'))$('more32').onclick=()=>fill(limit+50)

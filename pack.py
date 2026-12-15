@@ -22,6 +22,10 @@ def put(name,d):
  print('asset',name,len(b),size(d))
 import environment,works,ledger
 ledger.pack(put)
+import construction
+worksites=json.loads(construction.DB.read_bytes())
+construction.validate(worksites,{})
+put('construction',worksites)
 archive=json.load(open('replay.json'))
 assert archive['checked']==p['meta']['checked']
 put('replay',archive)
@@ -73,8 +77,8 @@ put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
 core=site/'atlas.js'
-core.write_text(Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
-with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text())
+core.write_text(Path('footprint.js').read_text()+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
+with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text())
 shutil.copyfile('poster.js',site/'poster.js')
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('poster.css').read_text())
 shutil.copyfile('district_worker.js',site/'district_worker.js')
@@ -82,7 +86,7 @@ for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('V0.3 Beta 2D.12','V0.4.1').replace('Beta 2D.12','V0.4.1')
+s=f.read_text().replace('V0.3 Beta 2D.12','V0.4.2').replace('Beta 2D.12','V0.4.2')
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))

@@ -1,5 +1,14 @@
 # HK Urban Atlas · 香港未來發展地圖
 
+## V0.4.2 · 地區研究及施工參考
+
+「地區發展摘要」可切換規劃、獲批及施工。獲批不代表動工，預測不代表承諾，缺失或其他狀態可能未列在三組內。各數字按現有篩選計算。
+
+「圖層 → 工程及環境 → 施工參考」預設關閉。數字代表圖形數，同一工程可能含多個圖形。點擊數字放大，再選取範圍查看 OpenStreetMap 原始紀錄。未核實標記不參與項目統計、附近半徑、日期篩選或分享圖。未新增推算地段坐標或改繪規劃界線。
+
+[施工圖形資料庫](https://perryamos941-tech.github.io/hk-urban-atlas/construction.json) © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，來自 Geofabrik 香港摘錄，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。features 每列依次為 OSM 編號（w 道路或封閉線、r 關係）、類別旗標（1 在建樓宇、2 施工用地、3 兩者）、WGS84 經緯度 MultiPolygon 坐標。date 為來源快照日期。每週隨街道流程驗證日期、完整性及圖形，失敗時沿用已驗證版本。發布前執行 python pack.py、python release04.py 及 python footprint_test.py。
+
+
 V0.3 Beta 2D.12 公開測試版。提供已接入的政府工程、房屋及未來鐵路資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單及預售。簡化底圖及地名為 2026 年 12 月 14 日快照。
 
 ## 2D.12 未來鐵路

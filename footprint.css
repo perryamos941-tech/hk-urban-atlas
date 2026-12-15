@@ -1,0 +1,20 @@
+#fpBox{margin:8px 0 0;border-radius:12px;border:1px solid var(--rim);overflow:hidden}
+main #side #fpSwitch{width:100%;display:flex;align-items:center;gap:8px;text-align:left;font-size:15px;background:var(--bg);color:var(--ink);padding:11px 10px;min-height:48px}
+#fpSwitch small{font-size:12px;margin-left:auto;line-height:1.3;max-width:45%;text-align:right}
+#fpSwitch i{background:#718483;border-radius:16px;padding:3px;width:32px}
+#fpSwitch i:after{content:"";display:block;border-radius:50%;width:14px;height:14px;background:#fff}
+#fpSwitch[aria-checked=true] i{background:#007669}
+#fpSwitch[aria-checked=true] i:after{margin-left:auto}
+.fpMark{width:18px;height:16px;border-radius:3px;border:2px dashed #bd5316;background:#dd8c4128;transform:skewX(-10deg)}
+#fpOptions{padding:0 10px 11px;line-height:1.55;font-size:13px}
+#fpOptions select{width:100%}
+#fpOptions p{margin:7px 0}
+#fpOptions a{color:var(--accent)}
+.fpPin{display:grid;place-items:center}
+.fpPin span{background:#943a11;color:#fff;border:2px solid #fff;box-shadow:0 1px 5px #18253250;border-radius:20px;min-width:29px;padding:0 4px;text-align:center;font:bold 13px/25px system-ui}
+.fpInfo{font:14px/1.55 system-ui;color:#19383a}
+.fpInfo strong{font-size:17px}
+.fpInfo p{margin:6px 0}
+#district32 .fpSteps{display:flex;gap:6px;margin:8px 0}
+#district32 .fpSteps button{flex:1;border-radius:10px;background:var(--soft);color:var(--accent);font-size:14px;min-height:45px;padding:5px}
+#district32 .fpSteps button[aria-pressed=true]{background:#006e63;color:white}
