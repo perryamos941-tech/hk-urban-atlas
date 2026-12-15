@@ -1,0 +1,20 @@
+#scope32,#summary32,.dmore,#workspace .dlinks button,#back32,#more32{background:var(--soft);color:var(--accent);padding:10px;border-radius:10px;min-height:40px;font-weight:600}
+#scope32,#summary32,.dmore{width:100%;margin:5px 0 2px}
+#scope32{background:#006b61;color:white;font-size:13px}
+#results button.nearCount{display:block;background:var(--soft);color:var(--accent);border-radius:9px;padding:9px 13px;margin:2px 0 8px;min-height:38px}
+#district32 .dhead{background:#075850;color:white;border-radius:14px;padding:14px;margin-bottom:10px}
+#district32 .dhead small{display:block;color:#d0ebe7;margin:5px 0 12px}
+.dnums,.dlinks,.dopts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#workspace .dnums button{display:flex;justify-content:space-between;align-items:center;padding:10px;color:white;background:#ffffff1a;border:1px solid #ffffff24;border-radius:9px;font-size:13px}
+.dnums b{font-size:20px;font-variant-numeric:tabular-nums}
+.dlinks,.dopts{margin:12px 0}
+.dopts select{min-width:0}
+#results .drow,#workspace .drow{display:block;text-align:left;color:var(--ink);background:none;border-bottom:1px solid var(--rim);padding:12px 2px;width:100%;line-height:1.45;overflow-wrap:anywhere;font-size:14px}
+.drow small{display:block;margin-top:5px;color:var(--muted)}
+#workspace .drow:hover,#results .drow:hover{background:var(--soft)}
+@media(max-width:360px){#workspace .dnums button{flex-direction:column}#workspace .dlinks button{font-size:13px;padding:6px}}
+@media(max-height:550px){#areaSearch{max-height:49dvh;overflow:auto}}
+#results .best32{border:1px solid var(--accent);background:var(--soft);border-radius:10px;padding:10px}
+#results .best32:before{content:"名稱相符";display:block;font-size:12px;color:var(--accent)}
+.audit32{margin:10px 0;border-top:1px solid var(--rim);padding-top:10px}
+.audit32 summary{cursor:pointer;font-weight:600}
