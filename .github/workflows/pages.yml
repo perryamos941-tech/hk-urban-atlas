@@ -67,7 +67,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
+          git add occupancy-check.json observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3

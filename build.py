@@ -177,4 +177,7 @@ def run():
  print('total',len(records),day)
  from journal import save
  save(site,out,previous,completed,states)
+ if stats.get('bd',{}).get('status')=='ok':
+  import construction,occupancy
+  occupancy.apply(json.loads(construction.DB.read_bytes()),raw)
 if __name__=='__main__':run()

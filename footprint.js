@@ -1,7 +1,7 @@
 // Separate reference geometry. No project IDs, joins, sharing or radius calculations.
 window.Footprints=(()=>{
  let enabled=false,version=0,cache,pending,layer,renderer,opened,filter=0,failed=false
- const label=t=>['全部','在建樓宇','施工用地','施工用地及樓宇'][t]
+ const label=t=>['全部','樓宇施工標記','施工用地','施工用地及樓宇'][t]
  function read(d){
   if(d?.schema!==1||!Array.isArray(d.features)||!/^\d{4}-\d{2}-\d{2}$/.test(d.date))throw Error()
   return {date:d.date,rows:d.features.map(([id,t,coords])=>{
@@ -16,7 +16,7 @@ window.Footprints=(()=>{
   return '<a href="https://www.openstreetmap.org/'+path+'" target="_blank" rel="noopener noreferrer">查看 OSM 原始紀錄 ↗</a>'
  }
  function detail(r,ll){
-  const body='<article class="fpInfo"><strong>'+label(r.t)+'</strong><br>社群標記 · '+cache.date+' 快照<p>未經官方核實，現況可能已改變。同一工地可有多個圖形，並不代表已批規劃或仍在施工。</p>'+source(r)+'</article>'
+  const body='<article class="fpInfo"><strong>'+label(r.t)+'</strong><br>OSM 資料日期 · '+cache.date+' 快照<p>資料日期並非工地核實日期，標記可能已過時。同一工地可有多個圖形，並不代表已批規劃或仍在施工。</p>'+source(r)+'</article>'
   opened=L.popup({maxWidth:247,autoPanPaddingTopLeft:[22,100],autoPanPaddingBottomRight:[22,125]}).setLatLng(ll).setContent(body).openOn(map)
  }
  function draw(){
@@ -83,9 +83,9 @@ window.Footprints=(()=>{
  function mount(){
   $('extraGrid').insertAdjacentHTML('afterend',`<div id="fpBox">
    <button type="button" role="switch" aria-checked="false" id="fpSwitch"><span class="fpMark"></span>施工參考<small id="fpMeta"></small><i></i></button>
-   <div id="fpOptions" hidden><select id="fpSelect" aria-label="施工參考類型"><option value="0">全部施工標記</option><option value="2">橙色虛線 · 施工用地</option><option value="1">紫色實線 · 在建樓宇</option></select>
-    <p>數字代表圖形數。按數字放大，再按範圍查看來源。標記未經核實，不計入發展摘要或分享圖，亦不受日期篩選影響。</p>
-    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a id="fpData" download="construction.json">下載資料庫（ODbL 1.0）</a></div></div>`)
+   <div id="fpOptions" hidden><select id="fpSelect" aria-label="施工參考類型"><option value="0">全部施工標記</option><option value="2">橙色虛線 · 施工用地</option><option value="1">紫色實線 · 樓宇施工標記</option></select>
+    <p>已比對屋宇署截至 OP_PERIOD 的部分住宅入伙紙紀錄。仍可能有已落成項目。數字代表圖形數。按數字放大，再按範圍查看來源。標記未經核實，不計入發展摘要或分享圖，亦不受日期篩選影響。</p>
+    <a href="https://data.gov.hk/tc-data/dataset/hk-bd-opendata-monthly-digests" target="_blank" rel="noopener">屋宇署月報</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a id="fpData" download="construction.json">下載資料庫（ODbL 1.0）</a></div></div>`)
   $('fpData').href=rootURL+'construction.json?v='+assets.construction
   $('fpSwitch').onclick=()=>toggle(!enabled)
   $('fpSelect').onchange=e=>{filter=+e.target.value;if(opened)map.closePopup(opened);draw();sync()}
