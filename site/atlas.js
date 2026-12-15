@@ -362,10 +362,10 @@ function paint(){showSites();
  L.marker([y,x],{interactive:false,keyboard:false,zIndexOffset:-5000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-dx,-dy],html:'<div class="label '+kind+'">'+esc(n)+'</div>'})}).addTo(labels);
  placed++;taken.push([a,b,w,h]);seen.add(n);break
  }}};
- const groups=[],radius=z>=17?23:z>=15?27:z>=12?34:z>=10?41:50;
+ const groups=[],cells=new Map(),radius=z>=17?23:z>=15?27:z>=12?34:z>=10?41:50;
  const visible=map.getBounds().pad(.25);for(let r of shown)for(let g of r.g)if(g.type.includes('Point'))for(let xy of g.type==='Point'?[g.coordinates]:g.coordinates){
- let ll=L.latLng(xy[1],xy[0]);if(!visible.contains(ll))continue;let pt=map.project(ll),cl=groups.find(a=>a.pt.distanceTo(pt)<radius);
- if(!cl)groups.push(cl={pt,ll,rows:[],locs:[]});cl.rows.push(r);cl.locs.push(ll)}
+ let ll=L.latLng(xy[1],xy[0]);if(!visible.contains(ll))continue;let pt=map.project(ll),cx=Math.floor(pt.x/radius),cy=Math.floor(pt.y/radius),cl; for(let u=cx-1;u<=cx+1;u++)for(let v=cy-1;v<=cy+1;v++)for(let a of cells.get(u+","+v)||[])if((!cl||a.order<cl.order)&&a.pt.distanceTo(pt)<radius)cl=a;
+ if(!cl){const key=cx+','+cy;if(!cells.has(key))cells.set(key,[]);groups.push(cl={pt,ll,rows:[],locs:[],order:groups.length});cells.get(key).push(cl)}cl.rows.push(r);cl.locs.push(ll)}
  for(let cl of groups){
  let a=cl.rows,n=a.length,s=n>1?(n>9?35:29):(mob()?26:23),unique=[...new Set(a)],color=new Set(a.map(tint)).size===1?tint(a[0]):'#163f50';
  let p=map.latLngToContainerPoint(cl.ll);if(!map.getBounds().pad(.17).contains(cl.ll))continue;taken.push([p.x,p.y,s,s]);

@@ -27,6 +27,7 @@ jobs:
       - name: Refresh official sources
         run: python build.py
       - run: python verify.py
+      - run: python pack.py
       - name: Save verified public history before deployment
         run: |
           git config user.name "github-actions[bot]"
@@ -34,10 +35,9 @@ jobs:
           git add site/projects.json site/changes.json site/manifest.json
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
-      - run: python pack.py
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist
   publish:
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'

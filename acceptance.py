@@ -2,7 +2,7 @@ from playwright.sync_api import sync_playwright
 import threading,shutil,gzip,time
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 class Handler(SimpleHTTPRequestHandler):
- def __init__(self,*a,**kw):super().__init__(*a,directory='site',**kw)
+ def __init__(self,*a,**kw):super().__init__(*a,directory='dist',**kw)
  def log_message(self,*a):pass
  def do_GET(self):
   f=self.translate_path(self.path)
@@ -55,6 +55,12 @@ with sync_playwright() as pw:
   c.clear_permissions();t.click('#gps');t.wait_for_function("document.getElementById('gps').textContent==='◎'")
   ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)});true")
   assert ev("anchor[3]==='選點'")
+  ev("clearArea();home();render()")
+  print('Cluster 10k ms',ev("""()=>{const prev=shown, t=performance.now();
+    shown=Array.from({length:10000},(_,i)=>({...data[i%data.length],pid:'test'+i,g:[{type:'Point',coordinates:[113.92+(i%100)*.004,22.2+Math.floor(i/100)*.003]}]}))
+    paint();shown=prev;const elapsed=performance.now()-t;paint();return elapsed}"""))
+  ev("Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,bad){bad({code:3})}}});locateMe()")
+  assert '逾時' in t.inner_text('#notice')
   assert not errors,errors
   print('PASS browser',w)
   c.close()

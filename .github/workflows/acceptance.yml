@@ -16,4 +16,4 @@ jobs:
       - run: pip install -q -r requirements.txt playwright
       - run: for f in site/*.js; do node --check "$f" || exit 1; done; python verify.py && python journal_test.py && python pack.py
       - run: python -u acceptance.py
-      - run: git restore site && git clean -fd site && python isolation.py
+      - run: python isolation.py

@@ -78,7 +78,7 @@ function initFast(){
  $('gps').disabled=false;$('gps').onclick=()=>watchId!==null?gpsMenu():locateMe()
  $('gps').oncontextmenu=e=>{e.preventDefault();gpsMenu()}
  map.on('contextmenu',e=>{stopFix();setPosition(e.latlng.lat,e.latlng.lng,0,true)})
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&watchId!==null){stopFix()}})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&(watchId!==null||$('gps').textContent==='…')){stopFix()}})
  addEventListener('pagehide',stopFix)
  q.addEventListener('focus',startLookup)
  setTimeout(startLookup,350)

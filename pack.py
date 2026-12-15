@@ -1,7 +1,11 @@
 import json,gzip,hashlib,re
 from pathlib import Path
 from shapely.geometry import shape,mapping
-site=Path('site')
+import shutil
+site=Path('dist')
+site.mkdir(exist_ok=True)
+if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
+for f in Path('site').iterdir():shutil.copyfile(f,site/f.name)
 def read(n):return json.loads((site/(n+'.json')).read_bytes())
 def enc(o):return json.dumps(o,ensure_ascii=False,separators=(',',':')).encode()
 def digest(b):return hashlib.sha256(b).hexdigest()
