@@ -37,7 +37,7 @@ const Env=(()=>{
  function health(k){
   const v=cache[k];if(!v)return ''
   let bad=Object.values(v.bad).reduce((a,b)=>a+b,0)
-  return k.toUpperCase()+' · '+v.ok+' 取得'+(v.status!=='ok'||(k==='cnp'?!fresh():days(v.ok)<-9)?' · 沿用舊資料':'')+(bad?' · '+bad+' 項待核實':'')
+  return k.toUpperCase()+' · '+v.ok+' 取得'+(v.status!=='ok'||(k==='cnp'?!fresh():days(v.ok)<-9)?' · 沿用舊資料':'')+(bad?' · '+bad+' 項待核實':'')+(v.bad.lateIssue?' · 簽發晚於生效 '+v.bad.lateIssue:'')+(v.bad.futureIssue?' · 簽發日未到 '+v.bad.futureIssue:'')
  }
  async function refresh(){
   const seq=++serial,ks=[];active=[];visible=[];spot?.clearLayers()
