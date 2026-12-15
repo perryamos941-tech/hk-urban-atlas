@@ -20,6 +20,8 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,6 +37,15 @@ jobs:
       - run: python -u works.py
         if: github.event.schedule != '37 1,7,13,19 * * *'
       - run: python -u rail_sync.py
+        env:
+          RAIL_ONLY: ${{ github.event.schedule == '37 1,7,13,19 * * *' }}
+      - id: release
+        run: |
+          if [ "${{ github.event.schedule }}" = "37 1,7,13,19 * * *" ] && git diff --quiet -- rail/updates.json; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
       - run: python rail_checks.py && python verify.py
       - name: Refresh OSM on first use and weekly (keep verified snapshot on failure)
         if: github.event.schedule != '37 10 * * *' && github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
@@ -45,6 +56,7 @@ jobs:
             fi
           fi
       - run: python pack.py
+        if: steps.release.outputs.publish == 'true'
       - run: |
           if [ -s mobility.json ]; then git add mobility.json; fi
       - name: Save verified public history before deployment
@@ -55,11 +67,12 @@ jobs:
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3
+        if: steps.release.outputs.publish == 'true'
         with:
           path: dist
   publish:
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
     needs: build
     permissions:
       pages: write
