@@ -1,3 +1,4 @@
+let batch32=location.hash.startsWith("#atlas=");
 const [{records:data,meta},base,locs,estates]=atlasPayload;
 const $=id=>document.getElementById(id),q=$('q'),detail=$('detail'),phase=$('phase'),info=$('info'),mob=()=>innerWidth<=760;
 const cats={rd:['道路及橋隧','#dc6221'],ce:['土地發展及基建','#007e73'],ac:['公共建築及設施','#8c529f'],ho:['房委會房屋','#285ed1'],ha:['房協房屋','#be4072'],de:['長遠公營房屋用地','#a1750a'],mall:['發展中商場','#a04c0b'],bd:['新建樓宇 · 屋宇署','#156f94'],tp:['規劃申請 · 城規會','#754ab0'],walk:['行人設施','#00689b'],noise:['隔音屏障','#b15d34'],water:['水務基建','#227f93'],rail:['鐵路工程','#476075']},keys=Object.keys(cats).filter(k=>data.some(x=>x.category===k));
@@ -567,13 +568,16 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.11　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.12　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
 const extraLocations=[...Object.entries(base.zones).map(([n,g])=>{let c=L.geoJSON(g).getBounds().getCenter();return [n,c.lat,c.lng,'行政區','']}),...places.filter(([n])=>!locs.some(a=>a[0]===n&&a[3]==='地名')).map(([n,y,x])=>[n,y,x,'地名',''])]
 const gazette=extraLocations.map(a=>[a,norm(a[0]),norm(a[4])])
+const exact32=new Map()
 function searchPlaces(term){
+ if(searchReady&&exact32.has(term))return exact32.get(term).slice()
+
  let seen=new Set(),l=[];const short=term.replace(/^(?:新界|九龙|香港岛)?(?:元朗|屯门|大埔|沙田|荃湾|葵青|北区|西贡|离岛|油尖旺|深水埗|九龙城|黄大仙|观塘|中西区|湾仔|东区|南区)区?(?=.{3})/,'')
  for(let [r,n,e] of gazette){
   if(!n.includes(term)&&!e.includes(term)&&!(short!==term&&(n.includes(short)||e.includes(short))))continue
@@ -583,7 +587,12 @@ function searchPlaces(term){
   let score=n===term||e===term||n===short||e===short||(r[4].includes(' · ')&&r[4].split(' · ').some(t=>norm(t)===term))?0:n.startsWith(term)||e.startsWith(term)?1:2
   l.push([score,r])
  }
- return l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).map(x=>x[1])
+ const result=l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).map(x=>x[1])
+ if(searchReady&&term.length>1&&result.length<500){
+  if(exact32.size>=80)exact32.delete(exact32.keys().next().value)
+  exact32.set(term,result)
+ }
+ return result.slice()
 }
 const roadsByEnd=new Map()
 function fillRoads(){for(let [n,y,x,k,en] of locs){
@@ -605,7 +614,7 @@ function cnRoads(txt){
  })
  return [...res].join('、')
 }
-let searchIndex=makeIndex();function makeIndex(){return data.map((r,i)=>{
+data.forEach((r,i)=>r.idx=i);let searchIndex=null;function makeIndex(){return data.map((r,i)=>{
  r.idx=i
  let txt=[r.use,r.part,r.lot,r.title,r.label,r.pid,cats[r.category][0],r.publisher,r.case,r.caseUse,...(r.tags||[]),...r.districts,...(r.aliases||[])].join(' ')
  const terms={'長者日間護理':'日間中心 長者日間護理中心','商場':'購物中心 shopping mall','公眾停車場':'公共停車場','公園及休憩用地':'公園 休憩用地','學校':'教育','社福':'社會福利','診所及健康中心':'醫療 健康院','醫院':'醫療','公共交通交匯處':'公共運輸交匯處 交通交匯處','幼兒服務':'幼兒中心 托兒所','幼稚園':'教育'}
@@ -620,7 +629,7 @@ let searchIndex=makeIndex();function makeIndex(){return data.map((r,i)=>{
 function placeList(term){return (term&&!searchReady?'<small>地點索引載入中…</small>':'')+placeRows(term)}
 function updateArea(){
  $('areaList').querySelector('span').textContent=anchor&&radiusM?'附近':'此區';let holder=$('nearby');holder.hidden=!anchor&&!viewBox
- holder.innerHTML='<div class="row"><b>'+esc(viewBox?'指定地圖範圍':anchor?.[0])+'</b><button aria-label="清除位置" onclick="clearArea();render()">×</button></div>'+(anchor?'<div class="actions"><button onclick="editArea()">＋ 關注</button><button onclick="share(\'point\')">分享地點</button></div><div class="radii">'+[0,...radii].map(n=>'<button aria-pressed="'+(radiusM===n)+'" onclick="around('+n+')">'+(n===0?'不限':n<1000?n+' m':n/1000+' km')+'</button>').join('')+'</div>':'')
+ holder.innerHTML='<div class="row"><b>'+esc(viewBox?'指定畫面範圍':anchor?.[0])+'</b><button aria-label="清除位置" onclick="clearArea();render()">×</button></div>'+(anchor?'<div class="actions"><button onclick="editArea()">＋ 關注</button><button onclick="share(\'point\')">分享地點</button></div><div class="radii">'+[0,...radii].map(n=>'<button aria-pressed="'+(radiusM===n)+'" onclick="around('+n+')">'+(n===0?'不限':n<1000?n+' m':n/1000+' km')+'</button>').join('')+'</div>':'')
 }
 function clearArea(){stopFix();anchor=null;radiusM=0;viewBox=null;pinLayer.clearLayers();updateArea()}
 function locate(i){
@@ -673,7 +682,7 @@ function inArea(g){
  }
  return g.type==='LineString'?path(c):g.type==='MultiLineString'&&c.some(path)
 }
-function areaList(){window.Works?.dismiss();
+function areaList(){quickKey="全部";window.Works?.dismiss();
  if(window.Works?.enabled())window.Works.update()
  if(anchor&&radiusM){q.value='';tab(1);$('results').scrollTop=0}
  else withinView()
@@ -735,7 +744,7 @@ function nearbyLabels(box,z){
  for(let r of labelGrid.get(i*100000+j)||[])if(r[3]<=z&&box.contains([r[1],r[2]]))rows.push(r)
  return rows.sort((a,b)=>a[3]-b[3]||Number(b[4]==='estateLabel')-Number(a[4]==='estateLabel'))
 }
-function paint(){showSites();
+function paint(){if(batch32)return;showSites();
  labels.clearLayers();markers.clearLayers();
  let taken=[],seen=new Set(),z=map.getZoom();
  const labelPlaces=()=>{let box=map.getBounds().pad(.12);
@@ -757,7 +766,7 @@ function paint(){showSites();
  L.marker([y,x],{interactive:false,keyboard:false,zIndexOffset:-5000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-dx,-dy],html:'<div class="label '+kind+'" style="--bearing:'+angle+'deg">'+esc(n)+'</div>'})}).addTo(labels);
  placed++;taken.push([a,b,w,h]);seen.add(n);break
  }}};
- const groups=[],cells=new Map(),radius=z>=17?23:z>=15?27:z>=12?34:z>=10?41:50;
+ const groups=[],cells=new Map(),radius=z>=17?23:z>=15?27:z>=12?34:z>=10?47:55;
  const visible=map.getBounds().pad(.25);for(let r of shown)for(let g of r.g)if(g.type.includes('Point'))for(let xy of g.type==='Point'?[g.coordinates]:g.coordinates){
  let ll=L.latLng(xy[1],xy[0]);if(!visible.contains(ll))continue;let pt=map.project(ll),cx=Math.floor(pt.x/radius),cy=Math.floor(pt.y/radius),cl; for(let u=cx-1;u<=cx+1;u++)for(let v=cy-1;v<=cy+1;v++)for(let a of cells.get(u+","+v)||[])if((!cl||a.order<cl.order)&&a.pt.distanceTo(pt)<radius)cl=a;
  if(!cl){const key=cx+','+cy;if(!cells.has(key))cells.set(key,[]);groups.push(cl={pt,ll,rows:[],locs:[],order:groups.length});cells.get(key).push(cl)}cl.rows.push(r);cl.locs.push(ll)}
@@ -765,7 +774,7 @@ function paint(){showSites();
  let a=cl.rows,n=a.length,s=n>1?(n>9?35:29):(mob()?26:23),unique=[...new Set(a)],color=new Set(a.map(tint)).size===1?tint(a[0]):'#163f50';
  let p=map.latLngToContainerPoint(cl.ll);if(!map.getBounds().pad(.17).contains(cl.ll))continue;taken.push([p.x,p.y,s,s]);
  const desc=n===1?a[0].title:n+' 個位置 · '+unique.length+' 項';
- let m=L.marker(cl.ll,{title:desc,alt:desc,icon:L.divIcon({className:'',iconSize:[s,s],html:'<div role="img" aria-label="'+esc(desc)+'" class="marker '+(n>1?'cluster':'')+'" style="--c:'+color+'">'+(n>1?n:'')+'</div>'})}).addTo(markers);
+ let m=L.marker(cl.ll,{title:desc,alt:desc,icon:L.divIcon({className:'',iconSize:[s,s],html:'<div role="img" aria-label="'+esc(desc)+'" class="marker '+(n>1?'cluster':'')+'" style="--c:'+color+'">'+(n>1?unique.length:'')+'</div>'})}).addTo(markers);
  if(n===1){
   let el=m.getElement().firstElementChild;el.classList.add('single');el.innerHTML=glyph(a[0].category,color,s)
   if(z>=16.5 && !taken.slice(0,-1).some(([x,y])=>Math.abs(x-p.x)<135&&Math.abs(y-p.y)<41)){
@@ -779,13 +788,13 @@ function paint(){showSites();
  let stripes=Object.entries(parts).map(([c,count])=>{let start=offset;offset+=count/n*100;return c+' '+start+'% '+offset+'%'}).join(',');
  {let el=m.getElement().firstElementChild;el.style.background='radial-gradient(closest-side,#153b4b 75%,transparent 78%),conic-gradient('+stripes+')'}
  }
- m.on('click',()=>{if(unique.length===1)pick(unique[0],false);else if(map.getZoom()<17)map.setView(cl.ll,Math.min(17,map.getZoom()+2),{animate:false});else spread(cl,unique)})
+ m.on('click',()=>{if(unique.length===1)pick(unique[0],false);else if(map.getZoom()<17)showCluster(cl,unique);else spread(cl,unique)})
  }labelPlaces();if(survey)scheduleStatus()
 }
 function showCluster(cl,unique){reviewOnly=false;
  unique.sort((a,b)=>(a.lot||a.title).localeCompare(b.lot||b.title,'zh-HK',{numeric:true})||(a.part||'').localeCompare(b.part||'','zh-HK',{numeric:true})||(b.event||'').localeCompare(a.event||''))
  closeD();hide();group.hidden=false;group.scrollTop=0;
- group.innerHTML='<div class="row"><b>'+unique.length+' 項工程 · '+cl.rows.length+' 個位置</b><button class="close" aria-label="關閉附近清單" onclick="closeD()">×</button></div>'+(map.getZoom()<16?'<button class="jump">放大這一帶</button>':'')+unique.map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+stageName(r)+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join('');
+ group.innerHTML='<div class="row"><b>'+unique.length+' 項工程 · '+cl.rows.length+' 個位置</b><button class="close" aria-label="關閉附近清單" onclick="closeD()">×</button></div>'+(map.getZoom()<17?'<button class="jump">放大這一帶</button>':'')+unique.map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+stageName(r)+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join('');
  if(group.querySelector('.jump'))group.querySelector('.jump').onclick=()=>{closeD();map.setView(L.latLngBounds(cl.locs).getCenter(),Math.min(18,map.getZoom()+2),{animate:false})}
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))}
@@ -930,12 +939,14 @@ function passesTime(r){if(!Env.pass(r))return false;
 }
 function evidence(r){
  const src=meta.sources[r.origin],line=r.scheduleLog||[],last=line.at(-1),state=due(r)
- const desc={A:'官方地界',B:'官方代表位置或範圍',C:'多來源推定',D:'概約位置',E:'待定位'}
+ const geometry=r.g.map(g=>g.type),loc=geometry.some(t=>t.includes('Polygon'))?'記錄範圍':geometry.some(t=>t.includes('Line'))?'記錄走線':geometry.includes('MultiPoint')||geometry.length>1?'多個代表位置':'代表點，非地界'
+ const desc={A:'官方地界',B:loc,C:'多來源推定',D:'概約位置',E:'待定位'}
  const progress=r.missing?'來源缺項':src?.status==='fallback'?'沿用上次資料':state||(['stale','review','awaiting'].includes(r.phase)?'待核實':r.category==='sale'?'只反映預售事件':r.phase==='forecast'?'官方預測':r.application?.phase==='pending'?'申請階段':'按來源紀錄')
  let out='<section class="audit"><div><b>位置 · '+esc(desc[r.accuracy]||'待核實')+'</b><span>進度 · '+esc(progress)+'</span></div>'
  if(src)out+='<small>'+esc(names[r.origin]||r.publisher)+' · '+statusOf(src)+(src.period?' · '+esc(src.basis)+' '+esc(src.period):' · 未列統一資料期')+'</small>'
  if(last?.change||state)out+='<p>'+esc(last?.change||'')+(state?'　'+state:'')+' · 預計日期有別於實際完工日</p>'
  if(line.length>1)out+='<details><summary>預計完成日期紀錄（'+line.length+'）</summary>'+line.map(x=>'<p>'+esc(x.observed)+' 記錄　'+esc(x.value)+' '+esc(x.change)+'</p>').join('')+'</details>'
+ out+=District.proof(r)
  const refs=Object.entries(r.relations||{}).filter(([pid])=>byId.has(pid)&&r.category!=='sale'&&byId.get(pid).category!=='mall'&&r.category!=='mall')
  if(refs.length)out+='<details><summary>相關來源 · 未合併（'+refs.length+'）</summary>'+refs.map(([pid,[level,why]])=>'<button onclick="pick(data['+byId.get(pid).idx+'],true)">'+esc(byId.get(pid).title)+' ›<small>'+esc(level)+' · '+esc(why)+'</small></button>').join('')+'</details>'
  return out+'</section>'
@@ -970,7 +981,8 @@ function defaults(){window.Deck?.clear();
  ready=true
 }
 
-function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
+function eligible32(r,global=false){const sk=salesFilter.value;return relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(!ft.value||r.facilities[ft.value])))&&(global||!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))}
+function render(){if(batch32)return;if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
  keep()
  let term=norm(q.value),tokens=q.value.trim().split(/\s+/).map(norm).filter(Boolean);if(term==='tko'){term=norm('將軍澳');tokens=[term]}
  $('planTools').hidden=scopeMode!=='planning'
@@ -982,7 +994,7 @@ function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sy
  $('consentNote').hidden=!sk
  $('consentNote').textContent='按預售紀錄計算，包含不同期數及資助出售房屋。選回工程地圖即可退出。'
  phase.disabled=!!sk;for(const el of document.querySelectorAll('.chips button'))el.disabled=!!sk
- let rows=data.filter(r=>relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(!ft.value||r.facilities[ft.value])))&&(!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))&&(!(viewBox||radiusM)||(r.site?inArea(r.site):r.g.some(inArea))));
+ let rows=data.filter(r=>eligible32(r)&&(!radiusM&&!viewBox||(radiusM&&anchor&&!r.site?District.inside(r,anchor[1],anchor[2],radiusM):r.site?inArea(r.site):r.g.some(inArea))))
  matches=rows.filter(r=>sk||enabled.has(r.category));shown=matches.filter(r=>r.g.length&&!territoryPlan(r));
  $('facNote').textContent=matches.length+' 項相關工程 · '+shown.length+' 項已定位。包括改建及擴建，點選項目可查看辨識依據。'
  $('planCount').textContent=matches.length+' 項 · '+matches.filter(r=>r.application?.open).length+' 項於快照日徵詢意見'
@@ -995,10 +1007,12 @@ function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sy
  $('toggle').textContent=enabled.size===keys.length?'全部關閉':'全部開啟';
 
  $('key').hidden=!byStage;$('key').innerHTML=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning','awaiting','rejected','withdrawn','revoked','agreed','plan','granted','approved','consent','started','build','forecast','listed','done','stale'].filter(k=>shown.some(r=>phaseKey(r)===k)).map(k=>'<span><i class="dot" style="background:'+pal[k]+'"></i>'+stages[k]+'</span>').join('');if(!shown.length)$('key').hidden=true;
- $('foot').firstElementChild.innerHTML=byStage?'顏色代表發展階段，彩色環為點位比例。<br>虛線為規劃走線，數字為附近點位數。':'形狀及顏色代表工程類別。<br>道路虛線代表規劃，數字圓圈顯示點位數。';
+ $('foot').firstElementChild.innerHTML=byStage?'顏色代表發展階段，彩色環為點位比例。<br>虛線為規劃走線，數字為組內項目數。':'形狀及顏色代表工程類別。<br>道路虛線代表規劃，數字圓圈顯示組內項目數，多位置工程可跨組。';
  $('count').innerHTML=(sk?'預售紀錄':viewBox?'範圍內':radiusM?'附近項目':zone.value||'地圖項目')+'　<b>'+shown.length+'</b> 項 <button onclick="tab(1)">查看清單 ›</button><small class="stamp">'+day+(late?'　更新逾時':failed.length?'　部分沿用舊資料':'　資料快照')+'</small>';
- let a=reviewOnly?holds:near||matches.filter(r=>(!rail||r.category==='rail')&&(!term||tokens.every(x=>searchIndex[r.idx].includes(x))));if(!sk&&term&&scopeMode==='all'&&['active','all'].includes(phase.value)&&!near&&!rail&&!reviewOnly){
- a.push(...meta.sales.filter(r=>passesTime(r)&&(phase.value==='all'||r.phase==='waiting'||norm(r.title)===term||norm(r.lot)===term)&&(!zone.value||r.districts.includes(zone.value))&&(!(viewBox||radiusM)||r.g.some(inArea))&&tokens.every(x=>searchIndex[r.idx].includes(x))))
+ if(term&&!searchIndex)searchIndex=makeIndex()
+ const variants32=tokens.map(District.terms)
+ let a=reviewOnly?holds:near||matches.filter(r=>(!rail||r.category==='rail')&&(!term||variants32.every(v=>v.some(x=>searchIndex[r.idx].includes(x)))));if(!sk&&term&&scopeMode==='all'&&['active','all'].includes(phase.value)&&!near&&!rail&&!reviewOnly){
+ a.push(...meta.sales.filter(r=>passesTime(r)&&(phase.value==='all'||r.phase==='waiting'||norm(r.title)===term||norm(r.lot)===term)&&(!zone.value||r.districts.includes(zone.value))&&(!(viewBox||radiusM)||r.g.some(inArea))&&variants32.every(v=>v.some(x=>searchIndex[r.idx].includes(x)))))
  }
  if(scopeMode==='planning')a.sort((x,y)=>Number(!!y.application?.open)-Number(!!x.application?.open)||(x.application?.deadline||'z').localeCompare(y.application?.deadline||'z'));if(term){const rank=r=>norm(r.title)===term?2:+norm(r.title).startsWith(term);a.sort((r,s)=>rank(s)-rank(r))}
  if(radiusM&&anchor&&!term&&!near){let ds=new Map(a.map(r=>[r,distance(r,anchor[1],anchor[2])]));a.sort((x,y)=>ds.get(x)-ds.get(y))}
@@ -1012,13 +1026,14 @@ function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sy
  $('showAtlas').textContent='完成 · 查看地圖'
  $('showAtlas').hidden=!!mode
  $('findAtlas').querySelector('span').textContent=q.value.trim()||'搜尋地點或發展項目'
- $('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'發展項目':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>未找到項目。請縮短關鍵字或重設篩選。</p>');
+ if(mode)$('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'發展項目':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>未找到項目。請縮短關鍵字或重設篩選。</p>');
  if(term&&!sk&&!zone.value&&!radiusM&&!viewBox&&scopeMode!=='amenity'){const num=Object.keys(meta.decisions).find(x=>norm(x)===term);if(num)$('results').insertAdjacentHTML('afterbegin','<div id="quarterBox">'+esc(num)+decisionsHTML(meta.decisions[num])+'</div>')}
- if(a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
+ if(mode&&a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
  lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
  for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
  if(window.railEntry)railEntry.render(term)
+ District.results(term,a)
  if(window.Works?.enabled()&&(radiusM||viewBox)){
   const btn=document.createElement('button');btn.className='related';btn.id='localWorks'
   btn.textContent=$('worksList').textContent;btn.onclick=()=>Works.list();$('results').prepend(btn)
@@ -1026,7 +1041,7 @@ function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sy
 }
 function flip(k){enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
 $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(keys);closeD();render()};
-q.oninput=()=>{placeLimit=4;limit=80;tab(1);$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&choices.length)locate(0)};phase.onchange=()=>{closeD();render()};
+q.oninput=()=>{placeLimit=4;limit=80;tab(1);$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const top=$('results').querySelector('.railSearch button,.placeItem,.listitem,.drow');if(top){e.preventDefault();top.click()}}};phase.onchange=()=>{closeD();render()};
 function extraInfo(r){
  if(territoryPlan(r))return ''
  const space=r.openSpace
@@ -1054,8 +1069,8 @@ map.on('moveend',()=>{
  if(paintedRoads?.zoom===map.getZoom() && paintedRoads.bounds.contains(map.getBounds()) &&
     roadKey!=='failed' && !roadLoads.size && (streetLoad||roadKey))return
  roads();paint()
-});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
-map.on('moveend',updateBase);updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
+});map.on('dragstart',()=>{group.hidden=true});if(!batch32)roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
+map.on('moveend',updateBase);if(!batch32)updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
 finishPlus().catch(e=>{console.error(e);fail()})
 let worksInit
 function ensureWorks(){
