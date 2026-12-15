@@ -4,11 +4,11 @@ on:
     branches: [review/beta-2d10]
 permissions:
   contents: read
-concurrency:
-  group: deck-review
-  cancel-in-progress: true
 jobs:
   test:
+    concurrency:
+      group: deck-review-${{ matrix.suite }}
+      cancel-in-progress: true
     strategy:
       fail-fast: false
       matrix:
