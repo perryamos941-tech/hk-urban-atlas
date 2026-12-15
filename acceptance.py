@@ -14,7 +14,7 @@ s=ThreadingHTTPServer(('127.0.0.1',0),Handler)
 threading.Thread(target=s.serve_forever,daemon=True).start()
 url='http://127.0.0.1:'+str(s.server_port)+'/'
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--no-sandbox'])
+ b=pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),args=['--no-sandbox'])
  for w in [390,1360]:
   errors=[]
   c=b.new_context(viewport={'width':w,'height':844},permissions=['geolocation'],geolocation={'latitude':22.437707,'longitude':114.030117,'accuracy':12},has_touch=w==390)
@@ -27,8 +27,10 @@ with sync_playwright() as pw:
    cd.send('Network.emulateNetworkConditions',dict(offline=False,latency=60,downloadThroughput=1250000,uploadThroughput=500000))
   def ready():
    t.wait_for_selector('#boot',state='detached')
+   assert ev("performance.getEntriesByName('atlas-ready')[0].startTime")<2500
    print('READY',w,ev("performance.getEntriesByName('atlas-ready')[0].startTime"),ev('shown.length'))
   t.goto(url);ready()
+  ev("""async()=>{const c=await caches.open('atlas-data-23'); await c.put(rootURL+'cnp.json?v='+assets.cnp,new Response('{"rows":[]}'));await c.put(rootURL+'start.json?v='+assets.start,new Response('invalid'))}""")
   assert ev("shown.length===data.filter(r=>!['done','withdrawn','stale'].includes(r.phase)).length")
   t.wait_for_function('searchReady')
   assert ev("gazette.length>60000")
@@ -39,6 +41,50 @@ with sync_playwright() as pw:
   t.click('.radii button:text-is("1 km")')
   print('Nearby',ev('shown.length'));assert ev('shown.length')>0
   t.wait_for_function('routes.length>0')
+  assert not ev("performance.getEntriesByType('resource').some(e=>/cnp[.]json|eia[.]json/.test(e.name))")
+  ev('tab(0)');t.click('#epLayers summary')
+  for k in ['C','E']:
+   ev("window.epBegin=performance.now()");t.check('#e'+k)
+   t.wait_for_function("document.querySelector('#eStatus').textContent.includes('"+('CNP' if k=='C' else 'EIA')+"')")
+   ms=ev('performance.now()-epBegin')
+   print('Layer',w,k,ms,t.inner_text('#eRows'))
+   assert ms<1000
+  assert ev("""async()=>{for(let i=0;i<50;i++){
+    $('eC').checked=i%2===0;$('eE').checked=i%3===0;await Env.refresh()
+    if(!$('eRetry').hidden)return false
+  }$('eC').checked=$('eE').checked=true;await Env.refresh();return !!document.querySelector('.epDot')}""")
+  print('PASS 50 real layer changes')
+  t.check('#eOld')
+  t.wait_for_timeout(150)
+  print('HAVA environment',t.inner_text('#eRows'))
+  ev("share()");shared=t.input_value('#linkText');t.click('#workspace header button')
+  u=c.new_page();u.route('https://**/*',lambda r:r.abort());u.goto(shared)
+  u.wait_for_function("typeof Env!=='undefined' && document.querySelector('#eStatus').textContent.includes('EIA')")
+  assert u.evaluate("anchor[0]==='朗天峰'&&radiusM===1000&&$('eOld').checked&&$('eC').checked&&$('eE').checked")
+  assert u.inner_text('#eRows')==t.inner_text('#eRows')
+  u.close()
+  t.screenshot(path='/tmp/screen'+str(w)+'.png')
+  t.click('#eRows');t.wait_for_selector('#epFind')
+  if t.locator('.epRow').count():
+   t.locator('.epRow').first.click();t.click('#epFav');t.click('#epShare')
+   link=t.input_value('#epLink input');assert '#env=' in link and '114.030' not in link
+   u=c.new_page();u.route('https://**/*',lambda r:r.abort());u.goto(link);u.wait_for_selector('#epGo');assert u.locator('#workspace h3').first.inner_text()==t.locator('#workspace h3').first.inner_text();u.close()
+   t.click('#workspace header button')
+   ev('Env.saved()');assert t.locator('#workspace [data-env]').count()==1
+   t.click('#workspace [data-env]');t.click('#epGo');assert ev('map.getZoom()')==17
+   ev('tab(0)')
+  else:t.click('#workspace header button')
+  t.check('#ePile');t.select_option('#eTime','7');t.uncheck('#ePile')
+  t.uncheck('#eC');t.uncheck('#eE')
+  ev('clearArea();render()')
+  t.select_option('#epYear','custom')
+  t.fill('#epFrom','2027');t.fill('#epTo','2027');t.press('#epTo','Tab')
+  assert ev("shown.length&&shown.every(r=>r.origin!=='de'&&Env.years(r)[0]<=2027&&Env.years(r)[1]>=2027)")
+  t.select_option('#epYear','land');assert ev("shown.length&&shown.every(r=>r.origin==='de')")
+  t.select_option('#epYear','');t.select_option('#epHome','公屋')
+  assert ev("shown.length&&shown.every(r=>Env.housing(r)==='公屋')")
+  t.click('#eSummary');assert '地區摘要' in t.inner_text('#workspace');t.click('#workspace header button')
+  ev("reset();hide();chooseBase('simple')")
   ev("clearArea();home();render()")
   t.wait_for_timeout(300)
   t.click('#gps');t.wait_for_function("anchor?.[3]==='定位'")
@@ -52,6 +98,7 @@ with sync_playwright() as pw:
   assert ev("newFor({},data[0]).length===1")
   ev("pick(data[0],false)");assert ev("!newFor({},data[0]).length")
   ev("closeD();home()");t.reload();ready();assert ev('!!model.read[data[0].pid]')
+  assert ev("!!document.querySelector('#epLayers')&&shown.length>0")
   c.clear_permissions();t.click('#gps');t.wait_for_function("document.getElementById('gps').textContent==='◎'")
   ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)});true")
   assert ev("anchor[3]==='選點'")

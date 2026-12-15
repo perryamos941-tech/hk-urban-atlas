@@ -114,7 +114,7 @@ function editArea(i=-1){
   if(!types.length||!$('wName').value.trim()){alert('請輸入名稱並選擇最少一個類別');return}
   if(i<0&&model.areas.length>=100){alert('最多可關注 100 個範圍');return}
   model.areas[i<0?model.areas.length:i]={...a,name:$('wName').value.trim(),r:+$('wR').value,types,phase:$('wP').value,kind:$('wK').value,facility:$('wF').value}
-  persist();library()
+  persist();library();Env.alerts()
  }
 }
 function goArea(i,news=false){
@@ -133,10 +133,10 @@ function star(r){
 }
 function library(){
  let stars=Object.entries(model.stars).sort((a,b)=>a[1].group.localeCompare(b[1].group))
- panel('我的關注','<button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
+ panel('我的關注','<button onclick="Env.saved()">環境收藏</button><button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
  (model.areas.map((a,i)=>{
  const rs=data.filter(r=>watchMatch(a,r)),news=rs.filter(r=>newFor(a,r).length),fresh=news.filter(r=>newFor(a,r).some(e=>e[2]==='new')).length
- return `<article><b>${esc(a.name)} · ${fmt(a.r)}</b><p>${rs.length} 項紀錄　新收錄 ${fresh}　變更 ${news.length-fresh}</p><button onclick="goArea(${i})">查看地圖</button>${news.length?'<button onclick="goArea('+i+',true)">查看動態</button>':''}<button onclick="editArea(${i})">編輯</button><button onclick="if(confirm('移除此範圍？')){model.areas.splice(${i},1);persist();library()}">移除</button></article>`
+ return `<article><b>${esc(a.name)} · ${fmt(a.r)}</b><p>${rs.length} 項紀錄　新收錄 ${fresh}　變更 ${news.length-fresh}</p><button onclick="goArea(${i})">查看地圖</button>${news.length?'<button onclick="goArea('+i+',true)">查看動態</button>':''}<button onclick="editArea(${i})">編輯</button><button onclick="if(confirm('移除此範圍？')){model.areas.splice(${i},1);persist();library();Env.alerts()}">移除</button></article>`
  }).join('')||'<p>搜尋屋苑後，按「關注」設定範圍。未定位時採用目前地圖中心。</p>')+
  '<div class="row"><h3>收藏工程 · '+stars.length+'</h3><button onclick="pop.close();reset();onlyStars=true;phase.value=\'all\';tab(1)">只看收藏</button></div>'+
  (stars.map(([id,v])=>{const r=idx.get(id);return '<article><small>'+esc(v.group||'未分類')+(r&&newFor({},r).length?' · 有更新':'')+'</small><br><b>'+esc(r?.title||v.title)+'</b><p>'+esc(v.note)+'</p>'+(r?'<button onclick="openProject('+r.idx+')">'+stageName(r)+' ›</button><button onclick="star(data['+r.idx+'])">編輯</button>':'暫無資料')+'</article>'}).join('')||'<p>打開工程詳情，按 ☆ 收藏。</p>')+'<small>提示按上次瀏覽至今計算。資料只存在本機，可在「更多」匯出。</small>')
@@ -146,6 +146,7 @@ function share(kind='map',id=''){
  if(privateView&&kind!=='project'&&!confirm('此連結會包含地圖位置或定位座標。確定分享？'))return
  const c=map.getCenter(),a=anchor&&[anchor[3]==='關注地區'?'自訂位置':anchor[0].slice(0,100),anchor[1],anchor[2],anchor[3],'']
  let v=kind==='project'?{id}:kind==='point'?{a}:{a,z:map.getZoom(),c:[+c.lat.toFixed(6),+c.lng.toFixed(6)],r:radiusM,l:[...enabled],d:zone.value,p:phase.value,f:scopeMode==='amenity'?ft.value:null,b:modeMap,e:edge,s:byStage,n:north.checked?region.value:null,t:$('days').value,k:$('eventType').value,u:$('from').value,w:$('to').value,v:viewBox?[viewBox.getSouthWest(),viewBox.getNorthEast()].map(p=>[p.lat,p.lng]):null}
+ if(kind==='map')v.env=Env.shareFilters()
  if(v.t==='last'){v.t='range';v.u=lastVisit.slice(0,10);v.w=currentHK()}
  sharedUrl=location.href.split('#')[0]+'#atlas='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replaceAll('+','-').replaceAll('/','_')
  const desc=kind==='project'?idx.get(id).title:kind==='point'?a[0]:(a?a[0]+' · '+(v.r?fmt(v.r):'不限距離'):'地圖中心 '+v.c.join(', '))+'　包含地圖視野、圖層及篩選條件。'
@@ -177,6 +178,7 @@ function readLink(){
    for(const [k,val] of Object.entries({days:v.t,eventType:v.k,from:v.u,to:v.w}))$(k).value=val||''
    $('dates').hidden=v.t!=='range'
    if(Array.isArray(v.v)&&v.v.length===2&&v.v.every(point))viewBox=L.latLngBounds(v.v)
+   if(v.env)Env.applyFilters(v.env)
    updateArea();map.setView(v.c,v.z,{animate:false});colour(!!v.s);updateBase()
   }
   return true
@@ -195,7 +197,7 @@ function moreMenu(){
  }
  $('upload').onchange=async e=>{
   try{const f=e.target.files[0];if(!f)return;if(f.size>16000000)throw Error();let x=JSON.parse(await f.text());if(x.version!==1)throw Error();let v=safeModel(x)
-   if(confirm('匯入 '+Object.keys(v.stars).length+' 項收藏及 '+v.areas.length+' 個地區，取代目前紀錄？')){model={...v,recent:model.recent,seen:model.seen,read:model.read};persist();library();render()}
+   if(confirm('匯入 '+Object.keys(v.stars).length+' 項收藏及 '+v.areas.length+' 個地區，取代目前紀錄？')){model={...v,recent:model.recent,seen:model.seen,read:model.read};persist();library();Env.alerts();render()}
   }catch{alert('無法匯入，請檢查備份檔。')}
  }
 }
@@ -293,7 +295,7 @@ async function finishPlus(){
  await loadLocal()
  if(!readLink())restore()
  if(onlyStars)render()
- initFast();updateBadge(true);$('boot').remove();performance.mark('atlas-ready')
+ initFast();Env.init();updateBadge(true);$('boot').remove();performance.mark('atlas-ready')
 }
 function updateBadge(show=false){
  const updates=data.filter(r=>eventsFor(r).length&&((model.stars[r.pid]&&newFor({},r).length)||model.areas.some(a=>watchMatch(a,r)&&newFor(a,r).length))).length

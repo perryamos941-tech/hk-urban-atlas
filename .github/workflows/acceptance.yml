@@ -1,19 +1,23 @@
 name: Atlas acceptance
 on:
   push:
-    branches: [review/beta-2d3]
+    branches: [review/beta-2d4]
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt playwright
-      - run: for f in site/*.js; do node --check "$f" || exit 1; done; python verify.py && python journal_test.py && python pack.py
-      - run: python -u acceptance.py
-      - run: python isolation.py
+      - run: for f in site/*.js; do node --check "$f" || exit 1; done; python verify.py && python journal_test.py
+      - name: Three successive official refreshes and fault scenarios
+        run: python -u accelerated.py && python scenarios.py
+      - name: Prepare isolated site and audit evidence
+        run: python pack.py && python environment_test.py
+      - name: Mobile and desktop acceptance
+        run: python -u acceptance.py

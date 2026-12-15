@@ -181,7 +181,7 @@ function sourceRow([k,v]){
 $('health').innerHTML='<b>公開測試版 · 香港時間 '+esc(meta.checked.slice(0,16).replace('T',' '))+'</b><p>按資料來源查閱官方目錄。不同資料集的更新周期各異。</p>'+Object.entries(meta.policies).map(([k,p])=>'<div class="srcrow"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.provider)+' · '+esc(p.name)+' ↗</a>　'+(k==='north'?meta.north.length:k==='los'?data.filter(r=>r.openSpace).length:data.filter(r=>r.origin===k).length)+' 項<small style="display:block">'+esc(meta.sources[k]?.status==='fallback'?'同步失敗 · 沿用上次資料':'最近成功')+'　'+esc((meta.sources[k]?.ok||meta.checked).slice(0,16).replace('T',' '))+'</small></div>').join('')
 
 
-$('edition').textContent='V0.3 Beta 2D.3　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.4　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -228,7 +228,7 @@ let searchIndex=makeIndex();function makeIndex(){return data.map((r,i)=>{
  if(r.category==='bd'){r.local=cnRoads(r.aliases.at(-1));txt+=' '+r.local
  for(const a of r.aliases){for(let m of a.matchAll(/d[.]?\s*d[.]?\s*(\d+)/ig))txt+=' DD '+m[1];for(let m of a.matchAll(/lots?\s*(\d+)/ig))txt+=' Lot '+m[1]}}
  if(r.category==='ho'&&/公共租住/.test(r.label))txt+=' 公屋'
- if(r.category==='bd'&&r.tags?.includes('住宅'))txt+=' 私樓'
+ txt+=' '+Env.housing(r);if(Env.housing(r)==='私人住宅')txt+=' 私樓'
  return norm(txt)
 })}
 function placeList(term){return (term&&!searchReady?'<small>地點索引載入中…</small>':'')+placeRows(term)}
@@ -427,7 +427,7 @@ function drawNorth(move=false){
 }
 north.onchange=()=>drawNorth(north.checked&&!mob())
 region.onchange=()=>drawNorth(true)
-function reset(){resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
+function reset(){Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
 const siteLayer=L.layerGroup().addTo(map)
 const ongoing=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning'],closed=['withdrawn','rejected','revoked']
 function applyPhase(r){
@@ -508,7 +508,7 @@ function statusOf(v,today=currentHK()){
  if(v.schedule&&age>v.schedule)return '等候更新'
  return '正常'
 }
-function passesTime(r){
+function passesTime(r){if(!Env.pass(r))return false;
  const v=$('timing').value
  if(!v)return true
  const line=r.scheduleLog||[],d=due(r)
@@ -593,7 +593,7 @@ function render(){
  if(a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
  lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
- for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint()
+ for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update()
 }
 function flip(k){enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
 $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(keys);closeD();render()};
@@ -610,7 +610,7 @@ function pick(r,zoom){remember(q.value);detail.classList.remove('expanded');
  hide();closeD();focusId=r.pid;map.getContainer().classList.add('selected');
  let n=r.g.reduce((s,g)=>s+(g.type==='MultiPoint'?g.coordinates.length:1),0),type=territoryPlan(r)?'大型計劃範圍':r.category==='sale'?'官方預售位置':r.category==='water'?'官方工程範圍':r.category==='mall'?(n?'屋邨概約位置':'未上圖'):!n?'待核實走線':r.category==='rd'?'官方工程走線':'代表位置 · '+n+' 處';
  function stat(k,v){return '<div class="row"><small>'+k+'</small><b>'+esc(v)+'</b></div>'}
- detail.innerHTML='<div class="row"><b>'+dot(r)+'</b><button class="close" aria-label="關閉詳情" onclick="closeD()">×</button></div><h2>'+esc(r.title)+'</h2><span class="pill">'+stageName(r)+'</span>'+(territoryPlan(r)?'<div class="note">大型計劃範圍，不代表個別工地。<br><button id="winExtent" class="text" aria-pressed="false" onclick="toggleExtent(this)">顯示計劃邊界</button></div>':'')+'<p>'+esc(r.label)+'</p>'+tags(r)+evidence(r)+(r.missing?'<div class="brief">最新來源未見此項，沿用歷史資料。</div>':'')+saleInfo(r)+extraInfo(r)+proof(r)+planDetails(r)+timeline(r)+stat('位置資料',r.site?'A · 官方申請範圍':r.g.length?r.accuracy+' · '+type:'E · 待定位')+(r.start?stat('預計動工年度',r.start):'')+(r.shops?stat('商舖數目',r.shops+' 間'):'')+(r.area?stat('約可出租面積',Number(r.area).toLocaleString('en-US')+' 平方米'):'')+(r.schedule?.length?stat('預計啟用',r.schedule.join('、')):'')+(r.districts.length?stat('位置所涉行政區',r.districts.join('、')):'')+(r.period?stat(r.category==='de'?'預計可供地年度':'預計落成年度',r.period):'')+(r.flats!=null?stat('預計單位（約）',Number(r.flats).toLocaleString('en-US')+' 伙'):'')+more(r)+stat('來源',r.publisher)+'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">查閱官方資料 ↗</a></p><small>'+day+' 快照　·　'+(n?(r.category==='water'?'範圍供參考':r.category==='rd'?'走線不代表工程地界':'代表點不等同地盤範圍'):r.reason?'待核實':'未繪製推算走線')+'</small>';detail.hidden=false;detail.scrollTop=0;detailPlus(r)
+ detail.innerHTML='<div class="row"><b>'+dot(r)+'</b><button class="close" aria-label="關閉詳情" onclick="closeD()">×</button></div><h2>'+esc(r.title)+'</h2><span class="pill">'+stageName(r)+'</span>'+(territoryPlan(r)?'<div class="note">大型計劃範圍，不代表個別工地。<br><button id="winExtent" class="text" aria-pressed="false" onclick="toggleExtent(this)">顯示計劃邊界</button></div>':'')+'<p>'+esc(r.label)+'</p>'+tags(r)+evidence(r)+(r.missing?'<div class="brief">最新來源未見此項，沿用歷史資料。</div>':'')+saleInfo(r)+extraInfo(r)+proof(r)+planDetails(r)+timeline(r)+stat('位置資料',r.site?'A · 官方申請範圍':r.g.length?r.accuracy+' · '+type:'E · 待定位')+(r.start?stat('預計動工年度',r.start):'')+(r.shops?stat('商舖數目',r.shops+' 間'):'')+(r.area?stat('約可出租面積',Number(r.area).toLocaleString('en-US')+' 平方米'):'')+(r.schedule?.length?stat('預計啟用',r.schedule.join('、')):'')+(r.districts.length?stat('位置所涉行政區',r.districts.join('、')):'')+(r.period?stat(r.category==='de'?'預計可供地年度':'預計落成年度',r.period):'')+(r.flats!=null?stat('預計單位（約）',Number(r.flats).toLocaleString('en-US')+' 伙'):'')+more(r)+stat('來源',r.publisher)+'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">查閱官方資料 ↗</a></p><small>'+day+' 快照　·　'+(n?(r.category==='water'?'範圍供參考':r.category==='rd'?'走線不代表工程地界':'代表點不等同地盤範圍'):r.reason?'待核實':'未繪製推算走線')+'</small>';detail.hidden=false;detail.scrollTop=0;detailPlus(r);Env.related(r)
  if(n&&!territoryPlan(r)){let g=L.geoJSON(r.site&&$('sites').checked?r.site:r.g,{renderer:projects,interactive:false,style:{renderer:projects,color:tint(r),weight:5,fillOpacity:.09},pointToLayer:(f,ll)=>L.circleMarker(ll,{renderer:projects,radius:18,color:'#102f40',weight:3,fillColor:tint(r),fillOpacity:.10,interactive:false})}).addTo(hilite);
  for(const pt of g.getLayers())if(pt.getLatLng)L.circleMarker(pt.getLatLng(),{renderer:projects,radius:15,color:'#fff',weight:3,fill:false,interactive:false}).addTo(hilite)
  let box=g.getBounds(),pad=mob()?[10,Math.min(detail.offsetHeight,map.getSize().y*.6)]:[detail.offsetWidth+95,28];

@@ -115,7 +115,7 @@ def run():
  prior=previous['meta'];prev=[r for r in previous['records'] if r['phase'] not in ('done','withdrawn')]
  day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
  keys=[i for k in approved for i in inputs(k)]
- with ThreadPoolExecutor(5) as pool:raw=dict(zip(keys,pool.map(download,keys)))
+ with ThreadPoolExecutor(2) as pool:raw=dict(zip(keys,pool.map(download,keys)))
  records=[];completed={};states={};stats={};latest=prior['latest'];north=[]
  def health(k,ok):
   old=prior['sources'].get(k,{})
