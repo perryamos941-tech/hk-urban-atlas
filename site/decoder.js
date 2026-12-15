@@ -11,7 +11,7 @@ const inks={
  dark:{land:'#1b2834',water:'#113d51',podium:'#334252',building:'#415468',edge:'#54697e',road:'#536576',path:'#5e615d',major:'#6383a5',flyover:'#7397be',rim:'#75889b'}
 }
 function unpackVector(tile){
- const items=[]
+ const items=[],xy=[]
  for(const [key,kind] of vectorStyles){
   const layer=tile.layers[key]
   if(!layer)continue
@@ -21,7 +21,7 @@ function unpackVector(tile){
    // LAF is land. BRE and DAM are solid structures, not water.
    if(key==='43_HydrographyPoly_5K'&&f.properties._symbol!==0)continue
    if(key==='37_HydroPolygon_1K'&&f.properties._symbol===0)continue
-   const xy=[]
+
    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
    for(const ring of f.loadGeometry()){
     for(let n=0;n<ring.length;n++){
@@ -31,21 +31,18 @@ function unpackVector(tile){
     }
     
    }
-   items.push({xy:new Float32Array(xy),left,top,right,bottom,kind:kind==='road'&&f.properties._symbol<=1?'major':kind})
+   items.push({stop:xy.length,left,top,right,bottom,kind:kind==='road'&&f.properties._symbol<=1?'major':kind})
   }
  }
  if(!items.length)throw Error('No supported features')
- return items
+ return {items,coords:new Float32Array(xy)}
 }
 
 self.onmessage=async({data:{id,buf,decoder}})=>{
  try{
   const mod=await import('./vector.js?v='+decoder)
   if(!buf)return
-  const items=unpackVector(mod.read(new Uint8Array(buf)))
-  const coords=new Float32Array(items.reduce((sum,f)=>sum+f.xy.length,0))
-  let offset=0
-  for(const f of items){coords.set(f.xy,offset);offset+=f.xy.length;f.stop=offset;delete f.xy}
+  const {items,coords}=unpackVector(mod.read(new Uint8Array(buf)))
   self.postMessage({id,items,coords},[coords.buffer])
  }catch{self.postMessage({id,error:true})}
 }
