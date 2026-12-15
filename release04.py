@@ -9,10 +9,10 @@ def stamp():
  assert all(n in files for n in ['poster.js','construction.json','search5.js','health5.json','localities5.json','planning.js','planning.json','plan-points.json','lands.json','replay.json','start.json','index.html','rail-news.json'])
  html=(p/'index.html').read_text()
  assert 'offline5.js' in files
- assert 'V0.5 RC'in html and all(files[n]in html for n in ['poster.js','construction.json','search5.js','health5.json','localities5.json','planning.js','planning.json','plan-points.json','lands.json','replay.json','start.json'])
+ assert 'V0.5.1-C'in html and all(files[n]in html for n in ['poster.js','construction.json','search5.js','health5.json','localities5.json','planning.js','planning.json','plan-points.json','lands.json','replay.json','start.json'])
  meta=json.loads((p/'lands.json').read_bytes())['info']
  assert meta['housing']['counts']['res_pending']>0
- (p/'release.json').write_text(json.dumps(dict(version='V0.5 RC',schema=4,files=files,source=meta,commit=os.getenv('GITHUB_SHA','local')),sort_keys=True))
+ (p/'release.json').write_text(json.dumps(dict(version='V0.5.1-C',schema=4,files=files,source=meta,commit=os.getenv('GITHUB_SHA','local')),sort_keys=True))
 def get(name):
  return subprocess.check_output(['curl','-fsS','--max-time','25','https://perryamos941-tech.github.io/hk-urban-atlas/'+name+'?check='+str(time.time_ns())])
 def live():

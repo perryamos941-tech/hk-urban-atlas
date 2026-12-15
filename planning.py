@@ -35,6 +35,8 @@ def tags(s,sec):
  # Section 12A descriptions often contain the old zoning. Only use proposed destination.
  if sec=='12A':s=re.split('改劃為|改劃作|改劃至',s)[-1]
  out=[k for k,p in [('安老','安老|護老|長者住宿'),('學校','學校|幼稚園|小學|中學'),('醫療','診所|醫院|醫療|醫務'),('福利','社會福利|社福|康復服務'),('商場','商場|購物中心'),('商舖','商店|零售|店舖'),('住宅','住宅|分層住|屋宇|洋房|公營房屋|公屋|居屋|住用發展'),('酒店','酒店|旅館'),('交通','停車場|運輸|鐵路|車站'),('倉儲','倉庫|貯物|貯存|物流'),('文康','康體|遊樂|休憩|運動場') ] if re.search(p,s)]
+ for label,pattern in [('小型屋宇','小型屋宇|丁屋'),('分層／私人住宅','分層住宅|私人住宅')]:
+  if re.search(pattern,s):out.append(label)
  return out or ['其他']
 def iso(s):return dt.datetime.strptime(text(s).replace('.','/'),'%d/%m/%Y').date().isoformat()
 def case(num,sec,z,en,use,date,status):
@@ -173,12 +175,17 @@ def package(put):
  side=json.loads(LINKS.read_bytes())
  osm=json.loads(Path('plan-osm.json').read_bytes())
  require('ODbL' in osm['licence'] and set(osm['nodes'])=={'3064088746','3063938224'},'OSM attribution or anchors')
+ # Pre-upgrade snapshots contain only broad uses. Match the same decision, never a later review.
+ subtypes=json.loads(Path('housing51.json').read_text())
  items=[];refs={}
  for k,events in groups.items():
   date,s,v,q,a,t,h=events[-1]
   require(not re.search(r'[<>@]|\d{8}|https?://|PRIVATE_CANARY',a,re.I),'unsafe address')
   name=reference(a,osm['points'])
   if name:refs[name]=osm['points'][name]
+  extra=subtypes.get(k+'|'+date+'|'+s,[]) if q<='20263' else []
+  if extra and not any(x in t for x in ('小型屋宇','分層／私人住宅')):
+   t=[x for x in t if x!='其他']+extra
   items.append([k,a,t,district(k.split('/')[1],a),[x[:4] for x in events],name,side.get(h,[])])
  items.sort(key=lambda x:x[4][-1][0],reverse=True)
  plans=sorted([r+[q]for q,v in db['plans'].items()for r in v],key=lambda r:r[1],reverse=True)

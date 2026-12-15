@@ -26,7 +26,6 @@ window.District=(()=>{
   const selected=near?rows.slice():data.filter(r=>!['done','stale','withdrawn'].includes(r.phase)&&inside(r,center[1],center[2],m))
   panel('一圖分享','<p id="loading41">載入製圖工具…</p>')
   const el=$('loading41')
-  const plans=await Promise.race([PlanEntry.go('count',center[1],center[2],m),new Promise(ok=>setTimeout(ok,1600))])
   try{
    if(!window.Poster41)await(posterTask??=new Promise((ok,no)=>{
     const s=document.createElement('script'),hash=assets.poster
@@ -34,7 +33,7 @@ window.District=(()=>{
     s.integrity='sha256-'+btoa(String.fromCharCode(...hash.match(/../g).map(t=>parseInt(t,16))))
     s.onload=ok;s.onerror=no;document.head.append(s)
    }))
-   if(el?.isConnected&&pop.open)Poster41.open({center,m,plans,rows:selected,filter:near?filter:'全部現行項目',impact,load,local,roadNames,back:summary})
+   if(el?.isConnected&&pop.open)Poster41.open({center,m,rows:selected,filter:near?filter:'全部現行項目',impact,load,local,roadNames,back:summary})
   }catch{posterTask=null;if(el?.isConnected)el.textContent='無法載入製圖工具，請檢查連線並重試。'}
  }
  const catalog=new Map()

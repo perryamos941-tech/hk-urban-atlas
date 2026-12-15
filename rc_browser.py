@@ -46,8 +46,8 @@ with sync_playwright()as pw:
    before=ev('shown.length')
    if name=='朗天峰' and w==390:
     p.click('#share41')
-    p.wait_for_function("$('caption41')?.value.includes('規劃地標')")
-    assert '規劃地標 2 宗' in ev("$('caption41').value")
+    p.wait_for_function("$('caption41')?.value.includes('不含規劃地標')")
+    assert '另有規劃地標' not in ev("$('caption41').value") and 'A/YL/263' not in ev("$('caption41').value")
     ev("District.summary();true")
     p.wait_for_selector('#near44')
    p.click('#near44');p.wait_for_selector('#clues5 h3')

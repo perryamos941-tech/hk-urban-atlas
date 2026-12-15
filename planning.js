@@ -27,9 +27,16 @@ window.Plan44=(()=>{
   if(d==='check'||d==='temp'||Date.parse(currentHK())-Date.parse(date)>365*2*86400000)return 'review'
   return d==='wait'?'pending':'permit'
  }
+ const historical=r=>['expired','ended'].includes(r.state)
+ const reason=r=>refName(r)?'參考地標 · '+refName(r)+'，只供辨認附近位置。':
+  /多個地段|部分|政府土地|政府用地/.test(r[1])?'涉及多個地段、部分用地或政府土地，未核實申請範圍。':
+  /地段|丈量約份/.test(r[1])?'地段編號未有可公開核實的對應位置。':'未能從地址確認唯一參考地標。'
+ const group51=r=>historical(r)?'已結束／失效紀錄':r.state==='review'?'歷史或效力待核':'最近決定 · 非施工狀態'
  function index(r){
   r.text=clean([r[0],title(r),r[1],r[2].join(''),r[3],special[r[0]]?.[3],refName(r)].join(' '))
   r.state=stage(r)
+  if(r[2].includes('小型屋宇'))r.text+='丁屋'
+  if(r[2].includes('分層／私人住宅'))r.text+='分層住宅私人住宅'
   return r
  }
  let worker,queryId=0,dictionary
@@ -98,7 +105,7 @@ window.Plan44=(()=>{
  function rank(r,t){return clean(r[0])===t?0:special[r[0]]&&t?1:2}
  function row(r){
   const [day,s,d]=last(r)
-  return '<button class="drow rec44" data-case="'+r[0]+'"><span class="st44 '+r.state+'">'+labels[r.state]+'</span><b>'+esc(title(r))+(stars[r[0]]&&day>stars[r[0]]?' · 關注後有新決定':'')+'</b><small>'+esc(r[3])+' · '+day+' · '+verdict[d]+'</small><small>'+esc(r[1].slice(0,68))+'</small></button>'
+  return '<button class="drow rec44" data-case="'+r[0]+'"><span class="st44 '+r.state+'">'+labels[r.state]+'</span><b>'+esc(title(r))+(stars[r[0]]&&day>stars[r[0]]?' · 關注後有新決定':'')+'</b><small>'+esc(r[3])+' · '+day+' · '+verdict[d]+'</small><small>'+esc(r[1].slice(0,68))+'</small><small>'+group51(r)+' · '+(refName(r)?'僅有地標':'未定位')+'</small></button>'
  }
  function bind(box){for(const b of box.querySelectorAll('[data-case]'))b.onclick=()=>detail(b.dataset.case)}
  async function preview(box,t){
@@ -122,11 +129,20 @@ window.Plan44=(()=>{
   }).join('')
   const notice=id==='Y/YL/19'&&db.confirmed?'<li><strong>2026-04-10　分區計劃大綱圖獲核准</strong><p>十八鄉路與大樹下東路交界用地改劃為住宅（甲類）9。伙數、工程範圍及動工日期仍需另查。</p>'+link(gazette,'政府公告 · S/YL/29')+'</li>':''
   const addr=r[6].length?'<details><summary>同門牌屋宇署紀錄 · '+r[6].length+'</summary><p>可能屬其他單位或不同工程，不用作判定本案進度。</p>'+r[6].map(([date,n])=>date+'　'+bd[n]).join('<br>')+'<p>'+link('https://data.gov.hk/tc-data/dataset/hk-bd-opendata-monthly-digests','屋宇署月報')+'</p></details>':''
-  panel('規劃紀錄','<div class="p44"><button id="back44">‹ 返回清單</button><h3>'+esc(title(r))+'</h3><span class="st44 '+r.state+'">'+labels[r.state]+'</span>'+id+'<p>'+esc(r[1])+'</p><p>'+esc(r[2].join(' · '))+'</p><small>地區及用途由本站推算。'+(r.state==='review'?'現時效力未核實。':'')+'規劃決定不等同施工或落成，未有後續紀錄也不代表許可已失效。</small>'+
+  panel('規劃紀錄','<div class="p44"><button id="back44">‹ 返回清單</button><h3>'+esc(title(r))+'</h3><span class="st44 '+r.state+'">'+labels[r.state]+'</span>'+esc(id)+'<div class="pair44 verify51"><button id="copy51">複製申請編號</button>'+link('https://www.tpb.gov.hk/tc/application-search.html','城規會查詢')+'</div><small id="msg51" role="status">在城規會網站貼上編號查閱個案。</small><p>'+esc(r[1])+'</p><p>'+esc(r[2].join(' · '))+'</p><small>地區及用途由本站推算。'+(r.state==='review'?'現時效力未核實。':'')+'規劃決定不等同施工或落成，未有後續紀錄也不代表許可已失效。</small>'+
    '<div class="pair44">'+(refName(r)?'<button id="pin44">查看參考地標</button>':'')+'<button id="follow44"></button></div>'+
-   (refName(r)?'<small>定位至'+esc(refName(r))+'，並非申請地界。</small>':'<small>沒有可靠定位，保留在清單。</small>')+
+   '<small class="age5">'+esc(reason(r))+' 不計入附近發展總數及分享圖。</small>'+
    '<h3>決定及公告</h3><ol>'+notice+official+'</ol>'+addr+credit()+'</div>')
   $('back44').onclick=list
+  const msg=$('msg51')
+  $('copy51').onclick=async()=>{
+   try{await navigator.clipboard.writeText(id);msg.textContent='已複製 '+id+'，可貼到城規會網站。'}
+   catch{
+    const field=document.createElement('input')
+    field.readOnly=true;field.value=id;field.setAttribute('aria-label','手動複製申請編號')
+    msg.textContent='請長按或選取以下編號複製。';msg.append(field);field.focus();field.select()
+   }
+  }
   const button=$('follow44')
   const mark=()=>button.textContent=stars[id]?'取消關注':'＋ 關注申請'
   mark();button.onclick=()=>{try{const next={...stars};if(next[id])delete next[id];else next[id]=day;localStorage.setItem(key,JSON.stringify(next));stars=next;mark()}catch{alertText('未能儲存至此裝置')}}
@@ -134,8 +150,8 @@ window.Plan44=(()=>{
  }
  function list(){
   panel('規劃及改劃','<div class="p44"><div class="pair44"><button id="app44" aria-pressed="'+!plans+'">規劃申請</button><button id="oz44" aria-pressed="'+plans+'">法定圖則</button></div><input id="query44" aria-label="搜尋規劃紀錄" placeholder="恆香、街道、申請或圖則編號">'+
-  (plans?'':'<div class="pair44"><select aria-label="按推算地區" id="area44">'+opt('','全港地區')+[...new Set(db.items.map(r=>r[3]))].sort().map(t=>opt(t,t)).join('')+'</select><select aria-label="按申請用途" id="use44">'+opt('','全部用途')+[...new Set(db.items.flatMap(r=>r[2]))].map(t=>opt(t,t)).join('')+'</select></div><select aria-label="按規劃狀態" id="phase44">'+opt('','全部狀態')+opt('stars','我的關注')+Object.entries(labels).map(([k,v])=>opt(k,v)).join('')+opt('address','同門牌屋宇署紀錄')+'</select>')+
-  '<small>資料截至 '+quarter(db.through[plans?1:0])+' · '+(plans?'圖則公告':'按申請編號合併，含歷史個案，不計入附近總數')+(db.issues.length?' · 部分來源待更新，沿用已驗證資料':'')+'</small><div id="data44"></div>'+credit()+'</div>')
+  (plans?'':'<div class="pair44"><select aria-label="按推算地區" id="area44">'+opt('','全港地區')+[...new Set(db.items.map(r=>r[3]))].sort().map(t=>opt(t,t)).join('')+'</select><select aria-label="按申請用途" id="use44">'+opt('','全部用途')+opt('excludeSmall','隱藏小型屋宇')+opt('otherHome','其他住宅（未細分）')+[...new Set(db.items.flatMap(r=>r[2]))].map(t=>opt(t,t)).join('')+'</select></div><select aria-label="按規劃狀態" id="phase44">'+opt('','全部狀態')+opt('stars','我的關注')+opt('recent','近期決定（效力另核）')+opt('history','歷史及待核實')+opt('missing','未定位')+opt('landmark','只有參考地標')+Object.entries(labels).map(([k,v])=>opt(k,v)).join('')+opt('address','同門牌屋宇署紀錄')+'</select>')+
+  '<small>資料截至 '+quarter(db.through[plans?1:0])+' · '+(plans?'圖則公告':'按編號合併。住宅細分按用途字眼推算，未細分不代表大型發展。規劃紀錄不計入附近發展總數')+(db.issues.length?' · 部分來源待更新，沿用已驗證資料':'')+'</small><div id="data44"></div>'+credit()+'</div>')
   $('app44').onclick=()=>{plans=false;filter='';list()}
   $('oz44').onclick=()=>{plans=true;filter='';list()}
   const input=$('query44');input.value=filter;let timer
@@ -150,7 +166,7 @@ window.Plan44=(()=>{
  function fill(count=35){
   limit=count
   const term=clean(filter),box=$('data44')
-  let a=plans?db.plans.filter(r=>clean(r[0]+r[3]).includes(term)):db.items.filter(r=>(!district||district===r[3])&&(!cat||r[2].includes(cat))&&(!phase||(phase==='stars'?stars[r[0]]:phase==='address'?r[6].length:r.state===phase))&&match(r,term))
+  let a=plans?db.plans.filter(r=>clean(r[0]+r[3]).includes(term)):db.items.filter(r=>(!district||district===r[3])&&(!cat||(cat==='excludeSmall'?!r[2].includes('小型屋宇'):cat==='otherHome'?r[2].includes('住宅')&&!r[2].some(x=>['小型屋宇','分層／私人住宅'].includes(x)):r[2].includes(cat)))&&(!phase||(phase==='recent'?!historical(r)&&r.state!=='review':phase==='history'?historical(r)||r.state==='review':phase==='missing'?!refName(r):phase==='landmark'?!!refName(r):phase==='stars'?stars[r[0]]:phase==='address'?r[6].length:r.state===phase))&&match(r,term))
   if(term&&!plans)a.sort((r,s)=>rank(r,term)-rank(s,term))
   box.innerHTML='<h3 aria-live="polite">'+a.length+(plans?' 筆公告':' 宗申請')+'</h3>'+a.slice(0,limit).map(r=>plans?'<p><b>'+esc(r[0]+' · '+r[3])+'</b><br>'+r[1]+' · '+(r[2]?'核准圖':'草圖展示')+' · '+link(url(r[4],true),'公告資料')+'</p>':row(r)).join('')+(a.length>limit?'<button id="more44">再顯示 35 項</button>':'')
   bind(box)

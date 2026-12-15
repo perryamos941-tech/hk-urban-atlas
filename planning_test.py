@@ -46,3 +46,7 @@ for bad in [xml[:200],xml.replace('Deferred','Unexpected'),xml.replace(row('A/TE
  assert safe['apps']==new['apps'] and safe['plans']==new['plans'] and {'apps'+q,'plans'+q}<=set(safe['issues'])
 assert p.dump(db)==before
 print('PASS planning',len(by),'IDs, independent references, rollover, deduplication and recovery')
+assert '分層／私人住宅' in p.tags('擬議分層住宅','16')
+assert '小型屋宇' in p.tags('新界豁免管制屋宇（小型屋宇）','16')
+assert '分層／私人住宅' not in p.tags('由私人住宅改劃為學校','12A')
+assert set(['小型屋宇','分層／私人住宅']) <= {x for r in by.values() for x in r[2]}

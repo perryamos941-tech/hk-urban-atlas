@@ -31,6 +31,11 @@ with sync_playwright()as pw:
    s=p.inner_text('#workspace')
    print(k,s[:60]);assert mark in s and msg in s
    assert ev("pop.scrollWidth<=pop.clientWidth+1")
+   assert p.locator('.verify51 a').get_attribute('href')=='https://www.tpb.gov.hk/tc/application-search.html'
+   ev("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async x=>window.copied51=x}})")
+   p.click('#copy51');assert ev('window.copied51')==k
+   ev("Object.defineProperty(navigator,'clipboard',{configurable:true,value:null})")
+   p.click('#copy51');assert p.input_value('#msg51 input')==k
    p.click('#follow44');assert '取消' in p.inner_text('#follow44')
    p.click('#pin44');p.wait_for_selector('.pinPlan44')
    p.wait_for_timeout(600)
@@ -39,6 +44,19 @@ with sync_playwright()as pw:
    p.click('#back44')
   p.fill('#query44','');p.select_option('#phase44','stars');p.wait_for_timeout(300)
   assert p.locator('#data44 .rec44').count()==2
+  p.select_option('#phase44','')
+  def count():return int(p.inner_text('#data44 h3').split()[0])
+  total=count()
+  p.select_option('#use44','小型屋宇');small=count();assert small>0
+  p.select_option('#use44','excludeSmall');assert count()+small==total
+  p.select_option('#use44','分層／私人住宅');assert count()>0
+  p.select_option('#use44','')
+  for a,b1 in [('recent','history'),('landmark','missing')]:
+   p.select_option('#phase44',a);n=count()
+   p.select_option('#phase44',b1);assert count()+n==total and n>0
+  p.click('#data44 .rec44 >> nth=0')
+  assert not p.locator('#pin44').count() and '不計入附近發展總數' in p.inner_text('#workspace')
+  p.click('#back44');assert p.input_value('#phase44')=='missing'
   p.click('#oz44');p.fill('#query44','S/YL/29');p.wait_for_timeout(300);assert '核准圖' in p.inner_text('#data44')
   ev("pop.close();reset();tab(0);true")
   assert not ev('Plan44.active()');p.click('#planOn44');p.wait_for_function('Plan44.active()');p.click('#showAtlas')
