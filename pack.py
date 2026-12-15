@@ -22,6 +22,9 @@ def put(name,d):
  print('asset',name,len(b),size(d))
 import environment,works,ledger
 ledger.pack(put)
+archive=json.load(open('replay.json'))
+assert archive['checked']==p['meta']['checked']
+put('replay',archive)
 works.pack(put)
 environment.assets(p['records'],put)
 roads={k:m.pop(k) for k in ('minor','park','extra')}

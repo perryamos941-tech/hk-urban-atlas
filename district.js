@@ -92,26 +92,50 @@ window.District=(()=>{
   host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
   $('land04').onclick=()=>LandView.open(!!at||!!viewBox)
   host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{around(+b.dataset.radius);summary()})
+  $('sum32').insertAdjacentHTML('beforebegin','<details id="future04"><summary>預計進度與歷史比較</summary><div class="future04"><select id="horizon04" aria-label="時間模式">'+[['','一般篩選'],['year','指定年份'],['until','截至該年']].map(([k,t])=>opt(k,t)).join('')+'</select><input type="number" id="year04" aria-label="自訂年份" min="2000" max="2100" value="2030" list="years04"><datalist id="years04">'+[2026,2028,2030,2035,2040].map(n=>'<option value="'+n+'">').join('')+'</datalist></div><small>跨年按可能涵蓋列出，累計按期末。未知年份另列，通車資料見鐵路卡。</small><p>本站變更紀錄由 '+esc(journal.baseline.slice(0,10))+' 起。選日期比較當日及現時範圍。</p><div class="future04"><input aria-label="歷史日期" id="asof04" type="date" max="'+day.slice(0,10)+'" value="'+day.slice(0,10)+'"><button id="compare04">比較歷史</button></div><div id="diff04"></div></details>')
   const cls=$('class32'),time=$('time32'),list=$('sum32')
   function fill(limit=40){
+   if(time.value)$('horizon04').value=''
    const t=time.value,days=t.endsWith('d')?parseInt(t):0
    const selected=rows.filter(r=>{
     if(!groups[cls.value](r))return false
     if(t==='land'||t==='eta')return !!r.period&&((r.origin==='de')===(t==='land'))
+    if($('horizon04').value){
+     const end=+$('year04').value,m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
+     if(!m)return false
+     const last=m[2]?2000+Number(m[2]):+m[1]
+     return $('horizon04').value==='until'?last<=end:+m[1]<=end&&end<=last
+    }
     if(days)return rolling(r,days).length
     if(!t||t==='known'||t==='unknown')return !t||!!r.period===(t==='known')
     const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
     return m&&+(m[2]?'20'+m[2]:m[1])>=y&&+m[1]<=y+Number(t)
    })
    if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
-   list.innerHTML='<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
+   const labels=$('horizon04').value?'<p>預計落成 '+selected.filter(v=>v.origin!=='de').length+' · 供地 '+selected.filter(v=>v.origin==='de').length+' · 年期待定 '+rows.filter(v=>groups[cls.value](v)&&!v.period).length+'</p>':''
+   list.innerHTML=labels+'<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
     selected.slice(0,limit).map((r,i)=>'<button class="drow" data-j="'+i+'"><b>'+esc(r.title)+'</b><small>'+esc((at?Math.round(distances.get(r))+' 米 · ':'')+stageName(r)+' · '+period(r))+'</small>'+(days?rolling(r,days).map(e=>'<small>'+esc(e[0].slice(0,10)+' '+describe(e))+'</small>').join(''):'')+'</button>').join('')+(selected.length>limit?'<button id="more32">更多項目 ↓</button>':'')
    list.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{pop.close();pick(selected[+b.dataset.j],true)})
    if($('more32'))$('more32').onclick=()=>fill(limit+50)
   }
   for(const [id,v] of [['completion04','eta'],['supply04','land'],['recent04','30d']])$(id).onclick=()=>{cls.value='全部';time.value=v;fill();list.scrollIntoView({block:'nearest'})}
   host.querySelectorAll('[data-tenure]').forEach(b=>b.onclick=()=>{cls.value=b.dataset.tenure;time.value='';fill();list.scrollIntoView({block:'nearest'})})
-  cls.onchange=time.onchange=()=>fill()
+  cls.onchange=()=>fill()
+  time.onchange=()=>{$('horizon04').value='';fill()}
+  $('year04').onchange=$('horizon04').onchange=()=>{time.value='';fill()}
+  $('compare04').onclick=async()=>{
+   const date=$('asof04').value,el=$('diff04')
+   try{
+    const a=await load('replay')
+    if(!date||date<a.start.slice(0,10)||date>a.checked.slice(0,10)){el.textContent='可比較日期 '+a.start.slice(0,10)+' 至 '+a.checked.slice(0,10);return}
+    const past={...a.last}
+    for(const [stamp,key,r]of a.changes.slice().reverse())if(stamp.slice(0,10)>date){if(r)past[key]=r;else delete past[key]}
+    const included=r=>r&&!['stale','done','withdrawn'].includes(r.phase)&&(at?distance(r,at[1],at[2])<=radiusM:viewBox?r.g.some(inArea):true)
+    const keys=[...new Set([...Object.keys(past),...Object.keys(a.last)])].filter(k=>included(past[k])||included(a.last[k]))
+    const changed=keys.filter(k=>JSON.stringify(past[k])!==JSON.stringify(a.last[k]))
+    el.innerHTML='<p>'+(at||viewBox?'此範圍':'全港')+' · 不限類別 · 當時 '+keys.filter(k=>included(past[k])).length+' → 現時 '+keys.filter(k=>included(a.last[k])).length+' 項，變動 '+changed.length+' 項</p>'+changed.map(k=>'<p>'+esc((a.last[k]||past[k]).title)+'<br>'+[past[k],a.last[k]].map(r=>r?esc(stageName(r)+' · '+period(r)):'未收錄').join(' → ')+'</p>').join('')
+   }catch{el.textContent='歷史資料未能載入，請重試'}
+  }
   pop.querySelectorAll('.dnums button').forEach((b,i)=>b.onclick=()=>{cls.value=i===1?'民生':'全部';time.value=['','','known','unknown'][i];fill()})
   $('stops32').onclick=()=>railEntry.go('nearest')
   $('view32').onclick=()=>{pop.close();withinView()}
