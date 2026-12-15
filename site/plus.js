@@ -76,9 +76,15 @@ function resetPlus(){
  for(let k of ['days','eventType','from','to'])$(k).value=''
  $('dates').hidden=true
 }
+// Cubic local fit to EPSG:2326, for neighbourhood distance only.
+function grid04(a,b){
+ const x=a-114,y=b-22.4,X=x*x,Y=y*y
+ return [102970.47939*x+130.24939*y-2.00236*X-736.56324*x*y+2.79068*Y+3.73184*X*x+.01774*X*y-15.63651*x*Y-.00131*Y*y,
+ -121.11253*x+110736.16525*y+342.44532*X-4.30685*x*y+6.80256*Y-.0055*X*x+12.04171*X*y+.01567*x*Y+.08049*Y*y]
+}
 function distance(r,y,x){
- const p=L.latLng(y,x),zero=L.point(0,0)
- const at=([a,b])=>L.point((a-x)*111195*Math.cos(y*Math.PI/180),(b-y)*111195)
+ const [u,v]=grid04(x,y),zero=L.point(0,0)
+ const at=([a,b])=>{const [i,j]=grid04(a,b);return L.point(i-u,j-v)}
  function line(c){
   let d=Infinity
   for(let i=1;i<c.length;i++)d=Math.min(d,L.LineUtil.pointToSegmentDistance(zero,at(c[i-1]),at(c[i])))
@@ -92,7 +98,7 @@ function distance(r,y,x){
   }return yes
  }
  const poly=c=>inside(c[0])&&!c.slice(1).some(inside)?0:Math.min(...c.map(line))
- const point=([a,b])=>p.distanceTo([b,a])
+ const point=([a,b])=>zero.distanceTo(at([a,b]))
  return Math.min(...r.g.map(({type:t,coordinates:c})=>t==='Point'?point(c):t==='MultiPoint'?Math.min(...c.map(point)):t==='Polygon'?poly(c):t==='MultiPolygon'?Math.min(...c.map(poly)):t==='LineString'?line(c):Math.min(...c.map(line))))
 }
 function watchMatch(a,r){

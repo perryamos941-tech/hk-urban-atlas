@@ -46,7 +46,7 @@ def normalize(k,feature):
   if g.is_empty or abs(g.area-original.area)>original.area*.02:g=original
   check(g.is_valid and not g.is_empty,'polygon')
  else:check(g.geom_type=='Point','point')
- a.update(source=k,g=mapping(g))
+ a.update(source=k,g=json.loads(json.dumps(mapping(g))))
  return a
 def batch(k,ids,features):
  check(ids and len(set(ids))==len(ids)==len(features) and set(ids)=={t['properties']['OBJECTID']for t in features},'partial')

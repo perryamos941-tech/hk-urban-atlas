@@ -20,7 +20,8 @@ def put(name,d):
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
-import environment,works
+import environment,works,ledger
+ledger.pack(put)
 works.pack(put)
 environment.assets(p['records'],put)
 roads={k:m.pop(k) for k in ('minor','park','extra')}
