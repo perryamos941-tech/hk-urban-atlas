@@ -55,6 +55,14 @@ def save(path,value):
 def load(path):return json.loads(path.read_bytes()) if path.exists() else {}
 def category(text):
  s=text.upper()
+ if re.search(r'GAS SUPPLY|GAS MAIN|GAS PIPE',s):return 'gas'
+ if 'ELECTRICITY SUPPLY' in s:return 'power'
+ if re.search('REINSTATEMENT DEFECT|RN DEFECT',s):return 'restore'
+ if re.search('SLOPE |LANDSLIP PREVENTIVE',s):return 'slope'
+ if re.search('GROUND INVESTIGATION|SITE INVESTIGATION',s):return 'survey'
+ if re.search(r'\bSWD\b',s):return 'drain'
+ if re.search(r'\bF/[WP]\b|PAVING BLOCK',s):return 'walk'
+ if re.search(r'ROAD IMPROVEMENT|ROAD WIDENING|\bC/W\b',s):return 'road'
  if re.search('RESURF|COLD MILL|RE-PAV|REPA[V]|RECONSTRUCTION OF CARRIAGEWAY',s):return 'surface'
  if 'WATER' in s and ('SEWER' in s or 'DRAIN' in s):return 'utility'
  if re.search('LIGHTING|LAMP POST|LAMPPOST',s):return 'light'
@@ -67,6 +75,7 @@ def category(text):
  if re.search('TRIALS? (HOLE|PIT)',s):return 'trial'
  if re.search('PAVING BLOCKS|TACTILES WARNING',s):return 'walk'
  if 'LIFT' in s:return 'lift'
+ if re.search(r'\b(MP|PE|LPB|LPA|PUMPING) MAIN\b|UNDERGROUND PIPES|PIPE LAYING',s):return 'pipe'
  return 'utility' if 'UTILIT' in s else 'other'
 def assemble(layers,old,day):
  counts=list(map(len,layers))
