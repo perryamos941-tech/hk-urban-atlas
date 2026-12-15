@@ -31,6 +31,8 @@ with sync_playwright() as pw:
   t.goto(url);ready()
   assert ev("shown.length===data.filter(r=>!['done','withdrawn','stale'].includes(r.phase)).length")
   t.wait_for_function('searchReady')
+  assert ev("gazette.length>60000")
+  print('Search ms',ev("()=>{let a=performance.now();searchPlaces(norm('朗天峰'));return performance.now()-a}"))
   ev("chooseBase('simple');tab(1)")
   t.fill('#q','HAVA');t.locator('.placeItem').first.click()
   assert ev("anchor[0]")=='朗天峰'
@@ -51,7 +53,7 @@ with sync_playwright() as pw:
   ev("pick(data[0],false)");assert ev("!newFor({},data[0]).length")
   ev("closeD();home()");t.reload();ready();assert ev('!!model.read[data[0].pid]')
   c.clear_permissions();t.click('#gps');t.wait_for_function("document.getElementById('gps').textContent==='◎'")
-  ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)})")
+  ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)});true")
   assert ev("anchor[3]==='選點'")
   assert not errors,errors
   print('PASS browser',w)

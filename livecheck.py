@@ -1,0 +1,20 @@
+from playwright.sync_api import sync_playwright
+import json,time,shutil
+expected=json.load(open('site/manifest.json'))['checked']
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--no-sandbox'])
+ page=b.new_page(viewport=dict(width=390,height=844))
+ page.on('pageerror',lambda e:print('Error',e))
+ for i in range(6):
+  page.goto('https://perryamos941-tech.github.io/hk-urban-atlas/',wait_until='domcontentloaded')
+  try:
+   page.wait_for_function("typeof initFast==='function' && !document.querySelector('#boot')",timeout=15000)
+   page.wait_for_function("searchReady",timeout=15000)
+   assert page.evaluate('meta.checked')==expected
+   assert page.evaluate("searchPlaces(norm('HAVA'))[0][0]==='朗天峰' && data.length>0 && !$('gps').disabled")
+   print('PASS public',page.evaluate("[meta.checked,shown.length,gazette.length,performance.getEntriesByName('atlas-ready')[0].startTime]"))
+   break
+  except Exception:
+   if i==5:raise
+   time.sleep(8)
+ b.close()
