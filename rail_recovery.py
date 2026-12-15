@@ -53,7 +53,7 @@ def event(title,body,row,normalize):
  conflict=re.search('部分路段|分階段通車|局部通車|分段通車|未有通車|尚未通車|取消通車|未投入服務|暫緩通車|首段通車|並未通車|並非今日|否認|通車消息不實',body)
  if re.fullmatch('(?:全線)?(?:(?:今日|今天|昨日|已於今日|已經|現已|已)(?:正式)?|正式)(?:通車|開通|投入服務)',t):
   # A major transition requires explicit confirmation of the same subject in the RSS text.
-  confirmed=any(re.search(re.escape(n)+'(?:全線)?(?:今日|今天|昨日|現已|已於今日|已經|已)?(?:正式)?(?:通車|開通|投入服務)',clause) and not re.search('預計|預期|擬於|將於|計劃|可能|有望|明年|明日|不會|未能|未曾|接駁|暫緩|尚未|推遲|延期|否認|取消|待定|如能|有關.{0,15}消息',clause) for clause in re.split('[。！？；\\n]',body) for n in names)
+  confirmed=any(re.search(re.escape(n)+'(?:全線)?(?:(?:今日|今天|昨日|現已|已於今日|已經|已)(?:正式)?|正式)(?:通車|開通|投入服務)(?!典禮|前|日期|目標|時間|儀式|安排)',clause) and not re.search('預計|預期|擬於|將於|計劃|可能|有望|明年|明日|不會|未能|未曾|接駁|暫緩|尚未|推遲|延期|否認|取消|待定|如能|有關.{0,15}消息',clause) for clause in re.split('[。！？；\\n]',body) for n in names)
   return ('正式投入服務','open',None) if confirmed and not conflict else ('通車消息待核',None,None)
  if re.fullmatch('(?:工程)?(?:今日|現已|已經|正式)(?:正式)?(?:動工|展開建造工程)',t) and not re.search('尚未動工|暫緩動工',body):return '工程動工','build',None
  if re.fullmatch('(?:香港段)?鐵路方案(?:獲授權進行|獲批准)',t):return '方案獲授權','approved',None
