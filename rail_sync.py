@@ -47,7 +47,7 @@ def event(title,body,row):
  return rail_recovery.event(title,body,row,normalize)
 def ingest(state,items):
  rows=state['rows'];pending=state.setdefault('pending',[])
- if state.get('through') and items[0][0]>state['through']:state['gap']=items[0][0][:10]
+ if not state.get('gap') and state.get('through') and items[0][0]>state['through']:state['gap']=items[0][0][:10]
  for stamp,url,title,body in items:
   d=stamp[:10]
   if d<state['baseline']:continue
@@ -70,12 +70,14 @@ def ingest(state,items):
    if ids and not any(x[1]==url for x in pending):pending.append([d,url])
    continue
   k=next(iter(ids));r=rows[k]
-  if any(e[2]==url for e in r['events']) :continue
+  if any(e[2]==url for e in r['events']):continue
   if stamp<r.get('last_stamp',r.get('last','')):
    r['events'].append([d,'歷史補錄 · 未改動現況',url]);continue
   ev=event(title,body,r)
   if not ev:continue
   label,stage,yr=ev
+  if stage=='open' and r['phase']!='build':
+   stage=None;label='通車消息待核'
   if stage and phases.index(stage)>phases.index(r['phase']):
    r['history'].append([d,r['phase'],stage,url]);r['phase']=stage
   if yr and r['phase']!='open' and r['year'] and 0<abs(r['year']-yr)<=10 and yr>=int(d[:4]) and ((yr<r['year'])==bool(re.search('提前|提早',title))) and re.search('開通|通車|投入服務',r['milestone']):
@@ -86,6 +88,7 @@ def ingest(state,items):
  return state
 def sync(raw=None):
  state=load('updates') or dict(baseline='2026-12-15',rows=baseline())
+ before=json.dumps([state.get(k) for k in ('rows','pending','gap','missing')],sort_keys=True)
  network=raw is None
  if network:raw=subprocess.check_output(['curl','--proto','=https','--proto-redir','=https','--retry','2','-fsSL','--max-time','45','--max-filesize','5000000',feed])
  items=parse(raw)
@@ -94,7 +97,15 @@ def sync(raw=None):
  if network:items=rail_recovery.recover(state,items,today(),parse)
  ingest(state,items);state['checked']=now().isoformat(timespec='minutes')
  print('RSS',len(items),len(state['rows']),len(state['pending']))
- validate(state);save('updates',state)
+ validate(state)
+ # Skip an intermediate build only if the last published checks are still fresh.
+ import os
+ if os.getenv('RAIL_ONLY')=='true' and before==json.dumps([state.get(k) for k in ('rows','pending','gap','missing')],sort_keys=True):
+  prior=load('updates').get('checked')
+  if prior and now()-dt.datetime.fromisoformat(prior)<dt.timedelta(hours=5):
+   print('No material railway changes')
+   return
+ save('updates',state)
 def validate(s):
  check(set(baseline())<=set(s['rows']),'missing baseline')
  for k,r in s['rows'].items():
