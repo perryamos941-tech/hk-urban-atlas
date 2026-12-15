@@ -166,7 +166,7 @@ function readLink(){
   if(v.a&&(!Array.isArray(v.a)||typeof v.a[0]!=='string'||v.a[0].length>100||!validPoint(v.a[1],v.a[2])))throw Error()
   if(!v.a&&!point(v.c))throw Error()
   if(v.c&&(!point(v.c)||!Array.isArray(v.l)||!Number.isFinite(v.z)||v.z<8||v.z>20))throw Error()
-  reset();hide()
+  const batch=!!v.c&&!v.a;batch32=batch;try{reset();hide()}finally{batch32=false}
   if(v.a){anchor=[v.a[0],v.a[1],v.a[2],['行政區','地名','屋苑／地標','建築','屋苑'].includes(v.a[3])?v.a[3]:'分享位置',''];around(radii.includes(v.r)?v.r:0)}
   if(v.c){
    if(['simple','auto','survey','vector','hybrid'].includes(v.b)){modeMap=v.b;detachSurvey();roads()}
@@ -294,7 +294,11 @@ function beginPlus(){
 }
 async function finishPlus(){
  await loadLocal()
- if(!readLink())restore()
+ if(batch32){
+  batch32=false
+  if(!readLink()){restore();roads();render();updateBase()}
+  else if(!shown.length&&!focusId)render()
+ }else if(!readLink())restore()
  if(onlyStars)render()
  initFast();Env.init();window.deckReady=true;railEntry.start()
  let restoreLayers=false
