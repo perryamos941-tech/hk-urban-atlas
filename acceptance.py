@@ -30,6 +30,7 @@ with sync_playwright() as pw:
    assert ev("performance.getEntriesByName('atlas-ready')[0].startTime")<2500
    print('READY',w,ev("performance.getEntriesByName('atlas-ready')[0].startTime"),ev('shown.length'))
   t.goto(url);ready()
+  ev("""async()=>{const c=await caches.open('atlas-data-23'); await c.put(rootURL+'cnp.json?v='+assets.cnp,new Response('{"rows":[]}'));await c.put(rootURL+'start.json?v='+assets.start,new Response('invalid'))}""")
   assert ev("shown.length===data.filter(r=>!['done','withdrawn','stale'].includes(r.phase)).length")
   t.wait_for_function('searchReady')
   assert ev("gazette.length>60000")
@@ -48,6 +49,11 @@ with sync_playwright() as pw:
    ms=ev('performance.now()-epBegin')
    print('Layer',w,k,ms,t.inner_text('#eRows'))
    assert ms<1000
+  assert ev("""async()=>{for(let i=0;i<50;i++){
+    $('eC').checked=i%2===0;$('eE').checked=i%3===0;await Env.refresh()
+    if(!$('eRetry').hidden)return false
+  }$('eC').checked=$('eE').checked=true;await Env.refresh();return !!document.querySelector('.epDot')}""")
+  print('PASS 50 real layer changes')
   t.check('#eOld')
   t.wait_for_timeout(150)
   print('HAVA environment',t.inner_text('#eRows'))
@@ -92,6 +98,7 @@ with sync_playwright() as pw:
   assert ev("newFor({},data[0]).length===1")
   ev("pick(data[0],false)");assert ev("!newFor({},data[0]).length")
   ev("closeD();home()");t.reload();ready();assert ev('!!model.read[data[0].pid]')
+  assert ev("!!document.querySelector('#epLayers')&&shown.length>0")
   c.clear_permissions();t.click('#gps');t.wait_for_function("document.getElementById('gps').textContent==='◎'")
   ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)});true")
   assert ev("anchor[3]==='選點'")
