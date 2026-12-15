@@ -80,7 +80,7 @@ for n in ['district_worker','landmarks','vector','vendor','plus','atlas','lookup
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text()
+s=f.read_text().replace('V0.3 Beta 2D.12','V0.4 RC').replace('Beta 2D.12','V0.4 RC')
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))

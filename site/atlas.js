@@ -568,24 +568,41 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.12　 /　'+day
+$('edition').textContent='V0.4 RC　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
 const extraLocations=[...Object.entries(base.zones).map(([n,g])=>{let c=L.geoJSON(g).getBounds().getCenter();return [n,c.lat,c.lng,'行政區','']}),...places.filter(([n])=>!locs.some(a=>a[0]===n&&a[3]==='地名')).map(([n,y,x])=>[n,y,x,'地名',''])]
 const gazette=extraLocations.map(a=>[a,norm(a[0]),norm(a[4])])
-const exact32=new Map()
+const exact32=new Map(),names04=new Map()
+function index04(){
+ names04.clear()
+ for(const [r,n,e]of gazette){
+  for(const key of new Set([n,e,e.split('·')[0]])){
+   if(!key)continue
+   if(!names04.has(key))names04.set(key,[])
+   names04.get(key).push(r)
+  }
+ }
+}
+function phase04(term){
+ const pattern=/^(形点|太古城中心)(?:第)?(一|二|1|2|i|ii)期?$/
+ return term.replace(pattern,(_,n,v)=>n+(n==='形点'?(['一','1','i'].includes(v)?'i':'ii'):(['一','1','i'].includes(v)?'第一期':'第二期')))
+}
 function searchPlaces(term){
+ term=phase04(term)
  if(searchReady&&exact32.has(term))return exact32.get(term).slice()
 
  let seen=new Set(),l=[];const short=term.replace(/^(?:新界|九龙|香港岛)?(?:元朗|屯门|大埔|沙田|荃湾|葵青|北区|西贡|离岛|油尖旺|深水埗|九龙城|黄大仙|观塘|中西区|湾仔|东区|南区)区?(?=.{3})/,'')
+ const hit=names04.get(term)
+ if(hit&&term.length>=3&&hit.length>=4)return hit.slice()
  for(let [r,n,e] of gazette){
   if(!n.includes(term)&&!e.includes(term)&&!(short!==term&&(n.includes(short)||e.includes(short))))continue
   let id=r[0]+(r[3]==='地名'?'':r[1].toFixed(3)+r[2].toFixed(3))
   if(seen.has(id)&&r[3]!=='屋苑／地標')continue
   seen.add(id)
   let score=n===term||e===term||n===short||e===short||(r[4].includes(' · ')&&r[4].split(' · ').some(t=>norm(t)===term))?0:n.startsWith(term)||e.startsWith(term)?1:2
-  l.push([score,r])
+  l.push([n===term?-1:score,r])
  }
  const result=l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).map(x=>x[1])
  if(searchReady&&term.length>1&&result.length<500){
