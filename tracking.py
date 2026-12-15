@@ -28,10 +28,17 @@ def parse(n,txt,total):
   items[digest(e)]=e
  return items
 def address(e):return key(re.sub(r'\s*\d\.\d\.\d/\(\d+\)$','',e['addr']))
+def phase(e):return set(re.findall(r'\bphase\s*([0-9]+[ab]?|[ivx]+)\b',e['addr'].lower()+' '+e['use'].lower()))
+def consistent(group,e):
+ # A missing value on an intermediate event must not bridge contradictory records.
+ for _,a in group:
+  if any(a[k] and e[k] and a[k]!=e[k] for k in ('units','op')):return False
+  if phase(a) and phase(e) and phase(a)!=phase(e):return False
+  if math.hypot((a['x']-e['x'])*102800,(a['y']-e['y'])*111100)>75:return False
+ return True
 def compatible(a,b):
  dist=math.hypot((a['x']-b['x'])*102800,(a['y']-b['y'])*111100)
  if dist>75:return 0
- def phase(e):return set(re.findall(r'\bphase\s*([0-9]+[ab]?|[ivx]+)\b',e['addr'].lower()+' '+e['use'].lower()))
  if phase(a) and phase(b) and phase(a)!=phase(b):return 0
  if a['n']==56 and b['n']!=56:return 0
  if a['n']==b['n']==56 and a['op']!=b['op']:return 0
@@ -54,12 +61,17 @@ def join(events,prior):
   x,y=cell(e);pid=prior.get(i)
   if not pid:
    choices={p for a in range(x-1,x+2) for b in range(y-1,y+2) for p in grid[a,b]}
-   scores={p:compatible(groups[p][-1][1],e) for p in choices}
-   best=max(scores.values(),default=0);w=[p for p in choices if scores[p]==best and best]
+   raw={p:compatible(groups[p][-1][1],e) for p in choices}
+   scores={p:s for p,s in raw.items() if not s or consistent(groups[p],e)}
+   best=max(scores.values(),default=0);w=[p for p in scores if scores[p]==best and best]
    if len(w)==1:pid=w[0]
    else:
     pid='bd-'+i
     if w:unresolved[pid]=sorted(w)
+    elif any(raw.values()):
+     for p,s in raw.items():
+      if s:unresolved[p]=sorted(set(unresolved.get(p,[]))|{pid})
+     unresolved[pid]=sorted(p for p,s in raw.items() if s)
   groups[pid].append((i,e));grid[x,y].add(pid)
  return groups,unresolved
 def projects(groups,amb,plans,zones,end,blocked=()):

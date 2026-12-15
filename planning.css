@@ -15,3 +15,14 @@
 .st44.zone{background:#d6f4e7;color:#125e4e}.st44.pending{color:#69329b;background:#f0e4fd}.st44.permit{color:#174b88;background:#deebff}.st44.ended{color:#8a3b22;background:#ffe0d8}
 .pinPlan44 b,.zonePlan44 b{display:block;text-align:center;background:#613b90;color:white;border:2px solid white;box-shadow:0 2px 5px #2224;border-radius:12px;font:600 15px/30px system-ui;white-space:nowrap}
 .zonePlan44 b{font-size:12px;line-height:26px}
+.modes5{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 0 12px}
+.modes5 button,#near44,#health5 article,.search5 #ps44{background:var(--soft);color:var(--accent);border:0;border-radius:12px;padding:10px 6px;font-weight:650;min-height:44px}
+#near44,.search5 #ps44{width:100%;margin:6px 0;font-size:15px}
+#health5 article{padding:13px;margin:8px 0;font-weight:400}
+#health5 p{margin:6px 0}
+#district32 .age5,.age5{display:block;padding:9px;background:#fff3d7;color:#744713;border-radius:8px;line-height:1.45}
+.search5{margin:4px 0 10px}
+.search5 .rec44{max-width:100%;white-space:normal;text-align:left}
+#clues5 .pair44{grid-template-columns:repeat(2,minmax(0,1fr));display:grid}
+#district32 .dhead small.age5{color:#69410a;background:#fff3d7;margin:3px 0;font-weight:600}
+#district32 .dhead #near44{color:#075e53;background:#edf8f6}

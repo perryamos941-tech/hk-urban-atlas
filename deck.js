@@ -21,7 +21,7 @@ function initDeck(){
  tabs.insertAdjacentHTML('afterbegin','<button id="filters30">篩選</button><button id="maps30">底圖</button>')
  tabs.prepend($('filter'));tabs.lastElementChild.textContent='重設'
  form.insertAdjacentHTML('afterbegin',`
- <section id="deck0"><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
+ <section id="deck0"><div class="modes5"><button id="future5">未來發展</button><button id="impact5">近期影響</button><button id="study5">深入研究</button></div><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
  <div id="railMenu"></div>
  <div id="plan44"><button type="button" id="planBrowse44" onclick="PlanEntry.go()">規劃申請及改劃　›</button><button type="button" id="planOn44" role="switch" aria-checked="false" onclick="PlanEntry.go('toggle')">參考地標</button></div>
@@ -68,6 +68,9 @@ function initDeck(){
   form.scrollTop=0;sync()
  }
  buttons.forEach((el,i)=>el.onclick=()=>{if(mode)tab(0);page(i)})
+ $('future5').onclick=()=>{window.reset();hide()}
+ $('impact5').onclick=()=>{for(const k of ['xpOn','tdOn','eC'])if(!$(k).checked)$(k).click();page(1)}
+ $('study5').onclick=()=>PlanEntry.go()
  $('workFilters').onclick=()=>{page(1);if(!$('time30').hidden)form.scrollTop=$('time30').getBoundingClientRect().top-form.getBoundingClientRect().top}
  $('direct30').onclick=()=> $('worksList').click()
  $('all30').onclick=()=>$('toggle').click()

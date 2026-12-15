@@ -1,7 +1,7 @@
 window.Plan44=(()=>{
  let db,places,task,layer,selected,enabled=false,filter='',district='',cat='',phase='',plans=false,limit=35,stars={},seq=0
  const key='atlas.planning.follow.v1'
- try{stars=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+ stars=PlanEntry.follows()
  const special={
   'A/YL/263':['恆香餅廠原址一帶 · 擬議安老院舍','3064088746','恆香製餅廠地標','大旗嶺 安老院 老人院 恒香 老餅家 hang heung'],
   'Y/YL/19':['恆香餅廠旁 · 私人住宅改劃','3063938224','十八鄉路與大樹下東路交界','新世界 大樹下東路 恒香 residential hang heung']
@@ -10,7 +10,7 @@ window.Plan44=(()=>{
  const bd={53:'圖則獲批',54:'獲准施工',55:'申報動工',56:'獲發佔用許可證'}
  const labels={expired:'已失效／撤銷',pending:'審議中',permit:'獲批／同意',zone:'改劃已核准',review:'待核實',ended:'拒絕／撤回'}
  const credit=()=>'<small class="pc44"><a href="plan-points.json" download>參考地標資料庫</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br>'+esc(db.credit)+' <a href="https://data.gov.hk/tc-data/dataset/tpd-tpb1-planning-applications-considered-by-the-tpb" target="_blank" rel="noopener">資料集</a><br>只含 2019 年起已審議紀錄。超過兩年的許可列作待核實。圖則公告按圖號追蹤，不代表每宗申請已獲批准。</small>'
- const clean=s=>norm(s).replaceAll('恆','恒').replaceAll('老人院','安老').replaceAll('安老院','安老')
+ const clean=s=>norm(s).replaceAll('安老院舍','安老').replaceAll('养老院','安老').replaceAll('護老院','安老').replaceAll('护老院','安老').replaceAll('長者院舍','安老').replaceAll('长者院舍','安老').replaceAll('恆','恒').replaceAll('老人院','安老').replaceAll('安老院','安老')
  const last=r=>r[4].at(-1)
  const title=r=>special[r[0]]?.[0]||r[2].join('、')+' · '+r[0]
  const point=r=>special[r[0]]?places?.nodes[special[r[0]][1]]:places?.points[r[5]]
@@ -32,10 +32,64 @@ window.Plan44=(()=>{
   r.state=stage(r)
   return r
  }
+ let worker,queryId=0,dictionary
+ const queue=new Map()
+ function stop(){
+  worker?.terminate();worker=null
+  for(const resolve of [...queue.values()])resolve(null)
+ }
+ async function find(term){
+  if(!worker)return db.items.filter(r=>match(r,term))
+  const id=++queryId
+  const hits=await new Promise(ok=>{
+   const timeout=setTimeout(()=>stop(),1200)
+   queue.set(id,a=>{queue.delete(id);clearTimeout(timeout);ok(a)})
+   try{worker.postMessage({id,term})}catch{stop()}
+  })
+  return hits?hits.map(i=>db.items[i]):db.items.filter(r=>match(r,term))
+ }
+ async function prepare(){
+  for(let i=0;i<db.items.length;i+=300){
+   db.items.slice(i,i+300).forEach(index)
+   if(i+300<db.items.length)await new Promise(ok=>setTimeout(ok,0))
+  }
+  db.byID=new Map(db.items.map(r=>[r[0],r]))
+  try{
+   worker=new Worker(rootURL+'search5.js?v='+assets.search5)
+   worker.onerror=e=>{e.preventDefault();stop()}
+   worker.onmessage=e=>queue.get(e.data.id)?.(e.data.rows)
+   worker.postMessage({docs:db.items.map(r=>r.text)})
+  }catch{stop()}
+ }
+ function nearRows(y,x,m){return db.items.filter(r=>point(r)&&map.distance([y,x],point(r))<=m)}
+ async function count(y,x,m){
+  await Promise.all([load(),geo()])
+  const a=nearRows(y,x,m)
+  return {n:a.length,period:quarter(db.through[0]),ids:a.slice(0,3).map(r=>r[0])}
+ }
+ async function hint(button,y,x,m){
+  const {n}=await count(y,x,m)
+  if(button.isConnected)button.textContent=(n?'另有 '+n+' 宗規劃地標':'未有可定位申請')+' · 查看地名線索 ›'
+ }
+ async function clues(box,y,x,m,exclude){
+  if(!dictionary)dictionary=(await asset('localities5')).points
+  const names=Object.entries(dictionary).filter(([k,p])=>map.distance([y,x],p)<=m).sort((a,b)=>map.distance([y,x],a[1])-map.distance([y,x],b[1]))
+  const groups=[]
+  for(const [k] of names){
+   const rows=db.items.filter(r=>!exclude.includes(r)&&!point(r)&&r[1].includes(k))
+   if(rows.length)groups.push([k,rows.length])
+   if(groups.length===12)break
+  }
+  if(!box.isConnected)return
+  box.innerHTML='<h3>附近地名相關申請</h3><small>按附近地名搜尋全港歷史地址，可能同名或重疊，距離未核實。以下不計入半徑統計。</small><div class="pair44">'+groups.map(([k,n])=>'<button data-name="'+esc(k)+'">'+esc(k)+' · '+n+'</button>').join('')+'</div>'+(!groups.length?'<p>未找到相符地名，仍可能有地段編號申請。</p>':'')+'<small><a download href="localities5.json">地名索引 · © OpenStreetMap contributors · ODbL 1.0</a></small>'
+  for(const b of box.querySelectorAll('[data-name]'))b.onclick=async()=>{await open(b.dataset.name);if($('data44')){let k=b.dataset.name;let rows=db.items.filter(r=>!point(r)&&r[1].includes(k));$('data44').innerHTML='<h3>'+esc(k)+' · '+rows.length+' 宗未定位申請</h3><small>限地址原文相符，改動篩選即恢復全港搜尋。</small>'+rows.map(row).join('');bind($('data44'))}}
+ }
+ async function saved(){await open();if($('phase44')){phase='stars';$('phase44').value=phase;fill()}}
+ function restore(v){stars=v}
  async function load(){
   if(!task)task=asset('planning').then(d=>{
    db=d;db.confirmed=d.plans.some(p=>p[0]==='S/YL/29'&&p[1]==='2026-04-10'&&p[2]===1)
-   db.items.forEach(index);db.byID=new Map(db.items.map(r=>[r[0],r]))
+   return prepare()
   }).catch(e=>{task=null;throw e})
   await task
  }
@@ -49,9 +103,15 @@ window.Plan44=(()=>{
  function bind(box){for(const b of box.querySelectorAll('[data-case]'))b.onclick=()=>detail(b.dataset.case)}
  async function preview(box,t){
   await load();if(!box.isConnected)return
-  const term=clean(t),rows=db.items.filter(r=>match(r,term)).slice(0,8)
-  box.innerHTML='<small>全港規劃紀錄 · 獨立於地圖統計</small>'+rows.map(row).join('')
-  bind(box)
+  const term=clean(t),rows=await find(term)
+  if(!box.isConnected)return
+  if(term)rows.sort((a,b)=>rank(a,term)-rank(b,term))
+  const btn=$('ps44')
+  if(btn)btn.textContent='規劃申請 · '+rows.length+' 宗（含歷史）　›'
+  box.innerHTML=rows.slice(0,quickKey==='規劃'?8:term&&(/^[ay][a-z0-9]+$|香|安老|醫療|学校|商場|商场/.test(term)||!choices.length)?2:0).map(row).join('')
+  if(rows.length)for(const el of $('results').querySelectorAll('p,.row'))if(el.textContent.includes('未找到項目')||el.textContent.includes('主要發展清單 · 0')||el.textContent.includes('主要清單未有')||el.textContent.includes('找不到相符地點'))el.hidden=true
+  for(const el of box.querySelectorAll('[data-case]'))el.onclick=()=>{filter=t;district=cat=phase='';plans=false;detail(el.dataset.case)}
+
  }
  function detail(id){
   const r=db.byID.get(id);if(!r)return
@@ -104,8 +164,10 @@ window.Plan44=(()=>{
  }
  async function nearby(y,x,m){
   await Promise.all([load(),geo()])
-  const a=db.items.filter(r=>point(r)&&map.distance([y,x],point(r))<=m)
-  panel('附近規劃參考','<div class="p44"><h3>'+fmt(m)+' 內 · '+a.length+' 宗有參考地標</h3><small>依地標直線距離篩選，不代表申請界線。未定位申請另見全港清單，不計入發展總數。</small>'+a.map(row).join('')+'<button id="pAll44">全港規劃及改劃</button>'+credit()+'</div>')
+  const a=nearRows(y,x,m)
+  panel('附近規劃參考','<div class="p44"><h3>'+fmt(m)+' 內 · '+(a.length?a.length+' 宗有參考地標':'未有可定位申請，仍可能有其他規劃')+'</h3><small>依地標直線距離篩選，不代表申請界線。未定位申請另見全港清單，不計入發展總數。</small>'+a.map(row).join('')+'<div id="clues5">正在核對附近地名…</div><button id="pAll44">全港規劃及改劃</button>'+credit()+'</div>')
+  const box=$('clues5')
+  clues(box,y,x,m,a).catch(()=>box.textContent='地名索引暫時未能載入')
   $('pAll44').onclick=()=>open();bind(pop)
  }
  function clear(){
@@ -154,5 +216,10 @@ window.Plan44=(()=>{
   enabled=true;render();window.Deck?.sync()
  }
  map.on('zoomend',()=>{if(enabled)render()})
- return {nearby,open,toggle,clear,chip,preview,active:()=>enabled}
+ async function updates(button){
+  await load()
+  const a=db.items.filter(r=>stars[r[0]]&&last(r)[0]>stars[r[0]])
+  if(button.isConnected&&a.length)button.textContent='規劃關注 · '+a.length+' 宗有新決定 ›'
+ }
+ return {updates,saved,restore,hint,count,nearby,open,toggle,clear,chip,preview,active:()=>enabled}
 })()

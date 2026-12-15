@@ -6,7 +6,7 @@ const stages={pending:'申請審議中',rezoning:'申請改劃',deferred:'延期
 const zone=$('zone'),group=$('group'),pal={pending:'#7636ae',rezoning:'#715088',deferred:'#97612b',appeal:'#8c4877',awaiting:'#6f7174',withdrawn:'#6f7174',rejected:'#6f7174',revoked:'#6f7174',agreed:'#46777f',granted:'#6455ad',approved:'#8560b0',consent:'#aa6716',started:'#1273b8',stale:'#687381',listed:'#a04c0b',review:'#665f5a',plan:'#7551af',build:'#c34414',forecast:'#007f78',done:'#5f6b78',unknown:'#605129'};
 let byStage=false,edge=false;
 for(let n of Object.keys(base.zones).sort((a,b)=>a.localeCompare(b,'zh-HK')))zone.add(new Option(n,n));
-function stageName(r){return r.missing?'來源缺項 · 待核實':r.application?.temp&&r.phase==='granted'?'臨時許可獲批':r.category==='bd'&&r.phase==='done'?'已獲佔用許可證':stages[r.phase]}
+function stageName(r){return !r.missing&&PlanEntry.months(r)>=24?stages[r.phase]+' · '+PlanEntry.label(r):r.missing?'來源缺項 · 待核實':r.application?.temp&&r.phase==='granted'?'臨時許可獲批':r.category==='bd'&&r.phase==='done'?'已獲佔用許可證':stages[r.phase]}
 function tint(r){return byStage?pal[phaseKey(r)]:cats[r.category][1]}
 function colour(b){byStage=b;$('kind').setAttribute('aria-pressed',!b);$('stage').setAttribute('aria-pressed',b);closeD();render()}
 let enabled=new Set(keys),mode=0,rail=false,shown=[],matches=[],near=null,focusId=null;
@@ -958,12 +958,12 @@ function evidence(r){
  const src=meta.sources[r.origin],line=r.scheduleLog||[],last=line.at(-1),state=due(r)
  const geometry=r.g.map(g=>g.type),loc=geometry.some(t=>t.includes('Polygon'))?'記錄範圍':geometry.some(t=>t.includes('Line'))?'記錄走線':geometry.includes('MultiPoint')||geometry.length>1?'多個代表位置':'代表點，非地界'
  const desc={A:'官方地界',B:loc,C:'多來源推定',D:'概約位置',E:'待定位'}
- const progress=r.missing?'來源缺項':src?.status==='fallback'?'沿用上次資料':state||(['stale','review','awaiting'].includes(r.phase)?'待核實':r.category==='sale'?'只反映預售事件':r.phase==='forecast'?'官方預測':r.application?.phase==='pending'?'申請階段':'按來源紀錄')
+ const progress=PlanEntry.months(r)>=24?'最後階段尚待核實':r.missing?'來源缺項':src?.status==='fallback'?'沿用上次資料':state||(['stale','review','awaiting'].includes(r.phase)?'待核實':r.category==='sale'?'只反映預售事件':r.phase==='forecast'?'官方預測':r.application?.phase==='pending'?'申請階段':'按來源紀錄')
  let out='<section class="audit"><div><b>位置 · '+esc(desc[r.accuracy]||'待核實')+'</b><span>進度 · '+esc(progress)+'</span></div>'
  if(src)out+='<small>'+esc(names[r.origin]||r.publisher)+' · '+statusOf(src)+(src.period?' · '+esc(src.basis)+' '+esc(src.period):' · 未列統一資料期')+'</small>'
  if(last?.change||state)out+='<p>'+esc(last?.change||'')+(state?'　'+state:'')+' · 預計日期有別於實際完工日</p>'
  if(line.length>1)out+='<details><summary>預計完成日期紀錄（'+line.length+'）</summary>'+line.map(x=>'<p>'+esc(x.observed)+' 記錄　'+esc(x.value)+' '+esc(x.change)+'</p>').join('')+'</details>'
- out+=District.proof(r)
+ out+=PlanEntry.ageNote(r)+District.proof(r)
  const refs=Object.entries(r.relations||{}).filter(([pid])=>byId.has(pid)&&r.category!=='sale'&&byId.get(pid).category!=='mall'&&r.category!=='mall')
  if(refs.length)out+='<details><summary>相關來源 · 未合併（'+refs.length+'）</summary>'+refs.map(([pid,[level,why]])=>'<button onclick="pick(data['+byId.get(pid).idx+'],true)">'+esc(byId.get(pid).title)+' ›<small>'+esc(level)+' · '+esc(why)+'</small></button>').join('')+'</details>'
  return out+'</section>'
@@ -999,6 +999,7 @@ function defaults(){window.Deck?.clear();
 }
 
 function eligible32(r,global=false){const sk=salesFilter.value;return relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(!ft.value||r.facilities[ft.value])))&&(global||!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))}
+let typing5=false
 function render(){if(batch32)return;if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
  keep()
  let term=norm(q.value),tokens=q.value.trim().split(/\s+/).map(norm).filter(Boolean);if(term==='tko'){term=norm('將軍澳');tokens=[term]}
@@ -1043,12 +1044,14 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
  $('showAtlas').textContent='完成 · 查看地圖'
  $('showAtlas').hidden=!!mode
  $('findAtlas').querySelector('span').textContent=q.value.trim()||'搜尋地點或發展項目'
- if(mode)$('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'發展項目':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>未找到項目。請縮短關鍵字或重設篩選。</p>');
+ if(mode)$('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'主要發展清單':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>主要清單未有相符發展，規劃申請及歷史紀錄另列。</p>');
  if(term&&!sk&&!zone.value&&!radiusM&&!viewBox&&scopeMode!=='amenity'){const num=Object.keys(meta.decisions).find(x=>norm(x)===term);if(num)$('results').insertAdjacentHTML('afterbegin','<div id="quarterBox">'+esc(num)+decisionsHTML(meta.decisions[num])+'</div>')}
  if(mode&&a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
+ if(!typing5){
  lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
  for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
+ }
  if(window.railEntry)railEntry.render(term)
  District.results(term,a);PlanEntry.search(term)
  if(window.Works?.enabled()&&(radiusM||viewBox)){
@@ -1058,7 +1061,7 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
 }
 function flip(k){enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
 $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(keys);closeD();render()};
-q.oninput=()=>{placeLimit=4;limit=80;tab(1);$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const top=$('results').querySelector('.railSearch button,.placeItem,.listitem,.drow');if(top){e.preventDefault();top.click()}}};phase.onchange=()=>{closeD();render()};
+q.oninput=()=>{placeLimit=4;limit=80;typing5=mode===1&&!rail&&!reviewOnly&&!near;try{tab(1)}finally{typing5=false}$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const top=$('results').querySelector('.railSearch button,.placeItem,.listitem,.drow');if(top){e.preventDefault();top.click()}}};phase.onchange=()=>{closeD();render()};
 function extraInfo(r){
  if(territoryPlan(r))return ''
  const space=r.openSpace
@@ -1105,3 +1108,5 @@ $('closureList').onclick=async()=> (await ensureWorks())?.notices()
 $('worksWatch').onclick=async()=> (await ensureWorks())?.watch()
 $('worksView').onclick=()=>{hide();closeD()}
 $('worksList').onclick=async()=> (await ensureWorks())?.list()
+
+if(!navigator.onLine){chooseBase('simple');alertText('離線快照 · 部分圖層需要網絡')}
