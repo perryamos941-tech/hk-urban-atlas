@@ -16,6 +16,26 @@ window.District=(()=>{
   const m=lifecycle(r),stamp=t=>t?esc(t.slice(0,10)):'未有紀錄'
   return '<details class="audit32"><summary>本站追蹤紀錄 · '+esc(m.stage)+'</summary><p>首次收錄 '+stamp(m.first_seen)+'<br>最近變更 '+stamp(m.last_changed)+'<br>來源核對 '+stamp(m.last_verified)+'</p><small>由本站開始記錄起計，並非官方首次公布日期。</small></details>'
  }
+ let posterTask
+ async function poster(rows,filter='',impact=false){
+  if((privateView||anchor?.[3]==='關注地區')&&!confirm('分享圖會標示附近位置。開啟 QR Code 會包含中心座標，請確認可以分享。'))return
+  const near=!!(anchor&&radiusM),c=map.getCenter(),center=near?anchor.slice():['地圖中心',c.lat,c.lng]
+  if(privateView||center[3]==='關注地區')center[0]='所選位置'
+  const m=near?radiusM:1000
+  if(!near&&!confirm('未選附近範圍。要以目前地圖中心 1 公里製圖嗎？'))return
+  const selected=near?rows.slice():data.filter(r=>!['done','stale','withdrawn'].includes(r.phase)&&inside(r,center[1],center[2],m))
+  panel('一圖分享','<p id="loading41">載入製圖工具…</p>')
+  const el=$('loading41')
+  try{
+   if(!window.Poster41)await(posterTask??=new Promise((ok,no)=>{
+    const s=document.createElement('script'),hash=assets.poster
+    s.src=rootURL+'poster.js?v='+hash
+    s.integrity='sha256-'+btoa(String.fromCharCode(...hash.match(/../g).map(t=>parseInt(t,16))))
+    s.onload=ok;s.onerror=no;document.head.append(s)
+   }))
+   if(el?.isConnected&&pop.open)Poster41.open({center,m,rows:selected,filter:near?filter:'全部現行項目',impact,load,local,roadNames,back:summary})
+  }catch{posterTask=null;if(el?.isConnected)el.textContent='無法載入製圖工具，請檢查連線並重試。'}
+ }
  const catalog=new Map()
  function extent(r){
   let w=Infinity,e=-Infinity,s=Infinity,n=-Infinity
@@ -88,6 +108,7 @@ window.District=(()=>{
    '<div class="dlinks">'+(at?'<button id="watch32">＋ 關注範圍</button>':'')+'<button id="stops32">附近未來車站</button>'+(at?'<button id="works32">工程及環境</button>':'')+'<button id="view32">搜尋此畫面</button></div>'+
    '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更'],['90d','近 90 日變更'],['eta','預計落成'],['land','預計供地']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
   const host=$('district32')
+  host.querySelector('.dhead').insertAdjacentHTML('afterend','<button class="entry41" id="share41">一圖分享　<span>發展 ／ 工程影響　›</span></button>')
   const supply=rows.filter(r=>r.period&&r.origin==='de').length
   host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
   $('land04').onclick=()=>LandView.open(!!at||!!viewBox)
@@ -111,6 +132,7 @@ window.District=(()=>{
     const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
     return m&&+(m[2]?'20'+m[2]:m[1])>=y&&+m[1]<=y+Number(t)
    })
+   $('share41').onclick=()=>poster(selected,[cls.value==='全部'?'':cls.value,t?time.selectedOptions[0].textContent:'',$('horizon04').value?$('horizon04').selectedOptions[0].textContent+$('year04').value:''].filter(Boolean).join(' · ')||'目前地圖篩選')
    if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
    const labels=$('horizon04').value?'<p>預計落成 '+selected.filter(v=>v.origin!=='de').length+' · 供地 '+selected.filter(v=>v.origin==='de').length+' · 年期待定 '+rows.filter(v=>groups[cls.value](v)&&!v.period).length+'</p>':''
    list.innerHTML=labels+'<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
@@ -174,8 +196,8 @@ window.District=(()=>{
   }
   draw()
  }
- async function local(n,y,x,m){
-  const d=await load(n),now=currentHK(),valid=r=>r.start<=now&&r.end>=now
+ async function local(n,y,x,m,rule=null){
+  const d=await load(n),now=currentHK(),valid=r=>rule?rule(r):r.start<=now&&r.end>=now
   if(n!=='permits')return d.rows.filter(r=>!r.wide&&!r.missing&&(n==='eia'||valid(r))&&L.latLng(y,x).distanceTo([r.y,r.x])<=m)
   const rows=d.groups.filter(r=>valid(r)&&overlaps(r.bounds,y,x,m)),out=new Map(),parts=new Map()
   const keys=[...new Set(rows.map(r=>r.part))]
@@ -187,7 +209,13 @@ window.District=(()=>{
   }))
   for(const r of rows){
    const g=parts.get(r.part).get(r.key)
-   if(distance({g},y,x)<=m)out.set(r.id,r)
+   if(distance({g},y,x)<=m){
+    if(!rule)out.set(r.id,r)
+    else{
+     const item=out.get(r.id)||{...r,sections:[],g:[]}
+     item.sections.push(r);item.g.push(...g);out.set(r.id,item)
+    }
+   }
   }
   return [...out.values()]
  }
@@ -199,7 +227,8 @@ window.District=(()=>{
   values.forEach((v,i)=>section(el,names[i],v.value))
  }
  function surround(a,m){
-  panel(a[0]+' · '+fmt(m),'<button id="back32">‹ 發展摘要</button><div id="local32">正在核對工程…</div>')
+  panel(a[0]+' · '+fmt(m),'<button id="back32">‹ 發展摘要</button><button class="entry41" id="impact41">分享工程影響圖　›</button><div id="local32">正在核對工程…</div>')
+  $('impact41').onclick=()=>poster(shown,'目前地圖篩選',true)
   $('back32').onclick=summary
   surroundings($('local32'),a[1],a[2],m)
  }
@@ -277,5 +306,5 @@ window.District=(()=>{
    box.append(b);const first=el.querySelector('.row');if(first&&a.length>3)el.insertBefore(box,first);else el.append(box)
   }
  }
- return {lifecycle,proof,terms,inside,preview,scope,action,summary,results,surroundings}
+ return {poster,lifecycle,proof,terms,inside,preview,scope,action,summary,results,surroundings}
 })()
