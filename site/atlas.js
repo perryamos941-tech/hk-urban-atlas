@@ -90,7 +90,7 @@ function queueTile(j){
  queueMicrotask(pump)
 }
 function pump(){
- while(activeTiles<5&&pendingTiles.length){
+ while(activeTiles<(economical?3:5)&&pendingTiles.length){
   const logo=pendingTiles.findIndex(j=>j.kind==='logo')
   if(logo<0&&logoJob?.errors&&!logoJob.ready)return
   let priority=logo
@@ -130,7 +130,7 @@ function pump(){
   j.cancel=()=>finish(false)
   img.onload=()=>finish(true)
   img.onerror=()=>finish(false)
-  j.timeout=setTimeout(j.cancel,14000)
+  j.timeout=setTimeout(j.cancel,10000)
   img.src=j.url
  }
 }
@@ -200,7 +200,7 @@ function unpackVector(tile){
 function vectorParent(key){
  let entry=vectorParents.get(key)
  if(entry)return entry
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),18000)
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000)
  entry={ctl,refs:0,pending:true}
  entry.promise=Promise.all([
   import(rootURL+'vector.js?v='+assets.vector),
@@ -219,12 +219,12 @@ function vectorParent(key){
 function trimVectors(){
  for(const [key,v] of vectorParents){
   if(v.refs)continue
-  if(v.pending||vectorParents.size>5){vectorParents.delete(key);if(v.pending)v.ctl.abort()}
+  if(v.pending||vectorParents.size>(economical?3:7)){vectorParents.delete(key);if(v.pending)v.ctl.abort()}
  }
 }
 function drawVector(coords,items){
  const n=2**(coords.z-15),a=coords.x%n,b=coords.y%n
- const scale=Math.min(2,Math.ceil(devicePixelRatio||1)),size=256*scale
+ const scale=Math.min(economical?1:2,Math.ceil(devicePixelRatio||1)),size=256*scale
  const el=document.createElement('canvas')
  el.width=el.height=size
  const c=el.getContext('2d'),ink=inks[document.documentElement.classList.contains('dark')?'dark':'light']
@@ -304,7 +304,7 @@ function updateBase(){
   else logoJob=requestImage('logo',null,logoURL,start,sourceLogo)
   survey.addTo(map)
   syncCredit()
- },180)
+ },100)
 }
 function chooseBase(value){
  modeMap=value
@@ -323,26 +323,112 @@ $('baseMode').onchange=e=>{chooseBase(e.target.value);$('basePanel').hidden=true
 map.on('click dragstart',()=>{$('basePanel').hidden=true})
 
 function draw(k,fillColor,color,weight,opacity=1){return L.geoJSON(base[k],{renderer:sketchRenderer,interactive:false,style:{color,weight,opacity,fillColor,fillOpacity:1,fill:!!fillColor,smoothFactor:.65}})}
-draw('outside','#e0e9e8','#b9c9cc',1).addTo(map);draw('land','#f8f7ef','#98c0c7',1).addTo(map);
+draw('outside','#e0e9e8','#b9c9cc',1).addTo(map);const landLayer=draw('land','#f8f7ef','#98c0c7',1).addTo(map);
 const parks=draw('park','#dcebd9','#cfe1ce',.4).addTo(map);
 draw('lake','#c4e2ee','#bedae2',.5).addTo(map);
 const streets=draw('minor',null,'#cbd0c7',1,.95).addTo(map);
 const mainRoad=draw('major',null,'#e3c790',1.8).addTo(map);
 map.createPane('projects');map.getPane('projects').style.zIndex=420;
 const projects=L.canvas({pane:'projects',padding:.2,tolerance:4});
-const routes=base.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds(coords.map(([x,y])=>[y,x]))}));
+const overviewRoutes=[],routes=base.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds(coords.map(([x,y])=>[y,x]))}));
 const fine=L.layerGroup().addTo(map),boundsLayer=L.layerGroup().addTo(map);
 map.createPane('extraRoads');map.getPane('extraRoads').style.zIndex=260;map.getPane('extraRoads').style.pointerEvents='none';
 const canvas=L.canvas({pane:'extraRoads',padding:.2});
+const roadCells=new Map(),roadLoads=new Map()
+let roadSeq=0,roadKey='',roadLabels=[],lastFailure=0
+const lightDevice=(navigator.deviceMemory||8)<=3||(navigator.hardwareConcurrency||8)<=3
+let economical=lightDevice
+function requestRoads(){
+ const z=map.getZoom()
+ if(!base.roadDate||z<15){
+  if(roadKey){roadKey='';roadSeq++;routes.length=0;roadLabels=[]}
+  if(z>=12)loadStreets()
+  return false
+ }
+ const b=map.getBounds().pad(.15),keys=[]
+ for(let a=Math.floor(b.getWest()*40);a<=Math.floor(b.getEast()*40);a++)
+ for(let j=Math.floor(b.getSouth()*40);j<=Math.floor(b.getNorth()*40);j++){
+  const k='g'+a+'_'+j
+  if(assets[k])keys.push(k)
+ }
+ if(!keys.length){roadKey='';roadSeq++;routes.length=0;roadLabels=[];loadStreets();return false}
+ const key=keys.join(',')
+ if(key===roadKey)return true
+ roadKey=key
+ const seq=++roadSeq
+ Promise.allSettled(keys.map(k=>{
+  if(roadCells.has(k))return roadCells.get(k)
+  if(!roadLoads.has(k))roadLoads.set(k,asset(k).then(d=>{
+    roadCells.set(k,d.lines)
+    while(roadCells.size>(economical?6:16))roadCells.delete(roadCells.keys().next().value)
+    return d.lines
+  }).finally(()=>roadLoads.delete(k)))
+  return roadLoads.get(k)
+ })).then(result=>{
+  if(seq!==roadSeq)return
+  const seen=new Set()
+  routes.length=0
+  for(const v of result)for(const [id,kind,level,grade,name,coords] of v.value||[]){
+   if(seen.has(id))continue
+   seen.add(id)
+   let west=180,east=-180,south=90,north=-90
+   for(const [x,y] of coords){west=Math.min(west,x);east=Math.max(east,x);south=Math.min(south,y);north=Math.max(north,y)}
+   routes.push({kind,level,grade,name,coords,box:L.latLngBounds([south,west],[north,east])})
+  }
+  routes.sort((a,b)=>a.level-b.level)
+  drawNetwork();paint()
+  if(result.some(v=>v.status==='rejected')){
+   roadKey='failed'
+   if(Date.now()-lastFailure>30000){lastFailure=Date.now();alertText('部分街道未載入，移動地圖可重試')}
+   loadStreets()
+  }
+ })
+ return true
+}
+function drawNetwork(){
+ const start=performance.now(),z=map.getZoom(),box=map.getBounds().pad(.12)
+ const hybrid=modeMap==='hybrid'&&z>=16.5
+ const dark=document.documentElement.classList.contains('dark'),groups=new Map(),names=new Map()
+ fine.clearLayers()
+ for(const r of routes){
+  if(!r.kind||!box.intersects(r.box))continue
+  const {kind,grade,name,level}=r
+  const coords=r.coords.map(([x,y])=>[y,x])
+  if(name&&kind>1&&z>=16&&name.length<22){
+   for(let i=1;i<coords.length;i++){
+    const a=map.latLngToContainerPoint(coords[i-1]),b=map.latLngToContainerPoint(coords[i])
+    const len=a.distanceTo(b),p=map.containerPointToLatLng(a.add(b).divideBy(2))
+    if(len<name.length*12+16||len<=(names.get(name)?.len||0)||!box.contains(p))continue
+    const angle=(Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+270)%180-90
+    names.set(name,{len,row:[name,p.lat,p.lng,16,'street',angle]})
+   }
+  }
+  if(hybrid&&kind>=3&&!grade)continue
+  const k=level+'/'+kind+'/'+grade
+  if(!groups.has(k))groups.set(k,{kind,grade,paths:[]})
+  groups.get(k).paths.push(coords)
+ }
+ roadLabels=[...names.values()].sort((a,b)=>b.len-a.len).slice(0,60).map(v=>v.row)
+ for(const {kind,grade,paths} of groups.values()){
+  const weight=kind===1?2:kind===2?(grade?2.6:1.5):kind===3?2.5:4
+  const line=(color,w,dashArray=null)=>L.polyline(paths,{renderer:canvas,interactive:false,color,weight:w,dashArray,opacity:grade<0?.65:.93}).addTo(fine)
+  if(grade>0&&!economical)line(dark?'#172534':'#8396ab',weight+2.2)
+  line(grade>0?(dark?'#ebf5ff':'#fff'):kind===1?(dark?'#dcc9f5':'#705678'):grade<0?(dark?'#c0ccde':'#5c6879'):hybrid?(dark?'#ffca81':'#9a6532'):kind===4?'#b4c7da':'#b6bec3',weight,grade<0?'4 4':kind===1?'6 3':kind===2&&!grade?'3 3':null)
+ }
+ if(performance.now()-start>65)economical=true
+}
+window.addEventListener('online',()=>{if(roadKey==='failed')roads()})
+
 function roads(){
  const hybrid=modeMap==='hybrid'&&map.getZoom()>=16.5
  map.getPane('extraRoads').style.zIndex=hybrid?315:260
- if(map.getZoom()>=12)loadStreets();
+ if(requestRoads()){drawNetwork();return}
+ roadLabels=[]
  fine.clearLayers();let z=map.getZoom();streets.setStyle({weight:z<12?1:z<14?2:4});mainRoad.setStyle({weight:z<12?1.8:z<14?3:5});
  if(z<12)return;
  let box=map.getBounds().pad(.2);
  for(let k of [0,1]){if(!k&&z<13)continue;
- let paths=routes.filter(a=>a.rail===k&&a.box.intersects(box)).map(a=>a.coords.map(([x,y])=>[y,x]));
+ let paths=overviewRoutes.filter(a=>a.rail===k&&a.box.intersects(box)).map(a=>a.coords.map(([x,y])=>[y,x]));
  if(paths.length)L.polyline(paths,{renderer:canvas,interactive:false,color:k?'#7c8596':hybrid?'#a66b35':'#d7d9d4',weight:k?1.9:hybrid?1.8:z<15?1.4:2.6,dashArray:k?'5 4':hybrid?'3 4':null}).addTo(fine)}
 }
 function boundary(){
@@ -353,6 +439,11 @@ function borderSwitch(){edge=!edge;$('borders').setAttribute('aria-pressed',edge
 zone.onchange=()=>{clearArea();closeD();boundary();render();if(zone.value){map.fitBounds(L.geoJSON(base.zones[zone.value]).getBounds(),{paddingTopLeft:[10,66],paddingBottomRight:[30,mob()?120:25],animate:false})}else home();if(mob())hide()};
 
 const places=[['元朗',22.447,114.026],['屯門',22.39,113.97],['上水',22.506,114.126],['大埔',22.452,114.167],['西貢',22.384,114.273],['荃灣',22.371,114.116],['沙田',22.384,114.191],['九龍',22.327,114.18],['香港島',22.258,114.184],['大嶼山',22.249,113.951],['東涌',22.292,113.943],['南丫島',22.205,114.127],['大鵬灣',22.49,114.345,1],['大嶼海峽',22.313,114.014,1],['天水圍',22.458,113.998,2],['洪水橋',22.43,113.994,2],['將軍澳',22.312,114.26,2],['中環',22.281,114.156,2],['尖沙咀',22.298,114.173,2],['粉嶺',22.493,114.142,2],['馬鞍山',22.425,114.231,2],['錦田',22.44,114.067,2],['深水埗',22.33,114.162,2],['赤鱲角',22.31,113.916,2]];
+setTimeout(()=>asset('context').then(v=>{
+ base.text=v.text
+ landLayer.clearLayers().addData(v.land).bringToBack()
+ paint()
+}).catch(()=>{}),1600)
 const day=meta.checked.slice(0,10).replaceAll('-','.')
 const norm=s=>toCN(String(s||'').normalize('NFKC').replaceAll('峯','峰')).toLowerCase().replace(/[\s,，.、·/()（）-]/g,'')
 Object.assign(cats,{sale:['預售樓花','#007877']})
@@ -394,7 +485,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.7　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.8　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -407,7 +498,7 @@ function searchPlaces(term){
   let id=r[0]+(r[3]==='地名'?'':r[1].toFixed(3)+r[2].toFixed(3))
   if(seen.has(id)&&r[3]!=='屋苑／地標')continue
   seen.add(id)
-  let score=n===term||e===term||(r[4].includes(' · ')&&r[4].split(' · ').some(t=>norm(t)===term))?0:n.startsWith(term)||e.startsWith(term)?1:2
+  let score=n===term||e===term||n===short||e===short||(r[4].includes(' · ')&&r[4].split(' · ').some(t=>norm(t)===term))?0:n.startsWith(term)||e.startsWith(term)?1:2
   l.push([score,r])
  }
  return l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).map(x=>x[1])
@@ -545,7 +636,10 @@ function indexPoint([name,y,x,type],min,style){
  if(!labelGrid.has(cell))labelGrid.set(cell,[])
  labelGrid.get(cell).push([name,y,x,min,style])
 }
-function fillLabels(){for(const r of estates)indexPoint(r,15,'estateLabel')
+function fillLabels(){for(const r of estates){
+ indexPoint(r,15,'estateLabel')
+ for(const [name,y,x] of r[5]||[])indexPoint([name,y,x],18,'building')
+}
 for(const r of locs){
  const t=r[3],min=({'屋苑':15,'車站':15,'道路':16,'商場':16,'設施':16,'公園':16,'建築':17})[t]
  indexPoint(r,min,t==='建築'?'building':t==='道路'?'street':t==='車站'?'station':'local')
@@ -567,16 +661,17 @@ function paint(){showSites();
    seen.add(anchor[0]);taken.push([p.x,p.y-16,Math.min(228,anchor[0].length*14+24),58])
  }
  let placed=0
- for(let [n,y,x,k=0,style] of nearbyLabels(box,z).concat(places,base.text)){
- if(placed>=(mob()?80:220))break
+ for(let [n,y,x,k=0,style,angle=0] of roadLabels.concat(nearbyLabels(box,z),places,base.text)){
+ if(placed>=(economical?48:mob()?80:220))break
  if(k===2&&z<12||k>=10&&z<k||seen.has(n)||!box.contains([y,x]))continue;
  let pt=map.latLngToContainerPoint([y,x]),w=n.length*(k>=13?12:15)+14,h=22;
+ if(angle){const rad=angle*Math.PI/180,cs=Math.abs(Math.cos(rad)),sn=Math.abs(Math.sin(rad));[w,h]=[w*cs+h*sn,h*cs+w*sn]}
  if(k===0&&z<10&&['荃灣','東涌'].includes(n))continue;
  for(let [dx,dy] of (style==='estateLabel'?[[0,0],[0,26],[0,-26]]:k>=11?[[0,0]]:[[0,0],[0,19],[0,-19],[19,0],[-19,0],[0,31],[0,-31]])){
  let a=pt.x+dx,b=pt.y+dy;
  if(taken.some(([cx,cy,m,l])=>Math.abs(a-cx)<(m+w)/2+4&&Math.abs(b-cy)<(l+h)/2+3))continue;
  let kind=style||(k===1?'sea':k>=11?(n.endsWith('站')?'station':k>=13?'local':'place'):'');
- L.marker([y,x],{interactive:false,keyboard:false,zIndexOffset:-5000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-dx,-dy],html:'<div class="label '+kind+'">'+esc(n)+'</div>'})}).addTo(labels);
+ L.marker([y,x],{interactive:false,keyboard:false,zIndexOffset:-5000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[-dx,-dy],html:'<div class="label '+kind+'" style="--bearing:'+angle+'deg">'+esc(n)+'</div>'})}).addTo(labels);
  placed++;taken.push([a,b,w,h]);seen.add(n);break
  }}};
  const groups=[],cells=new Map(),radius=z>=17?23:z>=15?27:z>=12?34:z>=10?41:50;
