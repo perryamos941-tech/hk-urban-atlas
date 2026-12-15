@@ -386,6 +386,7 @@ function requestRoads(){
  return true
 }
 function drawNetwork(){
+ paintedRoads={zoom:map.getZoom(),bounds:map.getBounds().pad(.075)}
  const start=performance.now(),z=map.getZoom(),box=map.getBounds().pad(.12)
  const hybrid=modeMap==='hybrid'&&z>=16.5
  const dark=document.documentElement.classList.contains('dark'),groups=new Map(),names=new Map()
@@ -419,7 +420,9 @@ function drawNetwork(){
 }
 window.addEventListener('online',()=>{if(roadKey==='failed')roads()})
 
+let paintedRoads=null
 function roads(){
+ paintedRoads={zoom:map.getZoom(),bounds:map.getBounds().pad(.075)}
  const hybrid=modeMap==='hybrid'&&map.getZoom()>=16.5
  map.getPane('extraRoads').style.zIndex=hybrid?315:260
  if(requestRoads()){drawNetwork();return}
@@ -772,12 +775,15 @@ function applyPhase(r){
  if(k==='consult')return !!a?.open
  return r.phase===k
 }
+const siteShapes=new WeakMap()
 function showSites(){
  siteLayer.clearLayers()
  if(!$('sites').checked||map.getZoom()<13)return
  for(const r of shown)if(r.site){
+  if(!siteShapes.has(r.site))siteShapes.set(r.site,L.geoJSON(r.site).getBounds())
+  if(!siteShapes.get(r.site).intersects(map.getBounds().pad(.12)))continue
   const layer=L.geoJSON(r.site,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.18},bubblingMouseEvents:false})
-  if(layer.getBounds().intersects(map.getBounds()))layer.on('click',()=>pick(r,false)).addTo(siteLayer)
+  if(layer.getBounds().intersects(map.getBounds().pad(.12)))layer.on('click',()=>pick(r,false)).addTo(siteLayer)
  }
 }
 for(let id of ['duration','precision','sites','timing'])$(id).onchange=()=>{closeD();render();if(id==='precision'&&$('precision').value==='E')tab(1)}
@@ -957,6 +963,12 @@ function pick(r,zoom){remember(q.value);detail.classList.remove('expanded');
  }}
 beginPlus()
 
-map.on('moveend',()=>{roads();paint()});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
+map.on('moveend',()=>{
+ // Leaflet moves the panes with the map. Retain padded geometry for small
+ // pans, but never reuse it across a zoom, missed download or coverage gap.
+ if(paintedRoads?.zoom===map.getZoom() && paintedRoads.bounds.contains(map.getBounds()) &&
+    roadKey!=='failed' && !roadLoads.size && (streetLoad||roadKey))return
+ roads();paint()
+});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
 map.on('moveend',updateBase);updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
 finishPlus().catch(e=>{console.error(e);fail()})
