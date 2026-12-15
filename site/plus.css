@@ -100,3 +100,69 @@
 #workspace .epRow[hidden],#workspace #epMore[hidden]{display:none}
 #epLayers small{overflow-wrap:anywhere}#eStatus{font-variant-numeric:tabular-nums}
 .epDot:before{content:'';position:absolute;inset:-6px}
+
+/* 2D.5 — shared desktop and mobile map controls */
+body>header,main #count,main #areaSearch>button,main #areaSearch:has(#nearby[hidden]),main #side:not(.open){display:none}
+body main{height:var(--available,100dvh)}
+main #findAtlas,main #mobile.floating,main #tools,main #side.open{box-shadow:0 3px 18px #0c354124,0 0 0 1px #12353910;background:var(--bg)!important;color:var(--ink)}
+main #findAtlas,main #mobile.floating{left:50%;transform:translateX(-50%);width:min(402px,calc(100% - 28px));border-radius:19px}
+main #findAtlas{top:14px;height:50px;padding:0 15px;display:flex;align-items:center;gap:10px;text-align:left;font-size:16px}
+#findAtlas span{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#findAtlas b{font-size:11px;letter-spacing:.2px;color:var(--accent)}
+main :is(#mobile,#findAtlas) svg{width:21px;height:21px;display:block;color:var(--accent);flex:none}
+main #mobile.floating{display:grid;grid-template-columns:repeat(4,1fr);position:absolute;bottom:calc(32px + env(safe-area-inset-bottom));padding:4px}
+main #mobile button{min-width:0;font-size:12px;min-height:48px;font-weight:600;color:var(--ink);padding:2px 0;border:none;border-radius:15px}
+main #mobile svg{margin:0 auto 3px}
+main #mobile button:hover,#mapOptions button:hover{background:var(--soft)}
+main #tools{right:14px;top:14px;overflow:hidden;border-radius:22px}
+main #tools button{height:44px;font-size:21px;border:none}
+main #side.open{display:flex;position:absolute;inset:14px auto auto 14px;width:min(390px,calc(100% - 28px));height:calc(100% - 52px);max-height:none;border-radius:19px;overflow:hidden}
+main #side .search{display:flex;align-items:center;gap:8px;padding:12px 14px 0}
+main #drawerClose{display:block;flex:none;margin:0;min-width:38px;min-height:40px}
+main #side .field{flex:1;min-width:0}
+main #side .body{min-height:0;overscroll-behavior:contain}
+#mapOptions,#quick:not([hidden]){display:flex;gap:6px}
+#mapOptions{margin-bottom:10px}
+#mapOptions button,#quick button{background:var(--soft);border-radius:12px;color:var(--accent);font-size:13px;padding:9px 0;flex:1}
+#quick:not([hidden]){padding:10px 12px 0;gap:4px}
+#mapOptions button[aria-pressed=true],#quick button[aria-pressed=true],main #showAtlas:not([hidden]){background:#006f64;color:white}
+main #showAtlas:not([hidden]){margin:8px 14px;padding:11px;border-radius:13px;font-weight:600}
+main #areaSearch{left:14px;top:14px;max-width:min(300px,calc(100% - 78px))}
+main #basePanel{top:80px;right:16px}
+main:has(#side.open) :is(#findAtlas,#mobile,#areaSearch),main:has(:is(#detail,#group):not([hidden])) #mobile{display:none}
+main #side:not(:has(#form[hidden])) #foot{display:none}
+main #key{left:14px;bottom:102px}
+@media(max-width:1040px){
+ main #areaSearch{top:76px}
+ main:has(:is(#detail,#group):not([hidden])) #findAtlas{display:none}
+}
+@media(max-width:760px){
+ main #tools{top:78px}
+ main #tools button:not(#gps){display:none}
+ main #side.open{inset:auto 8px 8px;width:auto;height:min(54%,540px)}
+ main #side.open:has(#form[hidden]){inset:10px 8px auto;height:min(74%,680px)}
+ main #side.open:has(#q:focus){height:calc(100% - 18px)}
+ main #side #foot{display:none}
+ main #side .search{padding-top:8px}
+ main #side .tabs button{padding:9px 2px}
+ main #areaSearch{top:76px;max-height:32%;padding:7px 11px}
+ main #mobile.floating{bottom:calc(34px + env(safe-area-inset-bottom))}
+ main:has(#map.detailed) #mobile.floating{bottom:calc(58px + env(safe-area-inset-bottom))}
+ main:has(#side.open) #tools{display:none}
+}
+@media(max-height:520px){
+ main #side.open{height:calc(100% - 18px)}
+ main #findAtlas{top:6px;height:44px}
+ main #tools,main #areaSearch{top:56px}
+}
+main #side #count{display:block;max-width:none;position:static;padding:0 0 9px;color:var(--ink);font-size:13px}
+main #side #count .stamp{display:block;font-size:11px;color:var(--muted)}
+main #findAtlas .delayed{color:#a54911}
+.dark main #findAtlas .delayed{color:#ffc289}
+@media(max-width:360px){
+ main #findAtlas{gap:6px;font-size:14px;padding:0 10px}
+ main #findAtlas b{font-size:10px}
+ #quick button{font-size:12px}
+}
+.dark main #side #drawerClose,.dark main #areaSearch button[aria-label]{background:var(--soft)!important;color:var(--ink)!important}
+.dark main #quick button[aria-pressed=true]{background:#006f64;color:#fff}
