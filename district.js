@@ -57,6 +57,23 @@ window.District=(()=>{
  }
  const groups={全部:()=>true,房屋:r=>quickGroups['房屋'](r),民生:r=>quickGroups['民生'](r),交通:r=>quickGroups['交通'](r),施工:r=>['build','started'].includes(r.phase)}
  const period=r=>r.period?(r.origin==='de'?'預計供地 ':'預計落成 ')+r.period:'日期未明'
+ const tenure=r=>{
+  if(r.origin==='bd'&&r.tags?.includes('住宅'))return '私人住宅'
+  if(!['ho','ha'].includes(r.origin))return ''
+  if(r.label.endsWith(' · 公共租住房屋'))return '公屋'
+  return r.label.includes('公共租住房屋')?'混合或未分類':'資助出售'
+ }
+ for(const name of ['公屋','資助出售','私人住宅','混合或未分類'])groups[name]=r=>tenure(r)===name
+ for(const name of ['學校','安老','醫療','康體','商業']){
+  const re={學校:/學校|幼稚園/,安老:/安老|長者/,醫療:/醫院|診所|健康中心/,康體:/公園|休憩|體育/,商業:/商場|零售/}[name]
+  groups[name]=r=>Object.keys(r.facilities||{}).some(t=>re.test(t))
+ }
+ function housing(rows){
+  return '<details><summary>住宅供應與披露比例</summary>'+['公屋','資助出售','私人住宅','混合或未分類'].map(n=>{
+   const a=rows.filter(groups[n]),b=a.map(r=>r.origin==='bd'?r.units:r.flats).filter(v=>Number.isInteger(v)&&v>0)
+   return '<button class="drow" data-tenure="'+n+'"><b>'+n+' · '+a.length+' 項</b><small>'+(b.length?b.reduce((a,b)=>a+b,0).toLocaleString()+' 伙':'伙數未列')+'　已披露 '+b.length+'/'+a.length+'</small></button>'
+  }).join('')+'<small>按來源分列，未跨表加總。不包括供地和預售紀錄，屋宇署住宅類別可能包括混合用途。</small></details>'
+ }
  function summary(){
   const rows=shown.slice(),at=anchor&&radiusM?anchor:null
   const distances=new Map(at?rows.map(r=>[r,distance(r,at[1],at[2])]):[])
@@ -69,12 +86,18 @@ window.District=(()=>{
    [[rows.length,'發展項目'],[fac,'涉及設施'],[known,'有發展期'],[rows.length-known,'日期未明']].map(([n,t])=>'<button><b>'+n+'</b>'+t+'</button>').join('')+'</div></div>'+
    '<small>項目可涉及多種用途。按記錄位置計算，供地不等於落成。鐵路及許可證另列。</small>'+
    '<div class="dlinks">'+(at?'<button id="watch32">＋ 關注範圍</button>':'')+'<button id="stops32">附近未來車站</button>'+(at?'<button id="works32">工程及環境</button>':'')+'<button id="view32">搜尋此畫面</button></div>'+
-   '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
+   '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更'],['90d','近 90 日變更'],['eta','預計落成'],['land','預計供地']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
+  const host=$('district32')
+  const supply=rows.filter(r=>r.period&&r.origin==='de').length
+  host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
+  $('land04').onclick=()=>LandView.open(!!at||!!viewBox)
+  host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{around(+b.dataset.radius);summary()})
   const cls=$('class32'),time=$('time32'),list=$('sum32')
   function fill(limit=40){
    const t=time.value,days=t.endsWith('d')?parseInt(t):0
    const selected=rows.filter(r=>{
     if(!groups[cls.value](r))return false
+    if(t==='land'||t==='eta')return !!r.period&&((r.origin==='de')===(t==='land'))
     if(days)return rolling(r,days).length
     if(!t||t==='known'||t==='unknown')return !t||!!r.period===(t==='known')
     const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
@@ -86,6 +109,8 @@ window.District=(()=>{
    list.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{pop.close();pick(selected[+b.dataset.j],true)})
    if($('more32'))$('more32').onclick=()=>fill(limit+50)
   }
+  for(const [id,v] of [['completion04','eta'],['supply04','land'],['recent04','30d']])$(id).onclick=()=>{cls.value='全部';time.value=v;fill();list.scrollIntoView({block:'nearest'})}
+  host.querySelectorAll('[data-tenure]').forEach(b=>b.onclick=()=>{cls.value=b.dataset.tenure;time.value='';fill();list.scrollIntoView({block:'nearest'})})
   cls.onchange=time.onchange=()=>fill()
   pop.querySelectorAll('.dnums button').forEach((b,i)=>b.onclick=()=>{cls.value=i===1?'民生':'全部';time.value=['','','known','unknown'][i];fill()})
   $('stops32').onclick=()=>railEntry.go('nearest')

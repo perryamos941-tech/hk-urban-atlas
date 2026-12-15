@@ -847,7 +847,7 @@ function drawNorth(move=false){
 }
 north.onchange=()=>drawNorth(north.checked&&!mob())
 region.onchange=()=>drawNorth(true)
-function reset(){window.Rail?.reset();window.Deck?.reset();window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
+function reset(){window.LandView?.clear();window.Rail?.reset();window.Deck?.reset();window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
 const siteLayer=L.layerGroup().addTo(map)
 const ongoing=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning'],closed=['withdrawn','rejected','revoked']
 function applyPhase(r){
