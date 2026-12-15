@@ -166,3 +166,11 @@ main #findAtlas .delayed{color:#a54911}
 }
 .dark main #side #drawerClose,.dark main #areaSearch button[aria-label]{background:var(--soft)!important;color:var(--ink)!important}
 .dark main #quick button[aria-pressed=true]{background:#006f64;color:#fff}
+
+/* Local outlines remain visible behind unfilled survey cells. */
+.leaflet-survey-pane .leaflet-tile>img{position:absolute;inset:0;width:100%;height:100%;max-width:none!important;pointer-events:none}
+main #mapHint:not([hidden]){position:absolute;left:14px;bottom:calc(65px + env(safe-area-inset-bottom));padding:9px 13px;border-radius:18px;background:var(--bg);color:var(--accent);font-size:13px;font-weight:600}
+main #mapHint:disabled{opacity:.94;pointer-events:none}
+main #baseRetry{display:block;color:var(--accent);margin-top:7px;padding:8px 4px}
+main #baseRetry[hidden],main:has(#side.open,#group:not([hidden]),#detail:not([hidden]),#basePanel:not([hidden])) #mapHint:not([hidden]){display:none}
+@media(max-width:850px){main #mapHint:not([hidden]){bottom:calc(124px + env(safe-area-inset-bottom))}}
