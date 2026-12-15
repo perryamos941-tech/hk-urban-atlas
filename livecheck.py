@@ -12,7 +12,10 @@ with sync_playwright() as pw:
    page.wait_for_function("searchReady",timeout=15000)
    assert page.evaluate('meta.checked')==expected
    assert page.evaluate("searchPlaces(norm('HAVA'))[0][0]==='朗天峰' && data.length>0 && !$('gps').disabled")
-   print('PASS public',page.evaluate("[meta.checked,shown.length,gazette.length,performance.getEntriesByName('atlas-ready')[0].startTime]"))
+   assert page.evaluate("typeof Env==='object' && !!assets.cnp && !!assets.eia && !!document.querySelector('#epLayers')")
+   page.evaluate("document.getElementById('eC').checked=document.getElementById('eE').checked=true;Env.refresh()")
+   assert page.evaluate("!document.getElementById('eStatus').textContent.includes('未能')")
+   print('PASS public' ,page.evaluate("[meta.checked,shown.length,gazette.length,performance.getEntriesByName('atlas-ready')[0].startTime]"))
    break
   except Exception:
    if i==5:raise

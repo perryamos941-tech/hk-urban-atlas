@@ -1,10 +1,10 @@
 # HK Urban Atlas · 香港未來發展地圖
 
-V0.3 Beta 2D.3 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。簡化底圖及地名為 2026 年 12 月 14 日快照。
+V0.3 Beta 2D.4 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。簡化底圖及地名為 2026 年 12 月 14 日快照。
 
 ## 使用及部署
 
-以 Python 3.12 安裝 requirements.txt 後執行 `python verify.py`、`python pack.py` 及 `python -m http.server 8000 -d dist`。每次打包使用空的 dist 目錄，瀏覽 http://localhost:8000/ 。GitHub Pages 採用 GitHub Actions。推送 main、手動或每日香港時間約 06:37 排程時重新下載及驗證。只有 dist 目錄上線。更新通過驗證後，將公開工程快照、按月分組的 changes.json 及雜湊清單 manifest.json 一併提交到 main，再部署同一批資料。提交失敗會停止部署。開發前先同步 main。
+以 Python 3.12 安裝 requirements.txt 後執行 `python verify.py`、`python environment.py`、`python pack.py` 及 `python -m http.server 8000 -d dist`。每次打包使用空的 dist 目錄，瀏覽 http://localhost:8000/ 。GitHub Pages 採用 GitHub Actions。推送 main、手動或每日香港時間約 06:37 排程時重新下載及驗證。只有 dist 目錄上線。更新通過驗證後，將公開工程快照、按月分組的 changes.json 及雜湊清單 manifest.json 一併提交到 main，再部署同一批資料。提交失敗會停止部署。開發前先同步 main。
 
 安裝 `python -m pip install -r requirements.txt`，執行 `python build.py` 及 `python verify.py`。個別下載或驗證失敗時沿用相應來源的上次有效工程，建築署規劃及施工一併處理，房委會及休憩用地一併處理。所有工程來源失敗、成品含未知欄位或必要署名缺失時停止部署。若授權失效，先在 Pages 取消發布，再把 registry.json 的對應項目設為 SUSPENDED，重建及驗證後才恢復。歷史 Git、舊下載或第三方快取不會自動刪除。
 
@@ -36,3 +36,13 @@ V0.3 Beta 2D.3 公開測試版。只提供已接入的政府工程及房屋資�
 按 ◎ 單次定位，從「更多」啟動持續跟隨。長按或右擊地圖可手動選點。定位後暫停保存地圖中心直至返回全港。分享位置或儲存關注時會提醒。底圖請求可能讓服務提供者推算所查看的地區。定位採用 HTTPS 瀏覽器權限。收藏、已讀狀態及關注保存在此瀏覽器。網頁重開時檢查版本，程式及分拆資料按內容雜湊快取，沒有離線導航功能。
 
 acceptance.py 在 dist 以 Chrome 及 Playwright 測試模擬定位與載入。isolation.py 在 CI 測試副本下載公開資料及模擬異常。部署後由 Public map check 核對公開頁面。
+
+### Beta 2D.4 · 環境及施工
+
+政府及相關機構擁有原資料的知識產權。© 香港特別行政區政府及相關機構 · 環境保護署 · [空間數據共享平台及使用條款](https://portal.csdi.gov.hk/csdi-webpage/doc/TNC)。本站整理資料，並非官方地圖。
+
+- [環評批准申請](https://data.gov.hk/en-data/dataset/hk-epd-tnteameiao-eia) 使用 epd_rcd_1694592602848_49157。每週檢查季度資料，只顯示代表點及申請編號年份。預設顯示與活躍工程全名配對的項目，可另開歷史及未配對資料。
+- [已簽發的建築噪音許可證](https://data.gov.hk/en-data/dataset/hk-epd-rngteam-issued-construction-noise-permit) 使用 epd_rcd_1664940858993_72368。每日約香港時間 06:37、18:37 檢查。沒有持證人、施工時段及實測噪音資訊。點位及許可日期不代表實際施工。
+- 正式同步以 environment 內的精簡快照作比較。首次不提示。日期、位置、識別碼或數量異常會隔離或沿用舊資料。歷史按到期月份分檔，未到期便消失的許可證暫不上圖。關注新證須另行啟用，僅以已儲存範圍計算。環境收藏及已讀記號保存在本機。
+- 只有合約號碼或足夠長的工程全名與唯一發展紀錄相符才顯示關聯。保留每個文件編號。沒有官方證據時不判斷業權，供地年份分開計算。年期跨年度時按交集篩選。
+- 取消公開資料權限時停用該來源並停止發布相關快照及衍生檔案，另行檢查歷史 Git 版本的處理。沒有使用 PDF、付費 API 或背景位置追蹤。

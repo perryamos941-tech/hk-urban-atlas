@@ -1,19 +1,23 @@
 """Conservative bilingual rules on project scope, never on addresses."""
 import re,unicodedata
 RULES={
-'零售店舖':r'零售店舖|零售商舖|零售設施|零售單位|\bretail (?:shops?|facilities|units?|outlets?)\b|\bshops?\b(?! and services)',
+'青少年服務':r'青少年服務中心|青少年綜合服務中心|youth service cent(?:re|er)',
+'長者居所':r'長者住宅|長者住屋|senior citizen residence',
+'社區醫療大樓':r'醫療大樓|臨床大樓|clinical (?:building|block)',
+
+'零售店舖':r'零售店舖|\bretail(?= \(phase)|零售商舖|零售設施|零售單位|\bretail (?:shops?|facilities|units?|outlets?)\b|\bshops?\b(?! and services)',
 '辦公樓宇':r'辦公大樓|辦公樓宇|寫字樓|\boffice (?:building|tower|development)s?\b',
 '酒店設施':r'酒店發展|旅館建築|\bhotels?\b',
 '復康服務':r'綜合復康服務|復康中心|rehabilitation cent(?:re|er)',
-'長者中心':r'長者鄰舍中心|長者地區中心|neighbou?rhood elderly cent(?:re|er)|district elderly cent(?:re|er)',
+'長者中心':r'長者服務中心|elderly service cent(?:re|er)|長者鄰舍中心|長者地區中心|neighbou?rhood elderly cent(?:re|er)|district elderly cent(?:re|er)',
 '幼兒教育':r'幼稚園暨幼兒中心|kindergarten.cum.child care cent(?:re|er)',
 '康樂中心':r'康樂中心|recreation cent(?:re|er)',
 '物流倉儲':r'物流中心|物流大樓|\blogistics cent(?:re|er)|\bwarehouses?\b',
-'安老院舍':r'安老院舍|安老院|護老院|護理安老院|老人院|安老服務大樓|\bRCHEs?\b|(?:residential care homes?|homes?) for (?:the )?elderly|aged home',
+'安老院舍':r'安老院舍|護理安老宿位|安老院|護老院|護理安老院|老人院|安老服務大樓|\bRCHEs?\b|(?:residential care homes?|homes?) for (?:the )?elderly|aged home',
 '長者日間護理':r'長者日間護理|day care cent(?:re|er)s? for (?:the )?elderly',
 '幼兒服務':r'幼兒中心|托兒所|child ?care cent(?:re|er)',
 '社福':r'社會福利設施|福利設施|社福設施|復康中心|殘疾人士院舍|social welfare facilities|day activity centre',
-'商場':r'商場|購物中心|購物商場|shopping (?:mall|centre|center)',
+'商場':r'商場|購物中心|購物商場|商業購物中心|shopping (?:mall|centre|center)',
 '街市':r'街市|零售市場|public market|wet market',
 '幼稚園':r'幼稚園(?!教育中心)|kindergarten',
 '補習學校':r'補習學校|tutorial school',
