@@ -1,5 +1,5 @@
 window.Works=(()=>{
- const categories={surface:['路面重鋪及重建','#b34d04'],water:['水管','#0062c2'],cable:['電纜及管道','#7333bc'],drain:['排水及污水','#007661'],light:['街燈及街道設施','#996400'],walk:['行人路','#816324'],road:['道路維修及工程','#ad4233'],cover:['井蓋及框架','#805237'],lift:['升降機','#12627a'],trial:['試坑','#485569'],utility:['公用設施','#695947'],other:['其他或用途待核','#586573']}
+ const categories={surface:['路面重鋪及重建','#b34d04'],water:['水管','#0062c2'],cable:['電纜及管道','#7333bc'],drain:['排水及污水','#007661'],light:['街燈及街道設施','#996400'],walk:['行人路','#816324'],road:['道路維修及工程','#ad4233'],cover:['井蓋及框架','#805237'],lift:['升降機','#12627a'],trial:['試坑','#485569'],utility:['公用設施','#695947'],gas:['燃氣','#b35415'],power:['供電','#6841a3'],pipe:['管道（用途未明）','#315e81'],restore:['修復缺陷','#98603c'],slope:['斜坡及防治山泥傾瀉','#67722c'],survey:['地盤及土地勘查','#347b6b'],other:['其他或用途待核','#586573']}
  const xp=$('xpOn'),td=$('tdOn'),kind=$('xpKind'),time=$('xpTime'),group=L.layerGroup().addTo(map)
  const enabled=()=>xp.checked||td.checked,parts=new Map(),renderer=L.canvas({padding:.18,tolerance:5})
  const url='https://resource.data.one.gov.hk/td/roadworks-location/get_all_the_roadworks.geojson'
