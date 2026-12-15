@@ -352,10 +352,11 @@ function updateBase(){
   else logoJob=requestImage('logo',null,logoURL,start,sourceLogo)
   survey.addTo(map)
   syncCredit()
- },100)
+ },wantsVector(map.getZoom())?16:55)
 }
 function chooseBase(value){
  modeMap=value
+ refineContext()
  roads()
  try{localStorage.setItem('atlas.basemap',value)}catch{}
  detachSurvey();updateBase()
@@ -504,11 +505,27 @@ function borderSwitch(){edge=!edge;$('borders').setAttribute('aria-pressed',edge
 zone.onchange=()=>{clearArea();closeD();boundary();render();if(zone.value){map.fitBounds(L.geoJSON(base.zones[zone.value]).getBounds(),{paddingTopLeft:[10,66],paddingBottomRight:[30,mob()?120:25],animate:false})}else home();if(mob())hide()};
 
 const places=[['元朗',22.447,114.026],['屯門',22.39,113.97],['上水',22.506,114.126],['大埔',22.452,114.167],['西貢',22.384,114.273],['荃灣',22.371,114.116],['沙田',22.384,114.191],['九龍',22.327,114.18],['香港島',22.258,114.184],['大嶼山',22.249,113.951],['東涌',22.292,113.943],['南丫島',22.205,114.127],['大鵬灣',22.49,114.345,1],['大嶼海峽',22.313,114.014,1],['天水圍',22.458,113.998,2],['洪水橋',22.43,113.994,2],['將軍澳',22.312,114.26,2],['中環',22.281,114.156,2],['尖沙咀',22.298,114.173,2],['粉嶺',22.493,114.142,2],['馬鞍山',22.425,114.231,2],['錦田',22.44,114.067,2],['深水埗',22.33,114.162,2],['赤鱲角',22.31,113.916,2]];
-setTimeout(()=>asset('context').then(v=>{
- base.text=v.text
- landLayer.clearLayers().addData(v.land).bringToBack()
- paint()
-}).catch(()=>{}),1600)
+// Keep the fallback shorelines, but avoid swapping the full layer during panning.
+let contextTask,contextData,contextTimer
+function refineContext(){
+ clearTimeout(contextTimer)
+ if(contextData===true)return
+ contextTimer=setTimeout(async()=>{
+  try{
+   if(!contextData)contextData=await (contextTask??=asset('context'))
+   if(contextData===true)return
+   base.text=contextData.text
+   if(!visibleSurvey||map.getZoom()<14){
+    landLayer.clearLayers().addData(contextData.land).bringToBack()
+    contextData=true
+   }
+   if(!visibleSurvey||map.getZoom()<14)paint()
+  }catch{contextTask=null}
+ },2200)
+}
+map.on('movestart',()=>clearTimeout(contextTimer))
+map.on('moveend',refineContext)
+refineContext()
 const day=meta.checked.slice(0,10).replaceAll('-','.')
 const norm=s=>toCN(String(s||'').normalize('NFKC').replaceAll('峯','峰')).toLowerCase().replace(/[\s,，.、·/()（）-]/g,'')
 Object.assign(cats,{sale:['預售樓花','#007877']})
@@ -789,7 +806,7 @@ function setQuick(key){
  quickKey=key;limit=80;render();$('results').scrollTop=0
 }
 function hide(){$('side').classList.remove('open');q.blur()}
-function tab(i,keep=false){if(!i&&!keep)window.Deck?.page(0);if(!i||!$('side').classList.contains('open')||keep)quickKey='全部';
+function tab(i,keep=false){if(!i&&!keep){if(window.deckReady&&!window.Deck)window.Deck=initDeck();window.Deck?.page(0)}if(!i||!$('side').classList.contains('open')||keep)quickKey='全部';
  if(!$('side').classList.contains('open'))$(i?'results':'form').scrollTop=0
  $('basePanel').hidden=true;if(!keep){reviewOnly=false;near=null;rail=false}mode=i;closeD();$('side').classList.add('open');render()}
 function railOnly(){salesFilter.value='';q.value='';reviewOnly=false;rail=true;near=null;tab(1,true)}
@@ -953,7 +970,7 @@ function defaults(){window.Deck?.clear();
  ready=true
 }
 
-function render(){window.Deck?.sync();
+function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
  keep()
  let term=norm(q.value),tokens=q.value.trim().split(/\s+/).map(norm).filter(Boolean);if(term==='tko'){term=norm('將軍澳');tokens=[term]}
  $('planTools').hidden=scopeMode!=='planning'
