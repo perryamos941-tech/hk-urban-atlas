@@ -21,7 +21,29 @@ import environment
 environment.assets(p['records'],put)
 roads={k:m.pop(k) for k in ('minor','park','extra')}
 put('streets',dict(roads,licence=o['licence']))
+# Keep the original low-zoom cartography available even on an offline build.
+from collections import defaultdict
+import math
+from mobility import OUT,verify
+tiles=defaultdict(list)
+if OUT.exists():
+ snap=json.loads(OUT.read_bytes())
+ verify(snap,{})
+ shutil.copyfile(OUT,site/'mobility.json')
+ for i,row in enumerate(snap['paths']):
+  xs,ys=zip(*row[-1])
+  for a in range(math.floor(min(xs)*40),math.floor(max(xs)*40)+1):
+   for b in range(math.floor(min(ys)*40),math.floor(max(ys)*40)+1):
+    tiles[f'g{a}_{b}'].append([i,*row])
+ for name,lines in tiles.items():put(name,dict(lines=lines,licence=snap['licence']))
+ o['places']=snap['places'];o['licence']=snap['licence']
+ m['roadDate']=snap['date']
+ del tiles,snap
 put('names',dict(places=o['places'],licence=o['licence']))
+put('context',dict(land=m['land'],text=m['text'],licence=read('osm')['licence']))
+m['land']=[mapping(shape(g).simplify(.00065,preserve_topology=True)) for g in m['land']]
+m['text']=[t for t in m['text'] if t[3]<=11]
+
 for k in ('minor','park'):m[k]=[]
 m['extra']=[]
 for r in p['records']:
@@ -35,8 +57,13 @@ for n in ['landmarks','vector','vendor','plus','atlas','lookup','location','envi
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('/*ASSETS*/{}',json.dumps(v))
+s=f.read_text()
+if OUT.exists():
+ s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
+s=s.replace('/*ASSETS*/{}',json.dumps(v))
 for n in ['vendor','plus','location','environment']:
  if n in v:s=s.replace('src="'+n+'.js"','src="'+n+'.js?v='+v[n]+'"')
 s=s.replace('href="plus.css"','href="plus.css?v='+digest((site/'plus.css').read_bytes())+'"')
+preloads=''.join(f'<link rel="preload" as="script" href="{n}.js?v={v[n]}">' for n in ['vendor','plus','location','environment','atlas'])
+s=s.replace('</title>','</title>'+preloads)
 f.write_text(s)
