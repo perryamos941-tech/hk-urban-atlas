@@ -1,7 +1,7 @@
 import json,gzip,hashlib,re
 from pathlib import Path
 from shapely.geometry import shape,mapping
-import shutil
+import shutil,rights52
 site=Path('dist')
 site.mkdir(exist_ok=True)
 if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
@@ -17,9 +17,11 @@ o=read('osm');m=o['map'];p=read('projects');j=read('changes')
 # print('sizes',size(p),size(p['meta']['north']),size([r['g'] for r in p['records']]),{k:str(v)[:44] for k,v in m.items()})
 v={}
 def put(name,d):
+ d=rights52.public(name,d)
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
+put('sources52',rights52.index())
 import environment,works,ledger
 ledger.pack(put)
 import planning,integrity5
@@ -80,11 +82,18 @@ for r in p['records']:
 put('regions',p['meta']['north'])
 for r in p['meta']['north']:del r['geo']
 bundle=dict(p=p,map=m,licence=o['licence'],zones=read('zones'),journal=j)
-assert size(bundle)<=350000,'Initial data budget exceeded'
+assert size(rights52.public('start',bundle))<=350000,'Initial data budget exceeded'
 put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
 integrity5.report(p,put)
+# Keep source hashes separate from the public distribution hashes.
+manifest=read('manifest')
+for n in ('projects','changes','zones','landmarks'):
+ data=enc(rights52.public(n,read(n)))
+ (site/(n+'.json')).write_bytes(data)
+ if n+'.json' in manifest['hashes']:manifest['hashes'][n+'.json']=digest(data)
+(site/'manifest.json').write_bytes(enc(manifest))
 if 'localities5' not in v:put('localities5',dict(points={},date='',licence=o['licence']))
 shutil.copyfile('search5.js',site/'search5.js')
 v['search5']=digest((site/'search5.js').read_bytes())
@@ -98,7 +107,7 @@ for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('V0.3 Beta 2D.12','V0.5.1-C').replace('Beta 2D.12','V0.5.1-C')
+s=f.read_text().replace('V0.3 Beta 2D.12','V0.5.2').replace('Beta 2D.12','V0.5.2')
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))
@@ -113,7 +122,7 @@ shell={'index.html':digest(f.read_bytes())}
 for name in ['vendor','plus','location','environment','atlas','planning','search5','poster','lookup','district_worker']:
  h=v['planning_ui' if name=='planning' else name]
  shell[name+'.js?v='+h]=h
-for name in ['start','planning','localities5','plan-points','health5','names','landmarks','context']:
+for name in ['start','planning','localities5','plan-points','health5','sources52','names','landmarks','context']:
  h=v[name];shell[name+'.json?v='+h]=h
 h=digest((site/'plus.css').read_bytes())
 shell['plus.css?v='+h]=h

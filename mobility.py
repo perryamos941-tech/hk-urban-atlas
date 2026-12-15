@@ -5,6 +5,21 @@ OUT=Path('mobility.json')
 url='https://download.geofabrik.de/asia/china/hong-kong/hong-kong-latest.osm.pbf'
 def check(cond,name):
  if not cond:raise ValueError(name)
+def factory(t):
+ # Gazetteer only. Neither the name nor the OSM geometry identifies a planning site.
+ if not (t.get('landuse')=='industrial' or t.get('building') in ('factory','industrial') or
+         t.get('man_made')=='works' or t.get('industrial') in ('factory','manufacturing','works')):return
+ if any(k in t for k in ('shop','office','highway','railway','public_transport','amenity','tourism')):return
+ n=(t.get('name:zh-Hant') or t.get('name:zh') or t.get('name') or '').strip()
+ if re.search(r'[@<>]|\d|電話|手機|分店|門市|專門店|商店',n):return
+ # Some bilingual names include an English translation after the Chinese name.
+ n=re.split(r'\s+(?=[a-zA-Z])',n,maxsplit=1)[0]
+ if not re.fullmatch('[一-鿿]{2,28}(?:[廠厂]|製造中心|生產中心)(?:有限公司)?',n):return
+ en=t.get('name:en','')
+ if not re.fullmatch(r"[a-zA-Z .,&'()-]{2,64}",en) or re.search(r'www\.|\.com|\.hk',en,re.I):en=''
+ short=re.sub('[製制](?!造|品)(?=[一-鿿]{1,3}[廠厂](?:有限公司)?$)','',n)
+ alias='搜尋變體 '+short if short!=n else ''
+ return n,' · '.join(x for x in (en,alias) if x)
 def verify(new,old):
  check('ODbL 1.0' in new['licence'],'licence')
  check(new['date']>=old.get('date','2026-12-14'),'older snapshot')
@@ -26,12 +41,13 @@ def refresh(local=None):
   expected=md.read_text().split()[0].lower()
   check(re.fullmatch('[a-f0-9]{32}',expected),'digest')
   import construction
-  same=expected==old.get('md5')
+  same_source=expected==old.get('md5')
+  same=same_source and old.get('factoryIndex')==1
   if same and construction.DB.exists() and json.loads(construction.DB.read_bytes())['date']==old.get('date'):return
   if not local:get('',f)
   check(hashlib.md5(f.read_bytes()).hexdigest()==expected,'MD5 mismatch')
   r=osmium.io.Reader(str(f));stamp=r.header().get('osmosis_replication_timestamp');r.close()
-  check(stamp and (old.get('stamp','')<stamp or same and old.get('stamp')==stamp) and dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))<=now+dt.timedelta(hours=1),'timestamp')
+  check(stamp and (old.get('stamp','')<stamp or same_source and old.get('stamp')==stamp) and dt.datetime.fromisoformat(stamp.replace('Z','+00:00'))<=now+dt.timedelta(hours=1),'timestamp')
   try:construction.update(f,stamp)
   except Exception as exc:print('::warning::Retaining previous OSM construction snapshot',str(exc)[:120])
   if same:return
@@ -46,8 +62,12 @@ def refresh(local=None):
   def point(t,x,y,way=False):
    if not inside(x,y):return
    k=('車站' if t.get('railway') in ('station','halt','tram_stop') or (t.get('railway')=='stop' and t.get('subway')=='yes') else '道路' if way and 'highway' in t else '地名' if 'place' in t else '屋苑' if t.get('landuse')=='residential' else '公園' if t.get('leisure')=='park' else '商場' if t.get('shop')=='mall' else '設施' if t.get('amenity') in ('university','school','hospital','library','community_centre','clinic','college') else '建築' if 'building' in t else '')
-   if not k:return
-   n,e=name(t)
+   industrial=factory(t)
+   if industrial:
+    k='工廠地標'
+    n,e=industrial
+   elif k:n,e=name(t)
+   else:return
    if not n:return
    if k=='車站' and not n.endswith('站') and re.search('[一-龥]',n):n+='站'
    key=(n,e,k)
@@ -55,10 +75,10 @@ def refresh(local=None):
    names[key].append((round(y,6),round(x,6)))
   class Extract(osmium.SimpleHandler):
    def node(self,n):
-    if 'name' in n.tags or 'name:zh' in n.tags:point(n.tags,n.location.lon,n.location.lat)
+    if n.location.valid() and ('name' in n.tags or 'name:zh' in n.tags or 'name:zh-Hant' in n.tags):point(n.tags,n.location.lon,n.location.lat)
    def way(self,w):
     t=w.tags;h=t.get('highway');rail=t.get('railway') in ('rail','tram','light_rail','subway')
-    if not (h or rail or 'name' in t or 'name:zh' in t) or len(w.nodes)<2:return
+    if not (h or rail or 'name' in t or 'name:zh' in t or 'name:zh-Hant' in t) or len(w.nodes)<2:return
     if any(not q.location.valid() for q in w.nodes):return
     xy=[(round(q.lon,5),round(q.lat,5)) for q in w.nodes]
     mid=xy[len(xy)//2]
@@ -80,7 +100,8 @@ def refresh(local=None):
    for y,x in arr:
     if any(abs(y-a)+abs(x-b)<.004 for a,b in used):continue
     used.append((y,x));places.append([n,y,x,k,e])
-  new=dict(stamp=stamp,date=stamp[:10],md5=expected,paths=roads,places=places,licence='© OpenStreetMap contributors · Geofabrik HK · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ https://www.openstreetmap.org/copyright')
+  print('Indexed factory landmarks',sum(r[3]=='工廠地標' for r in places))
+  new=dict(factoryIndex=1,stamp=stamp,date=stamp[:10],md5=expected,paths=roads,places=places,licence='© OpenStreetMap contributors · Geofabrik HK · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ https://www.openstreetmap.org/copyright')
   verify(new,old)
   try:
    import plan_osm

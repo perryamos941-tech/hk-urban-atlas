@@ -9,15 +9,35 @@ db=read('planning.json')
 g=p.validate(db)
 out=read('dist/planning.json')
 by={r[0]:r for r in out['items']}
-assert len(by)==len(g)==len(out['items'])
-assert sum(len(r[4])for r in by.values())==sum(map(len,db['apps'].values()))
-assert all(r[4]==[e[:4]for e in g[k]] for k,r in by.items())
+assert len(by)==len(out['items']) and len(by)>=6000
+# The deployable snapshot may end before the local import pending licence verification.
+public=p.public_db(db)
+visible=public['apps']
+assert [max(visible),max(public['plans'])]==out['through']
+gpublic=p.group({'apps':visible})
+assert set(by)==set(gpublic)
+assert all(r[-1]<=out['through'][1] for r in out['plans'])
+assert sum(len(r[4])for r in by.values())==sum(map(len,visible.values()))
+assert all(r[4]==[e[:4]for e in gpublic[k]] for k,r in by.items())
 assert by['A/YL/263'][3]==by['Y/YL/19'][3]=='元朗區'
 assert '大旗嶺' in by['A/YL/263'][1] and '十八鄉路' in by['Y/YL/19'][1]
 pts=read('dist/plan-points.json')
-for k,y,x in [('3064088746',22.4382301,114.0294963),('3063938224',22.437477,114.0280039)]:
- assert max(abs(a-b)for a,b in zip(pts['nodes'][k],(y,x)))<.0005
+assert not pts['nodes']
+assert not by['A/YL/263'][5] and not by['Y/YL/19'][5]
+assert {'A/YL/256','A/YL/263','A/YL/289','A/YL/302'}<={r[0] for r in by.values() if '大旗嶺' in r[1] and '安老' in r[2]}
+read_points=read('plan-osm.json')['points']
+assert all(r[5]==p.reference(r[1],read_points) for r in by.values())
+for fn in ('planning.py','planning.js','plan_entry.js','integrity5.py','search5.js','mobility.py','plan_osm.py'):
+ code=p.Path(fn).read_text()
+ assert not any(t in code for t in ('A/YL/263','Y/YL/19','恆香','恒香','3064088746','3063938224','S/YL/29')),fn
 assert 'ODbL' in pts['licence'] and not any(k.endswith('號')for k in pts['points'])
+from mobility import factory
+factory_tags={'name:zh-Hant':'元朗恆香製餅廠','landuse':'industrial','phone':'PRIVATE_CANARY'}
+assert factory(factory_tags)==('元朗恆香製餅廠','搜尋變體 元朗恆香餅廠')
+assert factory({'name:zh':'明月製衣廠','building':'industrial'})==('明月製衣廠','搜尋變體 明月衣廠')
+assert factory({'name':'明月汽車製造廠','man_made':'works'})==('明月汽車製造廠','')
+for tags in [{'shop':'bakery'},{'highway':'bus_stop'},{'office':'company'},{'name:zh-Hant':'電話12345678廠'},{'name:zh-Hant':'甲乙@丙廠'},{'name:zh-Hant':'王小明'},{'landuse':'residential'}]:
+ assert not factory(dict(factory_tags,**tags))
 assert not p.reference('地段附近大旗嶺中心',{'大旗嶺中心':[0,0]})
 assert p.decision('Expired')=='expired' and p.decision('Not agreed')=='no'
 assert p.street('2 South Road')!=p.street('12 South Road')

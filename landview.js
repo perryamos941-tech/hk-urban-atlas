@@ -6,6 +6,8 @@ window.LandView=(()=>{
  const title=r=>[r.lot,r.name==='待定'||r.name==='N.A.'?'':r.name].filter(Boolean).join(' · ')
  const status=r=>r.revoked?'同意書已於 '+r.revoked+' 取消':types[r.source]
  const datum=r=>r.cancel||r.exit||r.grant||r.sold||r.published
+ const orderDate=r=>r.source==='land_notice'?(r.latestPublished||''):(datum(r)||'')
+ const newest=(a,b)=>orderDate(b).localeCompare(orderDate(a))||(a.notice||'').localeCompare(b.notice||'')||a.id.localeCompare(b.id)
  function clear(){serial++;if(layer)layer.remove();layer=null}
  const link=r=>'<a target="_blank" rel="noopener" href="'+esc(db.links[r.source])+'">地政總署原始資料 ↗</a>'
  function details(r){
@@ -55,8 +57,8 @@ window.LandView=(()=>{
      return b.intersects(where==='map'?bounds:L.latLng(anchor[1],anchor[2]).toBounds(radiusM*2))
     }
     return where==='map'?bounds.contains(L.latLng(...r.g.coordinates.slice().reverse())):distance({g:[r.g]},anchor[1],anchor[2])<=radiusM
-   }).sort((a,b)=>String(datum(b)).localeCompare(String(datum(a))))
-   $('note04').textContent=info?rows.length+' 筆獨立紀錄 · '+(info.fallback||Date.parse(today)-Date.parse(info.checked)>172800000?'沿用上次資料 ':'核對 ')+info.checked+'。'+(which==='notices'?'按外框初選，須核對公告範圍。':'不計入發展總數。預計日期不等於實際落成。'):'來源未通過核對，暫不開放。'
+   }).sort(newest)
+   $('note04').textContent=info?rows.length+' 筆獨立紀錄 · '+(info.fallback||Date.parse(today)-Date.parse(info.checked)>172800000?'沿用上次資料 ':'核對 ')+info.checked+'。'+(which==='notices'?'按最新刊憲日期排列。範圍按外框初選，須核對公告界線。':'不計入發展總數。預計日期不等於實際落成。'):'來源未通過核對，暫不開放。'
    $('show04').disabled=!rows.length||rows.length>120||which==='notices'
    $('show04').textContent=which==='notices'?'選擇公告查看界線':rows.length>120?'請縮窄至 120 筆內':'在地圖標示'
    $('show04').onclick=()=>{pop.close();hide();display(rows)}

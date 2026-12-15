@@ -22,11 +22,27 @@ with sync_playwright()as pw:
   ev("chooseBase('simple');true")
   initial=ev('shown.length');assert not calls, calls
   print('boot',w,initial,errors)
-  p.click('#findAtlas');p.fill('#q','恆香餅廠')
+  # A previously cached OSM snapshot may predate this extractor. Exercise the
+  # same search index on a temporary isolated fixture in either case.
+  assert ev("""()=>{
+   const r=['明月製衣廠',22.3,114.1,'工廠地標','搜尋變體 明月衣廠'], q=norm('明月衣廠')
+   gazette.push([r,norm(r[0]),norm(r[4])])
+   try{return searchPlaces(q).includes(r)}
+   finally{gazette.pop();exact32.delete(q)}
+  }""")
+  print('OSM factories / sample match',ev("[gazette.filter(([r])=>r[3]==='工廠地標').length,searchPlaces(norm('恆香餅廠')).filter(r=>r[3]==='工廠地標').length]"))
+  p.click('#findAtlas');p.fill('#q','大旗嶺 安老院')
+  p.wait_for_function("$('ps44')?.textContent.includes('4 宗')")
   p.click('#ps44')
   p.wait_for_selector('#workspace [data-case="A/YL/263"]')
-  assert p.locator('#data44 .rec44').count()==2
-  for k,mark,msg,lat in [('A/YL/263','2021-02-05','現時效力未核實',22.4382301),('Y/YL/19','2025-01-10','2026-04-10',22.437477)]:
+  cases={'A/YL/263','A/YL/256','A/YL/302','A/YL/289'}
+  assert set(ev("[...$('data44').querySelectorAll('[data-case]')].map(a=>a.dataset.case)"))==cases
+  for query in ['安老院 大旗嶺','大旗岭 老人院','大旗嶺安老院','大旗嶺 RCHE']:
+   p.fill('#query44',query);p.wait_for_timeout(300)
+   assert set(ev("[...$('data44').querySelectorAll('[data-case]')].map(a=>a.dataset.case)"))==cases
+  for k,mark,msg in [('A/YL/263','2021-02-05','安老'),('Y/YL/19','2025-01-10','部分同意')]:
+   p.fill('#query44',k)
+   p.wait_for_function("document.querySelectorAll('#data44 .rec44').length===1")
    p.click('#workspace [data-case="'+k+'"]')
    s=p.inner_text('#workspace')
    print(k,s[:60]);assert mark in s and msg in s
@@ -37,10 +53,8 @@ with sync_playwright()as pw:
    ev("Object.defineProperty(navigator,'clipboard',{configurable:true,value:null})")
    p.click('#copy51');assert p.input_value('#msg51 input')==k
    p.click('#follow44');assert '取消' in p.inner_text('#follow44')
-   p.click('#pin44');p.wait_for_selector('.pinPlan44')
-   p.wait_for_timeout(600)
-   assert abs(ev('map.getCenter().lat')-lat)<.00005
-   p.locator('.pinPlan44[title*="'+('恆香' if k[0]=='A' else '大樹下')+'"]').first.click()
+   assert not p.locator('#pin44').count() and '不計入附近發展總數' in s
+   assert '改劃已核准' not in s and '2026-04-10' not in s
    p.click('#back44')
   p.fill('#query44','');p.select_option('#phase44','stars');p.wait_for_timeout(300)
   assert p.locator('#data44 .rec44').count()==2
@@ -64,8 +78,20 @@ with sync_playwright()as pw:
   p.wait_for_selector('.zonePlan44')
   ev("reset();anchor=['朗天峰',22.437707,114.030117,'地點'];around(1000);District.summary();true")
   before=ev('shown.length')
-  p.click('#near44');p.wait_for_selector('#workspace [data-case="Y/YL/19"]')
-  assert p.locator('#workspace [data-case="A/YL/263"]').count() and ev('shown.length')==before
+  p.click('#near44');p.wait_for_selector('#clues5 h3')
+  for name,k in [('大旗嶺','A/YL/263'),('十八鄉路','Y/YL/19')]:
+   assert not p.locator('#workspace [data-case="'+k+'"]').count()
+   assert '未核實申請位置' in p.inner_text('#clues5')
+   p.click('#clues5 [data-name="'+name+'"]')
+   p.wait_for_selector('#workspace [data-case="'+k+'"]')
+   assert ev("shown.length")==before
+   ev("District.summary();true")
+   p.click('#near44');p.wait_for_selector('#clues5 h3')
+  # A generic spatial landmark is still selectable.
+  ev("Plan44.open()");p.wait_for_selector('#phase44')
+  p.select_option('#phase44','landmark')
+  p.locator('#data44 .rec44').first.click();p.click('#pin44')
+  p.wait_for_selector('.pinPlan44')
   assert not errors,errors
   p.close();print('PASS planning',w)
  b.close()

@@ -17,7 +17,7 @@ window.PlanEntry=(()=>{
  function search(t){
   clearTimeout(timer)
   if(!mode||near||reviewOnly||rail||(!t&&quickKey!=='規劃'))return
-  const term=/恒香|恆香|hangheung/.test(t)?'恆香':q.value.trim()
+  const term=q.value.trim()
   const el=document.createElement('button'),section=document.createElement('section'),box=document.createElement('div')
   el.id='ps44';el.className='dmore'
   el.textContent='規劃申請及法定圖則　›'
@@ -56,9 +56,9 @@ window.PlanEntry=(()=>{
   try{
    const d=await asset('health5')
    if(!host.isConnected)return
-   const names5={bd:'屋宇署月報',tpb:'城規會季度決定',cnp:'施工噪音許可證',eia:'環評',permits:'挖掘許可證',closures:'道路封線','rail-news':'鐵路發展',construction:'社群施工參考',los:'附屬休憩用地',north:'北部都會區',plan:'規劃',work:'工務工程'}
-   const dt=t=>t?esc(String(t).slice(0,10)):'未列明'
-   host.innerHTML='<h3>'+d.count+' 項發展 · '+d.total+' 宗規劃申請</h3><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
+   const names5={als:'地址搜尋服務地標',bd:'屋宇署月報',tpb:'城規會季度決定',cnp:'施工噪音許可證',eia:'環評',permits:'挖掘許可證',closures:'臨時封路通告','rail-news':'鐵路發展',construction:'社群施工參考',los:'附屬休憩用地',north:'北部都會區',plan:'規劃',work:'工務工程'}
+   const dt=t=>t?esc(String(t).slice(0,16).replace('T',' ')):'未列明'
+   host.innerHTML='<h3>'+d.visible+' 項預設顯示的發展 · '+d.total+' 宗規劃申請</h3><p>發展資料庫共 '+d.count+' 項，包含歷史及暫未顯示的紀錄。</p><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><p><a href="sources52.json" target="_blank" rel="noopener">查看來源、季度核對表及使用條款（JSON）</a></p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='partial'?'部分季度或補錄待核':a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
   }catch{host.textContent='暫時未能讀取，請稍後重試。'}
  }
  return {go,search,months,label,ageNote,health,follows,valid,restore}

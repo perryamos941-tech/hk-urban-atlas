@@ -4,7 +4,7 @@ from collections import defaultdict
 import datetime as dt, json, hashlib, re, subprocess, unicodedata, xml.etree.ElementTree as ET
 DB=Path('planning.json')
 LINKS=Path('planning-bd.json')
-API='https://www.ozp.tpb.gov.hk/api/'
+import catalogue52 as catalog
 CREDIT='資料來源及知識產權歸屬：香港特別行政區政府、城市規劃委員會、屋宇署及相關機構 · DATA.GOV.HK。用途及地區由本站推算。'
 def require(ok,msg):
  if not ok:raise ValueError(msg)
@@ -83,12 +83,14 @@ def group(db):
  for v in groups.values():v.sort()
  return groups
 def validate(db):
- require(db['credit']==CREDIT and len(db['apps'])>=31 and len(db['plans'])>=31,'incomplete baseline')
+ require(db['credit']==CREDIT and len(db['apps'])>=30 and len(db['plans'])>=30,'incomplete baseline')
  groups=group(db)
  require(len(groups)>5400,'insufficient records')
- require(any(r[:3]==['2021-02-05','16','cond'] and '安老' in r[5] for r in groups['A/YL/263']),'care home')
- require(any(r[:3]==['2025-01-10','12A','partial'] and '住宅' in r[5] for r in groups['Y/YL/19']),'housing')
- require(any(r[:3]==['S/YL/29','2026-04-10',1]for r in db['plans']['20262']),'gazette')
+ for source in ('apps','plans'):
+  quarters=sorted(db[source])
+  require(quarters[0]=='20191' and all(nextq(a)==b for a,b in zip(quarters,quarters[1:])),'quarter gap')
+  require(all(db[source].values()),'empty quarter')
+ require(all(rows[-1][5] for rows in groups.values()),'missing uses')
  return groups
 def seed(folder):
  db={'credit':CREDIT,'apps':{},'plans':{},'checked':{},'issues':[]}
@@ -99,10 +101,9 @@ def seed(folder):
  validate(db);save(DB,db)
  print(len(group(db)),sum(map(len,db['apps'].values())),sum(map(len,db['plans'].values())))
 def pull(kind,q):
- path='APPStatistic' if kind=='apps' else 'OZPStatistic'
- return subprocess.check_output(['curl','--proto','=https','-fsS','--max-time','25','--retry','1','--max-filesize','8000000',API+path+'?year='+q[:4]+'&quarter='+q[4]+'&type=xml'])
+ return subprocess.check_output(['curl','--proto','=https','-fsS','--max-time','25','--retry','1','--max-filesize','8000000',catalog.endpoint(kind,q)])
 def nextq(q):return str(int(q)+1 if q[-1]!='4'else int(q)+7)
-def sync(db,today,fetch=pull):
+def sync(db,today,fetch,prior=None):
  import copy
  result=copy.deepcopy(db);issues=[]
  last=str(today.year*10+(today.month-1)//3+1)
@@ -114,7 +115,7 @@ def sync(db,today,fetch=pull):
    try:
     raw=fetch(kind,q)
     rows=apps(raw,q) if kind=='apps' else plans(raw)
-    prev=db[kind].get(q,[])
+    prev=(prior or db)[kind].get(q,[])
     require({tuple(x[:3])for x in prev}<={tuple(x[:3])for x in rows},'quarter lost data')
     require(len(rows)>=len(prev),'quarter shrank')
     if kind=='plans':require(all(x[1][:4]==q[:4] and int(q[4])==(int(x[1][5:7])-1)//3+1 for x in rows),'wrong plan quarter')
@@ -138,14 +139,49 @@ def links(db,raw):
  v={k:sorted(x)for k,x in links.items()}
  if LINKS.exists():require(len(v)>=.8*len(json.loads(LINKS.read_bytes())),'BD regression')
  save(LINKS,v)
+def listed(db,ledger):
+ return dict(db,**{k:{q:r for q,r in db[k].items() if q in ledger[k]} for k in catalog.DATASETS})
+def public_db(db):
+ # Gate before grouping, so a withheld event cannot affect search, status or links.
+ d=listed(db,catalog.read())
+ issues=list(db.get('issues',[]))
+ for k in catalog.DATASETS:
+  for q in sorted(set(db[k])-set(d[k])):issues.append('withheld:'+k+q)
+ for q in ('20212','20213'):
+  old=d['apps'][q]
+  d['apps'][q]=[r for r in old if r[1]!='16']
+  if len(old)!=len(d['apps'][q]):issues.append('legacy16:'+q)
+ d['issues']=sorted(set(issues))
+ return d
+def update(db,today,lookup=catalog.refresh,download=pull):
+ old=catalog.read()
+ try:allowed=lookup(); offline=False
+ except Exception as e:
+  print('::warning::TPB catalogue unavailable or changed, no new quarters',type(e).__name__)
+  allowed=old;offline=True
+ def checked(k,q):
+  require(q in allowed[k],'not an open catalogue resource')
+  return download(k,q)
+ active=listed(db,old)
+ new=sync(active,today,checked,db)
+ if offline:new['issues'].append('catalogue')
+ # Retain pre-existing unverified observations separately. Never promote them
+ # just because an endpoint appeared: require a successful fresh fetch first.
+ accepted={k:{q:allowed[k][q] for q in new[k]} for k in catalog.DATASETS}
+ for k in catalog.DATASETS:
+  require(set(old[k])<=set(accepted[k]),'incomplete catalogue')
+  new[k]={**db[k],**new[k]}
+ validate(new)
+ return new,accepted
 def refresh(raw,ok):
  db=json.loads(DB.read_bytes())
  try:
-  db=sync(db,dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date())
+  db,ledger=update(db,dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date())
   save(DB,db)
+  if ledger!=catalog.read():save(catalog.LEDGER,ledger)
  except Exception as e:print('::warning::Retained planning history',type(e).__name__)
  if ok:
-  try:links(db,raw)
+  try:links(public_db(db),raw)
   except Exception as e:print('::warning::Retained planning address history',type(e).__name__)
 DISTRICTS={'中西':'H1 H2 H3 H4 H11 H24','灣仔':'H5 H6 H7 H12 H14 H25','東':'H8 H9 H20 H21','南':'H10 H15 H17 H18 H19','油尖旺':'K1 K2 K3','深水埗':'K4 K5 K16 K20','九龍城':'K7 K9 K10 K18 K22','黃大仙':'K8 K11 K12','觀塘':'K13 K14 K14S K15','屯門':'TM','元朗':'YL TSW','北':'FSS FLN KTN NE-FTA NE-HLH NE-LYT NE-MKT NE-MUP NE-STK NE-TKL NE-TKLN NE-HT NE-LK NE-KTS NE-MTL NE-LCW NE-SLP NE-LMH NE-KP NE-PK NE-WKS','大埔':'TP NE-TK NE-LT NE-KLH NE-SSH NE-TT NE-SLT NE-TKP NE-YSO NE-YTT','荃灣':'TW TWW TWK','葵青':'KC TY','西貢':'SK TKO','沙田':'ST MOS','離島':'I SLC'}
 PREFIX={k:d+'區' for d,ps in DISTRICTS.items()for k in ps.split()}
@@ -171,10 +207,10 @@ def reference(a,pts):
  if len(keys)!=1:return ''
  return next(iter(keys))
 def package(put):
- db=json.loads(DB.read_bytes());groups=validate(db)
+ db=public_db(json.loads(DB.read_bytes()));groups=validate(db)
  side=json.loads(LINKS.read_bytes())
  osm=json.loads(Path('plan-osm.json').read_bytes())
- require('ODbL' in osm['licence'] and set(osm['nodes'])=={'3064088746','3063938224'},'OSM attribution or anchors')
+ require('ODbL' in osm['licence'] and osm['points'],'OSM attribution or points')
  # Pre-upgrade snapshots contain only broad uses. Match the same decision, never a later review.
  subtypes=json.loads(Path('housing51.json').read_text())
  items=[];refs={}
@@ -191,5 +227,5 @@ def package(put):
  plans=sorted([r+[q]for q,v in db['plans'].items()for r in v],key=lambda r:r[1],reverse=True)
  require(len(set(r[3] for r in items)-{'待核實'})==18,'district coverage')
  print('PLANNING',len(items),len(refs),sum(bool(r[-1])for r in items),len(plans))
- put('plan-points',dict(osm,points=refs))
+ put('plan-points',dict(date=osm['date'],licence=osm['licence'],points=refs,nodes={}))
  put('planning',dict(credit=CREDIT,items=items,plans=plans,through=[max(db[k])for k in ('apps','plans')],checked=db['checked'],issues=db['issues']))

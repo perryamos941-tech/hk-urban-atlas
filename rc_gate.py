@@ -52,7 +52,8 @@ def reference_only():
  plan=read('planning'); pts=read('plan-points'); names=read('localities5')
  assert set(plan)=={'credit','items','plans','through','checked','issues'}
  assert set(pts)=={'nodes','points','date','licence'} and set(names)=={'points','date','licence'}
- assert set(pts['nodes'])=={'3064088746','3063938224'}
+ assert pts['nodes']=={}
+ assert read('health5')['refs']==sum(bool(r[5]) for r in plan['items'])
  for layer in [pts,names]:
   assert 'ODbL' in layer['licence']
   for p in list(layer['points'].values())+list(layer.get('nodes',{}).values()):

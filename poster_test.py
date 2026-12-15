@@ -24,19 +24,44 @@ with sync_playwright() as pw:
  ev=p.evaluate
  p.set_default_timeout(45000)
  assert not ev("!!window.Poster41")
+ # Trace the exact strings painted onto the canvas that is encoded. Verify actual PNG ink separately.
+ ev("""() => {
+  const paint=CanvasRenderingContext2D.prototype.fillText,encode=HTMLCanvasElement.prototype.toBlob
+  CanvasRenderingContext2D.prototype.fillText=function(s,x,y,...rest){
+   if(y>=this.canvas.height-80)(this.canvas.creditRows??=[]).push([s,x,y,...rest])
+   return paint.call(this,s,x,y,...rest)
+  }
+  HTMLCanvasElement.prototype.toBlob=function(...args){
+   if(this.creditRows)window.posterCredits=this.creditRows
+   return encode.apply(this,args)
+  }
+ }""")
  ev("chooseBase('simple');anchor=['錦上路站',22.434647,114.063414,'車站'];around(1000);District.summary()")
  p.click('#share41')
  def ready():
-  p.wait_for_function("!$('output41')?.hidden&&$('img41')?.naturalWidth>0||$('retry41')&&!$('retry41').hidden")
+  p.wait_for_function("!$('output41')?.hidden&&$('img41')?.complete&&$('img41').naturalWidth>0&&$('img41').currentSrc===$('save41').href||$('retry41')&&!$('retry41').hidden")
   assert not p.is_visible('#retry41'),p.inner_text('#msg41')
   assert ev("$('post41').scrollWidth<=$('post41').clientWidth+1")
- def download(w=1200):
+ def download(w=1200,qr=True):
   ready()
   with p.expect_download() as f:p.click('#save41')
   im=Image.open(f.value.path())
   assert im.size==(w,1500 if w==1200 else 1080)
+  caption=p.input_value('#caption41')
+  drawn=ev('posterCredits')
+  assert len(drawn)==3,drawn
+  for text,x,y,width in drawn:
+   assert text in caption.splitlines() and '…' not in text and x>=0 and x+width<=w
+   assert im.height-80<=y<=im.height-18
+   assert im.crop((x,y-17,x+width,y+5)).convert('L').getextrema()[0]<130
+  credits='\n'.join(line[0] for line in drawn)
+  for token in ['香港特別行政區政府','香港房屋協會（HKHS）','知識產權','CSDI','DATA.GOV.HK','© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright']:
+   assert token in credits,credits
   code=zxingcpp.read_barcode(im)
-  assert code and code.text==p.input_value('#caption41').splitlines()[-1]
+  if not qr:
+   assert not code and '#atlas=' not in caption
+   return
+  assert code and code.text==caption.splitlines()[-1]
   return code.text
  link=download()
  assert ev("parseInt($('msg41').textContent)===shown.length")
@@ -45,10 +70,11 @@ with sync_playwright() as pw:
  return f({start:t,end:t})&&f({start:'2026-12-21',end:'2027-01-01'})&&!f({start:'2026-12-22',end:'2026-12-23'})&&!f({start:t})&&!g({start:'2026-12-16',end:'2026-12-17'})&&g({start:t,end:'2026-12-22'})
  }""")
  for mode,label in [('ok','系統'),('AbortError','取消'),('NotAllowedError','下載'),('no','下載')]:
-  ev("""m=>{Object.defineProperties(navigator,{canShare:{configurable:true,value:()=>m!=='no'},share:{configurable:true,value:async({files})=>{window.testFile=files[0];if(m!=='ok')throw new DOMException('test',m)}}})}""",mode)
+  ev("""m=>{Object.defineProperties(navigator,{canShare:{configurable:true,value:()=>m!=='no'},share:{configurable:true,value:async({files,text})=>{window.testFile=files[0];window.testCaption=text;if(m!=='ok')throw new DOMException('test',m)}}})}""",mode)
   p.click('#send41')
   assert label in p.inner_text('#shareStatus41')
   assert ev("testFile.type==='image/png'&&testFile.size>1000")
+  if mode=='ok':assert ev('testCaption')==p.input_value('#caption41')
  p.click('#post41 > details > summary')
  for width,layout in [(320,'analysis'),(412,'map'),(1280,'all')]:
   p.set_viewport_size(dict(width=width,height=810))
@@ -59,9 +85,15 @@ with sync_playwright() as pw:
   download(1920)
   p.select_option('#size41','p')
   ready()
+ p.uncheck('#qr41');download(qr=False)
+ assert '政府新聞處' in p.input_value('#caption41')
+ p.check('#qr41');ready()
  print('PASS PNG, QR, Web Share and fallback')
  p.set_viewport_size(dict(width=390,height=844))
  p.click('#work41');download()
+ assert all(n in p.input_value('#caption41') for n in ['路政署','環境保護署'])
+ p.select_option('#size41','w');download(1920)
+ p.select_option('#size41','p');ready()
  from pyproj import Transformer,Geod
  from shapely.ops import transform
  from datetime import date,timedelta
@@ -71,7 +103,10 @@ with sync_playwright() as pw:
  x,y=114.063414,22.434647
  center=Point(project(x,y))
  @lru_cache(None)
- def parts(key):return dict(json.load(open('dist/'+key+'.json')))
+ def parts(key):
+  part=json.load(open('dist/'+key+'.json'))
+  assert part['credit'] and part['source'] and part['terms']
+  return dict(part['items'])
  near=[]
  for k in ['permits','eia','cnp']:
   ds=json.load(open('dist/'+k+'.json'))

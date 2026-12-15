@@ -38,6 +38,27 @@ window.Poster41=(()=>{
   return [...seen.values()]
  }
  const counts=list=>{const out=new Map();for(const v of list)out.set(v,(out.get(v)||0)+1);return [...out].sort((a,b)=>b[1]-a[1])}
+ // Keep stand-alone PNGs and text copies attributable even without a QR code.
+ function credits({center,rows},o){
+  const providers=new Set()
+  if(center[3]==='屋苑／地標')providers.add('數字政策辦公室')
+  if(center[3]==='行政區')providers.add('民政事務總署')
+  if(o.dev){
+   for(const r of rows){
+    const name=meta.policies?.[r.origin]?.provider
+    if(name)providers.add(({房協:'香港房屋協會',房委會:'香港房屋委員會'})[name]||name)
+   }
+   if(o.rail){providers.add('路政署');providers.add('政府新聞處')}
+  }else{
+   if(o.permits)providers.add('路政署')
+   if(o.cnp||o.eia)providers.add('環境保護署')
+  }
+  return [
+   '資料來源　香港特別行政區政府 · DATA.GOV.HK · CSDI　｜　知識產權屬政府、香港房屋協會（HKHS）及相關機構',
+   '非官方整理'+(providers.size?'　｜　資料提供機構　'+[...providers].join('、'):''),
+   '© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright'
+  ]
+ }
  async function collect(ctx,o){
   const {center:[,y,x],m,rows,load,local,roadNames}=ctx
   const t=currentHK(),period=range(o.dev||(!o.cnp&&!o.permits)?'now':o.time,t,o.a,o.b),records=[],sources=[],legend=[]
@@ -102,7 +123,7 @@ window.Poster41=(()=>{
    }
    legend.push(['鐵路示意',names.size,colors.rail]);stats.push('鐵路示意 · '+([...names].join('、')||'此範圍未有走線'))
   }
-  return {t,title,metric,subtitle,stats,detail,records,legend,note,sources,period}
+  return {t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,credits:credits(ctx,o)}
  }
  function draw(ctx,o,d,network,url){
   const wide=o.wide,W=wide?1920:1200,H=wide?1080:1500,canvas=document.createElement('canvas')
@@ -130,7 +151,7 @@ window.Poster41=(()=>{
   txt(name,40,139,W-567,60,white,700)
   txt(fmt(m)+' 內',W-345,136,180,37,'#cff3e8',600,'right')
   txt(d.metric,W-44,138,280,54,'#86ebc9',700,'right')
-  const mapW=wide?1050:W,top=172,mapH=wide?724:o.layout==='map'?868:o.layout==='analysis'?530:642
+  const mapW=wide?1050:W,top=172,mapH=wide?666:o.layout==='map'?810:o.layout==='analysis'?472:584
   const cx=mapW/2,cy=top+mapH/2,R=mapH/2-36,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
   c.save();c.beginPath();c.rect(0,top,mapW,mapH);c.clip()
@@ -211,12 +232,13 @@ window.Poster41=(()=>{
   if(!network.length)txt(m>5000?'大範圍位置示意':'位置示意 · 街道底圖暫缺',32,top+40,380,22)
   const left=wide?1090:38,right=wide?W-40:W-36,body=wide?214:ly+121
   const qr=o.qr?wide?248:238:0,space=right-left-(wide?0:qr)
+  const foot=H-132,qrY=foot-qr/2-62
   txt(d.subtitle,left,body,space,o.dev?28:26,green,700)
   const stats=o.layout==='map'?d.stats.slice(0,1):d.stats
   stats.forEach((s,i)=>txt(s,left,body+44+i*38,space,i?26:28,ink,i?500:700))
   const sy=body+stats.length*38+24
   if(o.layout!=='map'){
-   const avail=(wide?H-344:1397)-sy
+   const avail=(wide&&qr?qrY-qr/2-10:foot-26)-sy
    const step=Math.min(95,avail/4)
    for(const [i,z]of focus.entries()){
     const b=sy+i*step
@@ -228,16 +250,17 @@ window.Poster41=(()=>{
   }
   if(o.qr){
    const code=qrcode(0,'M');code.addData(url);code.make()
-   const n=code.getModuleCount(),sz=Math.floor(qr/(n+8)),a=right-qr/2,b=wide?835:1244
+   const n=code.getModuleCount(),sz=Math.floor(qr/(n+8)),a=right-qr/2,b=qrY
    box(a-qr/2,b-qr/2,qr,qr,white)
    for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))box(Math.round(a+(j-n/2)*sz),Math.round(b+(i-n/2)*sz),sz,sz,ink)
    txt('掃碼看最新範圍',a,b+qr/2+22,qr,22,green,700,'center')
   }
-  const foot=wide?H-78:1420
   const note=d.detail.length>4&&o.layout!=='map'?'節錄 '+(o.page*4+1)+'–'+Math.min(o.page*4+4,d.detail.length)+'／'+d.detail.length+'　':''
   txt(note+d.note,38,foot,W-76,21,'#3b5c57',500)
-  txt('資料快照　'+d.sources.join('　')+'　·　半徑按直線距離，圖示可重疊',38,foot+31,W-76,20,'#476360',500)
-  txt('© 香港特區政府及相關機構 · CSDI · DATA.GOV.HK   /   © OpenStreetMap contributors · ODbL 1.0　｜　非官方',38,foot+61,W-76,19,'#476360',500)
+  txt('資料快照　'+d.sources.join('　')+'　·　半徑按直線距離，圖示可重疊',38,foot+28,W-76,20,'#476360',500)
+  // Use the full strings, not the ellipsising label helper. Fit unusually long provider lists to the row.
+  c.fillStyle='#294e49'
+  d.credits.forEach((s,i)=>c.fillText(s,38,foot+56+i*28,W-76))
   return canvas
  }
  function open(ctx){
@@ -256,7 +279,7 @@ window.Poster41=(()=>{
    '<div id="output41" hidden><button id="zoom41" aria-label="放大或縮小圖片" aria-expanded="false"><img id="img41" alt="分享圖預覽"></button>'+
    '<div class="grid41" id="pages41"><button id="prev41">上一組</button><button id="next41">下一組</button></div>'+
    '<div class="grid41"><button id="send41">分享圖片</button><a id="save41">下載 PNG</a></div><p id="shareStatus41" role="status"></p>'+
-   '<details><summary>分享文字及地圖連結</summary><textarea readonly id="caption41" aria-label="摘要文字"></textarea><div class="grid41"><button id="copy41">複製文字</button><button id="url41">複製連結</button></div></details>'+
+   '<details><summary>分享文字及地圖連結</summary><textarea readonly id="caption41" aria-label="摘要文字"></textarea><div class="grid41"><button id="copy41">複製文字</button><button id="url41">複製連結</button></div><textarea readonly hidden id="link41" aria-label="地圖連結"></textarea></details>'+
    '<details><summary>核對圖中資料</summary><div id="list41"></div></details></div><button id="back41">‹ 返回地區摘要</button></div>')
   const root=$('post41'),get=k=>root.querySelector('#'+k+'41')
   let dev=!impact,seq=0,file,network,page=0,outputURL
@@ -294,7 +317,8 @@ window.Poster41=(()=>{
     if(typeof File==='function')file=new File([blob],filename,{type:'image/png'})
     get('pages').hidden=d.detail.length<=4||o.layout==='map'
     get('prev').disabled=!page;get('next').disabled=(page+1)*4>=d.detail.length
-    get('caption').value=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,d.subtitle,...d.stats,d.note,'HK Urban Atlas · '+d.t,o.qr?url:''].filter(Boolean).join('\n')
+    get('link').hidden=true
+    get('caption').value=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,d.subtitle,...d.stats,d.note,'HK Urban Atlas · '+d.t,...d.credits,o.qr?url:''].filter(Boolean).join('\n')
     get('msg').textContent=d.metric+' · '+canvas.width+' × '+canvas.height+' · '+(net.length?'按圖放大':m>5000?'大範圍位置示意':'街道暫缺，僅顯示位置')+(get('pages').hidden?'':' · 第 '+(page+1)+' 組')
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
     get('output').hidden=false
@@ -315,14 +339,18 @@ window.Poster41=(()=>{
   for(const k of ['copy','url'])get(k).onclick=async()=>{
    const text=k==='url'?url:get('caption').value
    try{await navigator.clipboard.writeText(text);get('shareStatus').textContent='已複製'}
-   catch{get('caption').value=text;get('caption').select();get('shareStatus').textContent='請長按選取文字複製。'}
+   catch{
+    const field=get(k==='url'?'link':'caption')
+    field.value=text;field.hidden=false;field.select();get('shareStatus').textContent='請長按選取文字複製。'
+   }
   }
   get('send').onclick=async()=>{
    if(!live()||get('output').hidden)return
    const status=get('shareStatus')
    try{
     if(!file||!navigator.share||!navigator.canShare?.({files:[file]}))throw Error()
-    await navigator.share({files:[file]})
+    const share={files:[file],text:get('caption').value}
+    await navigator.share(navigator.canShare(share)?share:{files:[file]})
     status.textContent='已交給系統分享。'
    }catch(e){status.textContent=e.name==='AbortError'?'已取消分享。':'此裝置未能直接分享，請下載 PNG 或長按圖片儲存。'}
   }

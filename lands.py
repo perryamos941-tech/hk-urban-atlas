@@ -2,8 +2,6 @@
 import json, datetime as dt, hashlib, re, subprocess, time, os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from shapely.geometry import shape, mapping, box
-import shapely
 REG=json.loads(Path('lands.json').read_text())
 GROUPS={'housing':list(REG)[:4],'lots':['land_sale'],'notices':['land_notice']}
 CREDIT='© 香港特別行政區政府・地政總署，資料來自 CSDI 及 DATA.GOV.HK，相關知識產權屬政府及提供機構。本站整理及簡化，非官方。'
@@ -26,7 +24,31 @@ def schema(k,s):
 def date(v):
  m=re.fullmatch(r'(\d{4})年(\d+)月(\d+)日',v)
  return dt.date(*map(int,m.groups())).isoformat() if m else ''
+
+# Publication_Date can contain multiple Gazette days. Keep the original
+# text in the journal/identity and derive a separate ISO key for display.
+_months={m:i for i,m in enumerate('january february march april may june july august september october november december'.split(),1)}
+_gazette=re.compile(r'(?<!\d)(?:(\d{1,2})\s*(?:and|&)\s*)?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?!\d)',re.I)
+def latest_notice(raw):
+ days=[]
+ for extra,day,month,year in _gazette.findall(raw):
+  for d in (extra,day):
+   if not d:continue
+   try:days.append(dt.date(int(year),_months[month.lower()],int(d)))
+   except (KeyError,ValueError):continue
+ for y,m,d in re.findall(r'(?<!\d)(\d{4})[-年](\d{1,2})[-月](\d{1,2})日?(?!\d)',raw):
+  try:days.append(dt.date(int(y),int(m),int(d)))
+  except ValueError:continue
+ return max(days).isoformat() if days else ''
+
+def source_period(k,rows):
+ if k=='land_notice':return max((latest_notice(r['published']) for r in rows),default='')
+ field='sold' if k=='land_sale' else 'published'
+ return max((r.get(field,'') for r in rows),default='')
+
 def normalize(k,feature):
+ import shapely
+ from shapely.geometry import shape, mapping, box
  v=REG[k];p=feature['properties']
  a={f:re.sub(r'<br */?>',' ',str(p[n] or '')).strip()for f,n in v['fields'].items()}
  check(not re.search(r'@|PRIVATE_CANARY|<[^>]+>|\b[0-9]{8}\b',encode({n:t for n,t in a.items()if n!='part'})),'private')
