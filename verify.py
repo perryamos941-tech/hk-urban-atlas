@@ -1,6 +1,6 @@
 from build import *
 def verify():
- require({p.name for p in site.iterdir()}==set('index.html atlas.js plus.js plus.css vendor.js changes.json manifest.json landmarks.json osm.json zones.json projects.json'.split()),'unexpected files')
+ require({p.name for p in site.iterdir()}==set('index.html atlas.js location.js lookup.js sw.js plus.js plus.css vendor.js changes.json manifest.json landmarks.json osm.json zones.json projects.json'.split()),'unexpected files')
  for p in site.iterdir():
   require(not p.is_symlink() and p.is_file(),'asset')
   t=p.read_text()
@@ -14,7 +14,7 @@ def verify():
  out=json.loads((site/'projects.json').read_text())
  m=out['meta'];rows=out['records']
  require(set(out)=={'meta','records'} and set(m)==set('policies checked latest sales north sources decisions'.split()),'metadata')
- require(not m['sales'] and not m['decisions'] and m['policies']==approved and set(m['sources'])==set(approved)-{'north','los'},'registry or source drift')
+ require(not m['sales'] and not m['decisions'] and m['policies']==approved and set(m['sources']) in (set(approved)-{'north','los'},set(approved)),'registry or source drift')
  require(('north' in approved)==bool(m['north']),'north')
  for obj in m['north']:require(set(obj)=={'title','geo','hectares','url'} and obj['url']==approved['north']['url'],'boundary')
  require(len({x['pid'] for x in rows})==len(rows)>0,'ids')

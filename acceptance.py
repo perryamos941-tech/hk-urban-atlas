@@ -1,2 +1,59 @@
-import shutil
-print(shutil.which('google-chrome'))
+from playwright.sync_api import sync_playwright
+import threading,shutil,gzip,time
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
+class Handler(SimpleHTTPRequestHandler):
+ def __init__(self,*a,**kw):super().__init__(*a,directory='site',**kw)
+ def log_message(self,*a):pass
+ def do_GET(self):
+  f=self.translate_path(self.path)
+  if f.endswith('/'):f+='index.html'
+  try:b=gzip.compress(open(f,'rb').read(),5)
+  except OSError:return self.send_error(404)
+  self.send_response(200);self.send_header('Content-Type',self.guess_type(f));self.send_header('Content-Encoding','gzip');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
+s=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+threading.Thread(target=s.serve_forever,daemon=True).start()
+url='http://127.0.0.1:'+str(s.server_port)+'/'
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--no-sandbox'])
+ for w in [390,1360]:
+  errors=[]
+  c=b.new_context(viewport={'width':w,'height':844},permissions=['geolocation'],geolocation={'latitude':22.437707,'longitude':114.030117,'accuracy':12},has_touch=w==390)
+  t=c.new_page();ev=t.evaluate;t.set_default_timeout(12000)
+  t.on('pageerror',lambda e:(print('JS ERROR',e.stack),errors.append(e)))
+  t.on('console',lambda x:print('Console',x.text[:180]) if x.type=='error' else None)
+  t.route('https://**/*',lambda r:r.abort())
+  if w==390:
+   cd=c.new_cdp_session(t);cd.send('Network.enable')
+   cd.send('Network.emulateNetworkConditions',dict(offline=False,latency=60,downloadThroughput=1250000,uploadThroughput=500000))
+  def ready():
+   t.wait_for_selector('#boot',state='detached')
+   print('READY',w,ev("performance.getEntriesByName('atlas-ready')[0].startTime"),ev('shown.length'))
+  t.goto(url);ready()
+  assert ev("shown.length===data.filter(r=>!['done','withdrawn','stale'].includes(r.phase)).length")
+  t.wait_for_function('searchReady')
+  ev("chooseBase('simple');tab(1)")
+  t.fill('#q','HAVA');t.locator('.placeItem').first.click()
+  assert ev("anchor[0]")=='朗天峰'
+  t.click('.radii button:text-is("1 km")')
+  print('Nearby',ev('shown.length'));assert ev('shown.length')>0
+  t.wait_for_function('routes.length>0')
+  ev("clearArea();home();render()")
+  t.wait_for_timeout(300)
+  t.click('#gps');t.wait_for_function("anchor?.[3]==='定位'")
+  t.wait_for_timeout(400)
+  assert ev("!JSON.stringify(localStorage).includes('22.437707')")
+  ev("share()");assert not ev('pop.open')
+  ev("gpsMenu()");t.click('#follow');t.wait_for_function("watchId!==null")
+  ev("clearArea();home();render()");assert ev('watchId===null')
+  ev("north.checked=true;drawNorth()");t.wait_for_function('!!meta.north[0].geo')
+  ev("eventsBy.set(data[0].pid,[[meta.checked,data[0].pid,'new','test']]);lastVisit=journal.baseline.slice(0,10)")
+  assert ev("newFor({},data[0]).length===1")
+  ev("pick(data[0],false)");assert ev("!newFor({},data[0]).length")
+  ev("closeD();home()");t.reload();ready();assert ev('!!model.read[data[0].pid]')
+  c.clear_permissions();t.click('#gps');t.wait_for_function("document.getElementById('gps').textContent==='◎'")
+  ev("map.fire('contextmenu',{latlng:L.latLng(22.3,114.1)})")
+  assert ev("anchor[3]==='選點'")
+  assert not errors,errors
+  print('PASS browser',w)
+  c.close()
+ b.close()

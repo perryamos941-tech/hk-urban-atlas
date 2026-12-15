@@ -106,51 +106,74 @@ def refs(k,raw):
    require(p['OS_TYPE'] in ('PUBLIC','ANCILLARY'),'unknown type')
    out[i]=dict(phase='plan',year=p['COMPLETION_YEAR'],title=clean(p['BLDG_CHTNM']),geo=mapping(g),usage=p['OS_TYPE'],url=approved[k]['url'],asof=datetime.datetime.fromtimestamp(p['LAST_UPDATE']/1000,datetime.timezone(datetime.timedelta(hours=8))).date().isoformat())
  return out
+def download(k):
+ try:return obtain(k)
+ except Exception as exc:print('retry exhausted',k,type(exc).__name__);return None
+
 def run():
- keys=[i for k in approved for i in inputs(k)]
- with ThreadPoolExecutor(3) as pool:raw=dict(zip(keys,pool.map(obtain,keys)))
- completed={};states={}
- records=[];latest='—';stats={}
- for k in approved:
-  if k in ("los","north"):continue
-  if k=='bd':
-   events={}
-   for n in range(53,57):
-    events.update(parse(n,raw['bd'+str(n)].decode('utf8'),json.loads(raw['cnt'+str(n)])['count']))
-   latest=max(e['date'] for e in events.values())
-   rows=projects(*join(events,{}),{},zones,latest)
-  else:rows=sources(k,raw,{},zones)
-  stats[k]=dict(status='ok',days=120,period=latest if k=='bd' else '',basis='月報')
-  before=len(records)
-  for r in rows.values():
-   if k=='water' and ('WIN' in r['title'] or '智管' in r['title']):continue
-   if not r['g']:continue
-   if r['phase'] in ('done','stale','withdrawn'):
-    rec=project(k,r);states[rec['pid']]=r['phase']
-    if r['phase']=='done':completed[rec['pid']]=rec
-    continue
-   facilities.apply(r)
-   if k=='walk':
-    r['tags']=['行人交通'];r['facilities']={'行人交通':['工程類型',r['title'].split(' · ')[0]]}
-   records.append(project(k,r))
-  print(k,len(records)-before)
- require(len({x['pid'] for x in records})==len(records),'duplicate')
- north=list(refs('north',raw).values()) if 'north' in approved else []
- if 'los' in approved:
-  homes={r['pid']:r for r in records if r['origin']=='ho'}
-  for pid,v in associate(homes,refs('los',raw)).items():
-   r=homes[pid];r['openSpace']={t:v[t] for t in ['usage','url','asof']}
-   name='附屬休憩用地' if v['usage']=='ANCILLARY' else '公眾休憩用地'
-   r['tags']=[name];r['facilities']={name:['房委會規劃用途',v['usage']]}
+ previous=json.loads((site/'projects.json').read_text())
+ prior=previous['meta'];prev=[r for r in previous['records'] if r['phase'] not in ('done','withdrawn')]
  day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
+ keys=[i for k in approved for i in inputs(k)]
+ with ThreadPoolExecutor(5) as pool:raw=dict(zip(keys,pool.map(download,keys)))
+ records=[];completed={};states={};stats={};latest=prior['latest'];north=[]
+ def health(k,ok):
+  old=prior['sources'].get(k,{})
+  stats[k]=dict(status='ok' if ok else 'fallback',days=120,period=latest if k=='bd' else '',basis='月報' if k=='bd' else '官方資料期',check=day,ok=day if ok else old.get('ok',prior['checked']))
+ for group in [('work','plan'),('ho','los')]+[(k,) for k in approved if k not in ('work','plan','ho','los')]:
+  group=[k for k in group if k in approved]
+  if not group:continue
+  start=len(records);oldstates=states.copy();oldcompleted=completed.copy();last=latest
+  try:
+   for k in group:
+    require(all(raw.get(i) for i in inputs(k)),'empty source')
+    if k=='north':
+     north=list(refs('north',raw).values());require(len(north)>=max(1,len(prior['north'])*.8),'north count');continue
+    if k=='los':
+     homes={r['pid']:r for r in records if r['origin']=='ho'}
+     for pid,v in associate(homes,refs('los',raw)).items():
+      r=homes[pid];r['openSpace']={t:v[t] for t in ['usage','url','asof']}
+      name='附屬休憩用地' if v['usage']=='ANCILLARY' else '公眾休憩用地'
+      r['tags']=[name];r['facilities']={name:['房委會規劃用途',v['usage']]}
+     continue
+    if k=='bd':
+     events={}
+     for n in range(53,57):
+      events.update(parse(n,raw['bd'+str(n)].decode('utf8'),json.loads(raw['cnt'+str(n)])['count']))
+     latest=max(e['date'] for e in events.values())
+     rows=projects(*join(events,{}),{},zones,latest)
+    else:rows=sources(k,raw,{},zones)
+    if k=='bd':require(latest>=last,'period rollback')
+    before=len(records)
+    for r in rows.values():
+     if k=='water' and ('WIN' in r['title'] or '智管' in r['title']):continue
+     if not r['g']:continue
+     if r['phase'] in ('done','stale','withdrawn'):
+      rec=project(k,r);states[rec['pid']]=r['phase']
+      if r['phase']=='done':completed[rec['pid']]=rec
+      continue
+     facilities.apply(r)
+     if k=='walk':
+      r['tags']=['行人交通'];r['facilities']={'行人交通':['工程類型',r['title'].split(' · ')[0]]}
+     records.append(project(k,r))
+    print(k,len(records)-before)
+   chunk=records[start:]
+   for r in chunk:scrub(encode({n:v for n,v in r.items() if n not in ('g','url','pid')}))
+   prior_active=[r for r in prev if r['origin'] in group and r['phase']!='stale']
+   require(len(chunk)+sum(r['pid'] in completed for r in prior_active)>=.8*len(prior_active),'abnormal count')
+   for k in group:health(k,True)
+  except Exception as exc:
+   print('FALLBACK',group,type(exc).__name__)
+   latest=last;states=oldstates;completed=oldcompleted
+   records[start:]=[r for r in prev if r['origin'] in group and r['phase']!='stale']
+   if 'north' in group:north=prior['north']
+   for k in group:health(k,False)
+ require(any(v['status']=='ok' for k,v in stats.items() if k not in ('north','los')),'no valid project source')
+ require(len({x['pid'] for x in records})==len(records),'duplicate')
  out=dict(records=records,meta=dict(checked=day,latest=latest,sales=[],north=north,sources=stats,decisions={},policies=approved))
  payload=encode(out)
  scrub(encode(dict(out['meta'],north=[])))
  for r in records:scrub(encode({k:v for k,v in r.items() if k not in ('g','url','pid')}))
- dest=site/'projects.json'
- if dest.exists():
-  previous=json.loads(dest.read_text());prev=[i for i in previous['records'] if i['phase'] not in ('stale','done','withdrawn')]
-  for k in approved:require(sum(i['origin']==k for i in records)>=.8*sum(i['origin']==k for i in prev),'abnormal count')
  print('total',len(records),day)
  from journal import save
  save(site,out,previous,completed,states)

@@ -77,3 +77,5 @@
  .tools small{display:none}
 }
 .dark .floating button:is(:hover,:focus-visible){background:#324d5b!important;color:#fff!important}
+
+#tools #gps{font-size:23px;color:#075ebe;min-height:42px}#tools #gps[aria-pressed=true]{background:#005db6;color:white}.dark #tools #gps{color:#8dcaff}#tools{max-height:63dvh;overflow:auto}#areaSearch{max-height:43dvh;overflow:auto}

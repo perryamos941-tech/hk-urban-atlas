@@ -14,6 +14,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt playwright
-      - run: python verify.py && python journal_test.py && python pack.py
-      - run: python acceptance.py
+      - run: for f in site/*.js; do node --check "$f" || exit 1; done; python verify.py && python journal_test.py && python pack.py
+      - run: python -u acceptance.py
       - run: git restore site && git clean -fd site && python build.py && python verify.py
