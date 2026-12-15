@@ -2,7 +2,7 @@ name: Atlas district road acceptance
 on:
   push:
     branches: [review/beta-2d8]
-    paths: [mobility.py, map_test.py, '.github/workflows/roads-check.yml']
+    paths: [mobility.py, acceptance.py, map_test.py, '.github/workflows/roads-check.yml']
 permissions:
   contents: write
 jobs:
