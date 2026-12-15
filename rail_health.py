@@ -6,7 +6,7 @@ def get(path):
  return subprocess.check_output(['curl','-fsS','--max-time','25','--retry','2',base+path])
 def verify_live():
  html=get('?railcheck='+str(int(time.time()))).decode()
- check('Beta 2D.11' in html or 'rail-news' in html,'missing release')
+ check('Beta 2D.12' in html and 'rail-news' in html,'missing release')
  def asset(n):
   h=re.search('"'+n+r'"\s*:\s*"([0-9a-f]{64})"',html)[1]
   raw=get(n+'.json?v='+h)
@@ -14,6 +14,17 @@ def verify_live():
   return json.loads(raw)
  data=asset('rail-news');g=asset('rail-osm')
  validate(data)
+ main=asset('start')['p']
+ env=asset('environment-meta');road=asset('permits')
+ records=main['records']
+ check(len(records)>0 and len(set(r['pid'] for r in records))==len(records),'project count')
+ check(all(r['g'] for r in records if r['phase'] not in ('done','stale','withdrawn')),'missing locations')
+ print('Snapshot',main['meta']['checked'],len(records),'projects',road['total'],'permits')
+ for date,days in [(main['meta']['checked'][:10],2),(road['checked'][:10],2),(env['cnp']['ok'][:10],3),(env['eia']['ok'][:10],10)]:
+  check(0<=(now().date()-dt.date.fromisoformat(date)).days<days,'snapshot stale '+date)
+ for key,source in main['meta']['sources'].items():
+  if source['status']!='ok':print('::warning::Recorded fallback',key,source.get('ok'))
+ if data.get('missing'):print('::warning::Missing archive snapshots',data['missing'])
  msg=f"Rail · {len(data['rows'])} projects · {len(g['layers'])} mapped · {sum(len(x['points']) for x in g['layers'].values())} stops · {sum(len(x['tracks']) for x in g['layers'].values())} ways · RSS {data['checked']} · OSM {g['stamp']} · pending {len(data['pending'])} · gap {data.get('gap','–')} · review {len(g['review'])}"
  print(msg)
  if os.getenv('GITHUB_STEP_SUMMARY'):

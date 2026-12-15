@@ -30,18 +30,20 @@ window.railEntry=(()=>{
  function render(term){
   window.Rail?.update()
   if(!mode)return
-  const t=clean(term),hits=[]
+  const t=clean(term),hits=[],all=['铁路','地铁','港铁','未来铁路','车站'].includes(term)
   if(t&&t.length>=2){
    for(const [id,name,aliases,points,phase]of index){
     const match=points.find(([j,n,e,o])=>[n,e,o].some(x=>x&&clean(x)===t))
-    if(match||[name,...aliases,...points.flatMap(p=>p.slice(1))].some(x=>x&&clean(x).includes(t)))hits.push([id,match?.[0],(match?match[1]+'站 · ':'')+name+(phase==='open'?'（已通車）':'')])
+    if(all||match||[name,...aliases,...points.flatMap(p=>p.slice(1))].some(x=>x&&clean(x).includes(t)))hits.push([id,match?.[0],(match&&match[1]+'站'!==name?match[1]+'站 · ':'')+name+(phase==='open'?'（已通車）':''),match?110:clean(name)===t?100:clean(name).startsWith(t)?80:aliases.some(a=>clean(a)===t)?70:20])
    }
   }
+  hits.sort((a,b)=>b[3]-a[3])
+  if(all)hits.unshift(['browse',null,'全部未來鐵路及車站'])
   if(!hits.length&&!(!term&&(viewBox||anchor)))return
   const el=document.createElement('section');el.className='railSearch'
   if(!hits.length)hits.push(['',null,'附近未來車站 · 按直線距離排列'])
   for(const [id,j,label] of hits.slice(0,6)){
-   const b=document.createElement('button');b.textContent='鐵路　'+label+' ›';b.onclick=()=>id?go('open',id,j,true):go('nearest');el.append(b)
+   const b=document.createElement('button');b.textContent='鐵路　'+label+' ›';b.onclick=()=>id==='browse'?go('list'):id?go('open',id,j,true):go('nearest');el.append(b)
   }
   $('results').prepend(el)
  }

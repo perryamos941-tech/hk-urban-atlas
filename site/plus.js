@@ -166,7 +166,7 @@ function readLink(){
   if(v.a&&(!Array.isArray(v.a)||typeof v.a[0]!=='string'||v.a[0].length>100||!validPoint(v.a[1],v.a[2])))throw Error()
   if(!v.a&&!point(v.c))throw Error()
   if(v.c&&(!point(v.c)||!Array.isArray(v.l)||!Number.isFinite(v.z)||v.z<8||v.z>20))throw Error()
-  reset();hide()
+  const batch=!!v.c&&!v.a;batch32=batch;try{reset();hide()}finally{batch32=false}
   if(v.a){anchor=[v.a[0],v.a[1],v.a[2],['行政區','地名','屋苑／地標','建築','屋苑'].includes(v.a[3])?v.a[3]:'分享位置',''];around(radii.includes(v.r)?v.r:0)}
   if(v.c){
    if(['simple','auto','survey','vector','hybrid'].includes(v.b)){modeMap=v.b;detachSurvey();roads()}
@@ -192,7 +192,7 @@ function theme(value){
  try{localStorage.setItem('atlas.theme',pref)}catch{}
 }
 function moreMenu(){
- panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.3 Beta 2D.11 · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
+ panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.3 Beta 2D.12 · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
  $('exportBtn').onclick=()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...model,recent:[],seen:'',version:1})],{type:'application/json'}));a.download='atlas-'+currentHK()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
@@ -221,9 +221,9 @@ function placeRows(term){
   const r=rows[0],avg=i=>rows.reduce((n,p)=>n+p[i],0)/rows.length
   let center=rows.length>1?[r[0],avg(1),avg(2),r[3],rows.length+' 個地址']:r
   if(rows.some(p=>L.latLng(p[1],p[2]).distanceTo([center[1],center[2]])>1300))center=r
-  html+=button(center)
-  const count=data.filter(p=>!['stale','done','withdrawn'].includes(p.phase)&&distance(p,center[1],center[2])<=1000).length
-  html+='<small class="nearCount">1 km 內 '+count+' 項發展</small>'
+  const position=choices.length;html+=button(center)
+  const count=data.filter(p=>enabled.has(p.category)&&eligible32(p,true)&&!territoryPlan(p)&&District.inside(p,center[1],center[2],1000)).length
+  html+='<button class="nearCount" onclick="District.preview('+position+')">1 km 內 '+count+' 項發展 · 查看摘要 ›</button>'
   if(rows.length>1||r[5]?.length)html+='<details class="blocks"><summary>地址及座別</summary>'+rows.map(v=>(rows.length>1?button(v):'')+(v[5]||[]).map(([n,y,x])=>button([v[0]+' '+n,y,x,'建築',v[4]],true)).join('')).join('')+'</details>'
  }
  if(groups.size>placeLimit)html+='<button class="text" onclick="placeLimit+=6;render()">更多地點 ↓</button>'
@@ -294,7 +294,11 @@ function beginPlus(){
 }
 async function finishPlus(){
  await loadLocal()
- if(!readLink())restore()
+ if(batch32){
+  batch32=false
+  if(!readLink()){restore();roads();render();updateBase()}
+  else if(!shown.length&&!focusId)render()
+ }else if(!readLink())restore()
  if(onlyStars)render()
  initFast();Env.init();window.deckReady=true;railEntry.start()
  let restoreLayers=false

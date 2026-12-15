@@ -1,0 +1,231 @@
+// Same candidates, filters and distance function for previews, pins and summaries.
+window.District=(()=>{
+ let boxes,serial=0,worker,job=0
+ const indexed=new Set()
+ // Derive the lifecycle view from the stable pid and append-only journal.
+ function lifecycle(r){
+  const events=eventsFor(r),src=meta.sources[r.origin]||{}
+  const changed=events.find(e=>e[2]!=='rename')
+  const names={approved:'審批',consent:'審批',started:'建造',build:'建造',forecast:'規劃',plan:'規劃',done:'完成',withdrawn:'撤回',stale:'待核'}
+  return {project_id:r.pid,source_ids:[r.origin],aliases:r.aliases||[],stage:names[r.phase]||stageName(r),
+   first_seen:events.find(e=>e[2]==='new')?.[0]||journal.baseline,last_changed:changed?.[0],last_verified:src.ok,
+   milestones:[['開工',r.start],[r.origin==='de'?'預計供地':'預計落成',r.period]].filter(v=>v[1]),
+   evidence:r.url,history:events,location_type:[...new Set(r.g.map(g=>g.type))]}
+ }
+ function proof(r){
+  const m=lifecycle(r),stamp=t=>t?esc(t.slice(0,10)):'未有紀錄'
+  return '<details class="audit32"><summary>本站追蹤紀錄 · '+esc(m.stage)+'</summary><p>首次收錄 '+stamp(m.first_seen)+'<br>最近變更 '+stamp(m.last_changed)+'<br>來源核對 '+stamp(m.last_verified)+'</p><small>由本站開始記錄起計，並非官方首次公布日期。</small></details>'
+ }
+ const catalog=new Map()
+ function extent(r){
+  let w=Infinity,e=-Infinity,s=Infinity,n=-Infinity
+  function add(c){
+   if(Array.isArray(c[0]))return c.forEach(add)
+   w=Math.min(w,c[0]);e=Math.max(e,c[0]);s=Math.min(s,c[1]);n=Math.max(n,c[1])
+  }
+  for(const g of r.g)add(g.coordinates)
+  return [w,s,e,n]
+ }
+ function overlaps([w,s,e,n],y,x,m){
+  return w<=x+m/101000&&e>=x-m/101000&&s<=y+m/110000&&n>=y-m/110000
+ }
+ function inside(r,y,x,m){
+  boxes??=new Map(data.map(r=>[r,extent(r)]))
+  const b=boxes.get(r)
+  return (!b||overlaps(b,y,x,m))&&distance(r,y,x)<=m
+ }
+ function preview(i){
+  const a=choices[i]
+  if(!a)return
+  quickKey='全部';locate(i);around(1000);summary()
+ }
+ function title(){
+  return anchor?anchor[0]+' · '+fmt(radiusM):viewBox?'指定畫面範圍':zone.value||'全港'
+ }
+ function action(){
+  if(anchor&&!radiusM)around(1000)
+  summary()
+ }
+ function scope(){
+  const el=$('nearby')
+  if(el&&!el.hidden){
+   let b=$('scope32')
+   if(!b){b=document.createElement('button');b.id='scope32';el.append(b)}
+   b.textContent=anchor&&!radiusM?'查看 1 km 發展摘要 ›':'發展摘要 · '+shown.length+' 項 ›'
+   b.onclick=action
+  }
+ }
+ const groups={全部:()=>true,房屋:r=>quickGroups['房屋'](r),民生:r=>quickGroups['民生'](r),交通:r=>quickGroups['交通'](r),施工:r=>['build','started'].includes(r.phase)}
+ const period=r=>r.period?(r.origin==='de'?'預計供地 ':'預計落成 ')+r.period:'日期未明'
+ function summary(){
+  const rows=shown.slice(),at=anchor&&radiusM?anchor:null
+  const distances=new Map(at?rows.map(r=>[r,distance(r,at[1],at[2])]):[])
+  if(at)rows.sort((a,b)=>distances.get(a)-distances.get(b))
+  const known=rows.filter(r=>r.period).length,fac=rows.filter(groups['民生']).length
+  const y=Number(currentHK().slice(0,4)),today=Date.parse(currentHK())
+  const rolling=(r,n)=>eventsFor(r).filter(e=>{const d=today-Date.parse(e[0].slice(0,10));return d>=0&&d<n*86400000})
+  const label=title()
+  panel('地區發展摘要','<div id="district32"><div class="dhead"><strong>'+esc(label)+'</strong><small>依目前地圖篩選 · '+esc(day)+'</small><div class="dnums">'+
+   [[rows.length,'發展項目'],[fac,'涉及設施'],[known,'有發展期'],[rows.length-known,'日期未明']].map(([n,t])=>'<button><b>'+n+'</b>'+t+'</button>').join('')+'</div></div>'+
+   '<small>項目可涉及多種用途。按記錄位置計算，供地不等於落成。鐵路及許可證另列。</small>'+
+   '<div class="dlinks">'+(at?'<button id="watch32">＋ 關注範圍</button>':'')+'<button id="stops32">附近未來車站</button>'+(at?'<button id="works32">工程及環境</button>':'')+'<button id="view32">搜尋此畫面</button></div>'+
+   '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
+  const cls=$('class32'),time=$('time32'),list=$('sum32')
+  function fill(limit=40){
+   const t=time.value,days=t.endsWith('d')?parseInt(t):0
+   const selected=rows.filter(r=>{
+    if(!groups[cls.value](r))return false
+    if(days)return rolling(r,days).length
+    if(!t||t==='known'||t==='unknown')return !t||!!r.period===(t==='known')
+    const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
+    return m&&+(m[2]?'20'+m[2]:m[1])>=y&&+m[1]<=y+Number(t)
+   })
+   if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
+   list.innerHTML='<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
+    selected.slice(0,limit).map((r,i)=>'<button class="drow" data-j="'+i+'"><b>'+esc(r.title)+'</b><small>'+esc((at?Math.round(distances.get(r))+' 米 · ':'')+stageName(r)+' · '+period(r))+'</small>'+(days?rolling(r,days).map(e=>'<small>'+esc(e[0].slice(0,10)+' '+describe(e))+'</small>').join(''):'')+'</button>').join('')+(selected.length>limit?'<button id="more32">更多項目 ↓</button>':'')
+   list.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{pop.close();pick(selected[+b.dataset.j],true)})
+   if($('more32'))$('more32').onclick=()=>fill(limit+50)
+  }
+  cls.onchange=time.onchange=()=>fill()
+  pop.querySelectorAll('.dnums button').forEach((b,i)=>b.onclick=()=>{cls.value=i===1?'民生':'全部';time.value=['','','known','unknown'][i];fill()})
+  $('stops32').onclick=()=>railEntry.go('nearest')
+  $('view32').onclick=()=>{pop.close();withinView()}
+  if(at){
+   $('watch32').onclick=()=>editArea()
+   $('works32').onclick=()=>surround(at,radiusM)
+  }
+  fill()
+ }
+ function load(n){
+  if(!catalog.has(n))catalog.set(n,asset(n).catch(e=>{catalog.delete(n);throw e}))
+  return catalog.get(n)
+ }
+ const roadNames={surface:'路面重鋪',water:'水管',cable:'電纜及管道',drain:'排水及污水',light:'街燈及街道設施',walk:'行人路',road:'道路維修',cover:'井蓋',lift:'升降機',trial:'試坑',utility:'公用設施',gas:'燃氣',power:'供電',pipe:'管道',restore:'修復工程',slope:'斜坡',survey:'土地勘查',other:'挖掘工程'}
+ function label(n,r){
+  const kind=n==='permits'?roadNames[r.cat]||'掘路':n==='cnp'?r.kind||'噪音許可證':'環評'
+  return kind+' · '+(r.title||r.en||r.zone||'內容待核')
+ }
+ async function jump(n,id){
+  if(n!=='permits')return Env.open(id)
+  window.Deck??=initDeck();closeD();(await ensureWorks())?.locate(id)
+ }
+ function section(el,n,rows,limit=5){
+  const title={permits:'挖掘准許證',cnp:'噪音許可證',eia:'環評紀錄（含歷史）'}[n]
+  const container=document.createElement('div');el.append(container)
+  function draw(){
+   container.innerHTML='<h3>'+title+' · '+(rows?.length??'資料暫缺')+'</h3>'
+   if(!rows)return
+   for(const r of rows.slice(0,limit)){
+    const b=document.createElement('button');b.className='drow';b.dataset.record=r.id
+    b.innerHTML='<b>'+esc(label(n,r))+'</b><small>'+esc([r.zone,r.start&&r.end?r.start+' 至 '+r.end:r.status,r.id].filter(Boolean).join(' · '))+'</small>'
+    b.onclick=()=>jump(n,r.id);container.append(b)
+   }
+   if(rows.length>limit){const b=document.createElement('button');b.textContent='顯示更多 ↓';b.onclick=()=>{limit+=15;draw()};container.append(b)}
+  }
+  draw()
+ }
+ async function local(n,y,x,m){
+  const d=await load(n),now=currentHK(),valid=r=>r.start<=now&&r.end>=now
+  if(n!=='permits')return d.rows.filter(r=>!r.wide&&!r.missing&&(n==='eia'||valid(r))&&L.latLng(y,x).distanceTo([r.y,r.x])<=m)
+  const rows=d.groups.filter(r=>valid(r)&&overlaps(r.bounds,y,x,m)),out=new Map(),parts=new Map()
+  const keys=[...new Set(rows.map(r=>r.part))]
+  await Promise.all(Array.from({length:Math.min(4,keys.length)},async()=>{
+   while(keys.length){
+    const part=keys.pop()
+    parts.set(part,new Map(await asset(part)))
+   }
+  }))
+  for(const r of rows){
+   const g=parts.get(r.part).get(r.key)
+   if(distance({g},y,x)<=m)out.set(r.id,r)
+  }
+  return [...out.values()]
+ }
+ async function surroundings(el,y,x,m){
+  const names=['cnp','permits','eia']
+  const values=await Promise.allSettled(names.map(n=>local(n,y,x,m)))
+  if(!el.isConnected)return
+  el.innerHTML='<small>只計有效期內的許可證，未必正在施工。挖掘按分段圖形去重，環評按代表點。</small>'
+  values.forEach((v,i)=>section(el,names[i],v.value))
+ }
+ function surround(a,m){
+  panel(a[0]+' · '+fmt(m),'<button id="back32">‹ 發展摘要</button><div id="local32">正在核對工程…</div>')
+  $('back32').onclick=summary
+  surroundings($('local32'),a[1],a[2],m)
+ }
+ function terms(t){
+  const groups=[['老人院','安老院','安老院舍'],['商場','購物中心','商業中心','零售設施'],['私樓','私人住宅'],['公屋','公共租住房屋','出租公屋']]
+  return groups.find(a=>a.map(norm).includes(t))?.map(norm)||[t]
+ }
+ const external=t=>/^(?:掘路|挖掘|挖掘工程|道路工程|道路维修|挖掘许可证|掘路证|水管|电缆|噪音|噪音许可证|环评|环境评估|cnp|eia|gw[a-z]*\d*|\d{6,8}|eia\d+)$/.test(t)
+ async function lookup(n,a,query){
+  if(!query)return a
+  const text=r=>[r.id,label(n,r),r.zone,r.en,r.zones].join(' ')
+  try{
+   worker??=new Worker(rootURL+'district_worker.js?v='+assets.district_worker)
+   const w=worker,id=++job
+   const indexes=await new Promise((resolve,reject)=>{
+    function end(out){clearTimeout(timer);w.removeEventListener('message',listen);w.removeEventListener('error',bad);out?resolve(out):reject(Error())}
+    function bad(){end()}
+    function listen(e){if(e.data.job===id)end(e.data.out)}
+    const timer=setTimeout(bad,4000)
+    w.addEventListener('message',listen);w.addEventListener('error',bad)
+    w.postMessage({job:id,n,rows:indexed.has(n)?null:a.map(text),q:query,vendor:rootURL+'vendor.js?v='+assets.vendor})
+   })
+   indexed.add(n)
+   return indexes.map(i=>a[i])
+  }catch{
+   worker?.terminate();worker=null;indexed.clear()
+   return a.filter(r=>norm(text(r)).includes(query))
+  }
+ }
+ async function more(t,el,seq){
+  const names=/^(gw|cnp|噪音)/.test(t)?['cnp']:/^(环|eia)/.test(t)?['eia']:external(t)?['permits']:['permits','cnp','eia']
+  const vals=await Promise.allSettled(names.map(load))
+  if(seq!==serial||!el.isConnected)return
+  el.innerHTML='<small>全港工程紀錄 · 含歷史環評，許可期不等於施工時間</small>'
+  const query=external(t)&&!/[0-9]|水管|电缆/.test(t)?'':t
+  const entries=[]
+  await Promise.all(vals.map(async({value:d},i)=>{
+   if(!d)return
+   const n=names[i],a=d.rows||d.groups,used=new Set()
+   for(const r of await lookup(n,a,query)){
+    if(used.has(r.id))continue
+    const key=norm(r.id)
+    used.add(r.id);entries.push({n,r,exact:key===query})
+   }
+  }))
+  if(seq!==serial||!el.isConnected)return
+  if(entries.length&&el.parentElement){
+   el.parentElement.querySelectorAll(':scope>p,:scope>.note').forEach(e=>e.remove())
+  }
+  for(const [i,n]of names.entries())section(el,n,vals[i].value?entries.filter(e=>e.n===n).sort((a,b)=>b.exact-a.exact).map(e=>e.r):null,3)
+ }
+ function results(t,a){
+  const seq=++serial,el=$('results')
+  scope()
+  if(!mode||near||reviewOnly||rail)return
+  if(!t){
+   if(viewBox||radiusM||zone.value)el.insertAdjacentHTML('afterbegin','<button id="summary32" onclick="District.action()">'+esc(title())+' · 發展摘要 ›</button>')
+   return
+  }
+  const railHits=el.querySelector('.railSearch'),place=el.querySelector('.placeItem'),record=external(t)
+  if(a.length&&norm(a[0].title)===t){
+   const item=el.querySelector('.listitem')
+   if(item){item.classList.add('best32');el.prepend(item)}
+  }
+  if(railHits||place||a.length||record){
+   if(!a.length)el.querySelectorAll(':scope>p,:scope>.row,:scope>.related').forEach(e=>e.remove())
+   if(!place)el.querySelectorAll(':scope>.subhead,:scope>.note').forEach(e=>e.remove())
+  }
+  const box=document.createElement('div')
+  if(record){
+   el.prepend(box);box.textContent='查找工程紀錄…';setTimeout(()=>{if(seq===serial)more(t,box,seq)},200)
+  }else{
+   const b=document.createElement('button');b.className='dmore';b.textContent='查找相關掘路、噪音許可證及環評 ›'
+   b.onclick=()=>{box.textContent='查找工程紀錄…';more(t,box,seq)}
+   box.append(b);const first=el.querySelector('.row');if(first&&a.length>3)el.insertBefore(box,first);else el.append(box)
+  }
+ }
+ return {lifecycle,proof,terms,inside,preview,scope,action,summary,results,surroundings}
+})()

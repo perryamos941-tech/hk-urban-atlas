@@ -1,4 +1,4 @@
-"""Phone and desktop acceptance for the new layer controller and road sheets."""
+"""Phone and desktop acceptance for the railway cards, bookmarks and nearby works."""
 from playwright.sync_api import sync_playwright
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from functools import partial
@@ -37,7 +37,7 @@ with sync_playwright() as pw:
   assert link.endswith('#rail=nol.0')
   p.evaluate("pop.close()")
   p.click('#railAround')
-  p.wait_for_function("!$('railOther').textContent.includes('正在')")
+  p.wait_for_function("!!$('railOther').querySelector('h3')")
   print(p.inner_text('#railOther')[:80],errors)
   p.evaluate("pop.close()")
   p.click('#railAll')

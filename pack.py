@@ -68,7 +68,11 @@ assert size(bundle)<=350000,'Initial data budget exceeded'
 put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
-for n in ['landmarks','vector','vendor','plus','atlas','lookup','location','environment','works','decoder','rail']:
+core=site/'atlas.js'
+core.write_text(Path('district.js').read_text()+'\n;'+core.read_text())
+with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text())
+shutil.copyfile('district_worker.js',site/'district_worker.js')
+for n in ['district_worker','landmarks','vector','vendor','plus','atlas','lookup','location','environment','works','decoder','rail']:
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
