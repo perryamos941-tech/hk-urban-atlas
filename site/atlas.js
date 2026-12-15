@@ -204,14 +204,11 @@ function stopDecoder(){
  for(const job of vectorWaiting.values())job.reject(Error('decoder unavailable'))
  vectorWaiting.clear()
 }
-function decodeTile(buf,signal){
- if(signal.aborted)return Promise.reject(Error('cancelled'))
- const fallback=async()=>unpackVector((await import(rootURL+'vector.js?v='+assets.vector)).read(new Uint8Array(buf)))
- if(!window.Worker)return fallback()
- return new Promise((resolve,reject)=>{
+function prepareDecoder(){
   if(!geomWorker){
    geomWorker=new Worker(rootURL+'decoder.js?v='+assets.decoder,{type:'module'})
    geomWorker.onerror=stopDecoder
+   geomWorker.postMessage({decoder:assets.vector})
    geomWorker.onmessage=({data})=>{
     const j=vectorWaiting.get(data.id)
     if(!j)return
@@ -224,6 +221,13 @@ function decodeTile(buf,signal){
     }
    }
   }
+}
+function decodeTile(buf,signal){
+ if(signal.aborted)return Promise.reject(Error('cancelled'))
+ const fallback=async()=>unpackVector((await import(rootURL+'vector.js?v='+assets.vector)).read(new Uint8Array(buf)))
+ if(!window.Worker)return fallback()
+ return new Promise((resolve,reject)=>{
+  prepareDecoder()
   const id=++workerSequence
   vectorWaiting.set(id,{resolve,reject})
   signal.addEventListener('abort',()=>{if(vectorWaiting.delete(id))reject(Error('cancelled'))},{once:true})
@@ -245,6 +249,7 @@ function featurePath(f){
 function vectorParent(key){
  let entry=vectorParents.get(key)
  if(entry)return entry
+ if(window.Worker)try{prepareDecoder()}catch{}
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000)
  entry={ctl,refs:0,pending:true}
  entry.promise=fetch('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt/basemap/WGS84/tile/15/'+key+'.pbf',{signal:ctl.signal,referrerPolicy:'no-referrer'})
