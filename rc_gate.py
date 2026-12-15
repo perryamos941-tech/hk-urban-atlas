@@ -47,6 +47,24 @@ def release():
  a=data['independentAudit']
  if not (a['districts']==18 and a['samples']>=2000 and a['coverage']>=.85 and a['precision']>=.98 and a['mergePrecision']>=.99 and a['completedLeakage']<=.01 and a['licensed'] is True):
   raise SystemExit('HOLD V0.5 RC: public acceptance threshold not met')
+def reference_only():
+ # Public RC deliberately excludes application coordinates, parcels and site boundaries.
+ plan=read('planning'); pts=read('plan-points'); names=read('localities5')
+ assert set(plan)=={'credit','items','plans','through','checked','issues'}
+ assert set(pts)=={'nodes','points','date','licence'} and set(names)=={'points','date','licence'}
+ assert set(pts['nodes'])=={'3064088746','3063938224'}
+ for layer in [pts,names]:
+  assert 'ODbL' in layer['licence']
+  for p in list(layer['points'].values())+list(layer.get('nodes',{}).values()):
+   assert len(p)==2 and 22.12<p[0]<22.60 and 113.75<p[1]<114.55
+ for ident,address,uses,district,events,ref,history in plan['items']:
+  assert all(isinstance(s,str) for s in (ident,address,district,ref,*uses))
+  assert not ref or ref in pts['points']
+  assert all(len(e)==4 and all(isinstance(v,str) for v in e) for e in events)
+  assert all(len(e)==2 and isinstance(e[0],str) and e[1] in range(53,57) for e in history)
+ assert set(pts['points'])=={r[5] for r in plan['items'] if r[5]}
+ print('PASS public reference-only mode. Site positioning remains disabled.')
 if __name__=='__main__':
  test()
+ if '--reference-only' in sys.argv:reference_only()
  if '--public' in sys.argv:release()

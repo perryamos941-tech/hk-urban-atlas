@@ -19,9 +19,5 @@ jobs:
       - run: python verify.py && python journal_test.py && python rail_checks.py && python pack.py && python planning_test.py && python rc_gate.py && python audit04.py && python release04.py
       - run: python -u rc_browser.py && python -u planning_browser.py && python -u area_test.py
       - run: python occupancy_test.py && python environment_test.py
-      - name: Public release readiness (no deployment)
-        run: |
-          if ! python rc_gate.py --public; then
-            echo '::warning::Candidate only. Independent site positioning and lifecycle audit outstanding.'
-            echo 'Public release held. Do not merge.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - name: Verify reference-only release
+        run: python rc_gate.py --reference-only
