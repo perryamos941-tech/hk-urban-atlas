@@ -17,7 +17,8 @@ def put(name,d):
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
-import environment
+import environment,works
+works.pack(put)
 environment.assets(p['records'],put)
 roads={k:m.pop(k) for k in ('minor','park','extra')}
 put('streets',dict(roads,licence=o['licence']))
@@ -30,19 +31,28 @@ if OUT.exists():
  snap=json.loads(OUT.read_bytes())
  verify(snap,{})
  shutil.copyfile(OUT,site/'mobility.json')
- for i,row in enumerate(snap['paths']):
-  xs,ys=zip(*row[-1])
-  for a in range(math.floor(min(xs)*40),math.floor(max(xs)*40)+1):
-   for b in range(math.floor(min(ys)*40),math.floor(max(ys)*40)+1):
-    tiles[f'g{a}_{b}'].append([i,*row])
- for name,lines in tiles.items():put(name,dict(lines=lines,licence=snap['licence']))
+ # Keep only regional checksums in the initial document.
+ regions=defaultdict(dict)
+ for scale in (40,100,200):
+  for i,row in enumerate(snap['paths']):
+   xs,ys=zip(*row[-1])
+   for a in range(math.floor(min(xs)*scale),math.floor(max(xs)*scale)+1):
+    for b in range(math.floor(min(ys)*scale),math.floor(max(ys)*scale)+1):
+     tiles[(a,b)].append([i,*row])
+  for (a,b),lines in tiles.items():
+   name=f'g{scale}_{a}_{b}'
+   buf=enc(dict(lines=lines,licence=snap['licence']))
+   (site/(name+'.json')).write_bytes(buf)
+   regions[f'net{a*10//scale}_{b*10//scale}'][name]=digest(buf)
+  tiles.clear()
+ for name,hashes in regions.items():put(name,hashes)
  o['places']=snap['places'];o['licence']=snap['licence']
  m['roadDate']=snap['date']
  del tiles,snap
 put('names',dict(places=o['places'],licence=o['licence']))
 put('context',dict(land=m['land'],text=m['text'],licence=read('osm')['licence']))
-m['land']=[mapping(shape(g).simplify(.00065,preserve_topology=True)) for g in m['land']]
-m['text']=[t for t in m['text'] if t[3]<=11]
+m['land']=[mapping(shape(g).simplify(.0011,preserve_topology=True)) for g in m['land']]
+m['text']=[t for t in m['text'] if t[3]<=10]
 
 for k in ('minor','park'):m[k]=[]
 m['extra']=[]
@@ -53,7 +63,7 @@ for r in p['meta']['north']:del r['geo']
 bundle=dict(p=p,map=m,licence=o['licence'],zones=read('zones'),journal=j)
 assert size(bundle)<=350000,'Initial data budget exceeded'
 put('start',bundle)
-for n in ['landmarks','vector','vendor','plus','atlas','lookup','location','environment']:
+for n in ['landmarks','vector','vendor','plus','atlas','lookup','location','environment','works','decoder']:
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'

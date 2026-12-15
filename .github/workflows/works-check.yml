@@ -1,0 +1,30 @@
+name: District works validation
+on:
+  push:
+    branches: [review/beta-2d9]
+    paths: ['.github/workflows/works-check.yml', 'works_test.py']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt playwright
+      - run: python -u works.py
+      - name: Verify initial source and retain fallback on review branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add excavations.json closures.json
+          git diff --cached --quiet || git commit -m "Retain validated HyD and TD source snapshots"
+          git push origin HEAD:review/beta-2d9
+      - name: Test assembled release
+        run: |
+          if [ -f works_test.py ]; then
+            python verify.py && python journal_test.py && python pack.py && python environment_test.py && python -u works_test.py && python -u acceptance.py && python -u map_test.py
+          fi
