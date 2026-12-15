@@ -17,5 +17,5 @@ def sync():
    assert prev==j['months'] and idset==ids
   prev=j['months'];idset=ids
   assert not errors,errors
-  if i!=3:time.sleep(3)
+  if i!=3:time.sleep(120)
 if __name__=='__main__':sync()
