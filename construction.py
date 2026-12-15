@@ -37,6 +37,11 @@ def update(path,stamp):
  Sites().apply_file(str(path),locations=True)
  data=dict(schema=1,date=stamp[:10],licence=credit,features=sorted(items))
  validate(data,old)
+ # Never switch to a new weekly geometry set without clearing the permit check.
+ import occupancy
+ if not occupancy.REVIEW.exists() or json.loads(occupancy.REVIEW.read_bytes()).get('source')!=occupancy.signature(data):
+  import build
+  occupancy.apply(data,{k:build.download(k) for k in ('bd56','cnt56')})
  tmp=DB.with_suffix('.pending')
  tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')))
  tmp.replace(DB)
