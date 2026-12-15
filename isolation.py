@@ -11,6 +11,9 @@ build.obtain=memo
 build.run()
 verify.verify()
 old=build.site
+sources=json.loads((old/'projects.json').read_bytes())['meta']['sources']
+print('Actual fallback sources',sorted(k for k,v in sources.items() if v['status']!='ok'))
+print('Beginning synthetic outages')
 with TemporaryDirectory() as temp:
  d=Path(temp)/'site'
  shutil.copytree(old,d)

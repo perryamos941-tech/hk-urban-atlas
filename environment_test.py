@@ -11,6 +11,7 @@ def run():
  assert d['status']==e['status']=='ok'
  rows=d['rows'];events=e['rows']
  assert all(r['issue']<=r['start']<=r['end'] and r['issue']<=day<=r['end'] for r in rows)
+ assert not any(r['new'] for r in events)
  assert len(rows)==len(set(r['id'] for r in rows))
  assert all(not r.get('pid') for r in events if r['status']=='批准已撤銷')
  assert not any(z in str(d) for z in ['PERMITTEE','execution=','PERMITTEE_NAME','SITE_ADDRESS_ENG'])

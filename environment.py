@@ -63,7 +63,7 @@ def update(k,features,old,today):
   i=r['id'];require(i not in seen,'duplicate')
   v=prior.get(i,{})
   r['first']=v.get('first',today)
-  r['new']=v.get('new',bool(old))
+  r['new']=v.get('new',bool(old) and k=='cnp')
   seen[i]=r
  require(len(seen)>=max(1,.9*len(features),.8*sum(1 for r in prior.values() if not r.get('missing') and r.get('end',today)>=today)),'abnormal')
  if k=='eia':require(max(i[-4:] for i in seen)>=max([i[-4:] for i in prior] or ['0000']),'rollback')

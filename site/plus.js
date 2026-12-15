@@ -146,6 +146,7 @@ function share(kind='map',id=''){
  if(privateView&&kind!=='project'&&!confirm('此連結會包含地圖位置或定位座標。確定分享？'))return
  const c=map.getCenter(),a=anchor&&[anchor[3]==='關注地區'?'自訂位置':anchor[0].slice(0,100),anchor[1],anchor[2],anchor[3],'']
  let v=kind==='project'?{id}:kind==='point'?{a}:{a,z:map.getZoom(),c:[+c.lat.toFixed(6),+c.lng.toFixed(6)],r:radiusM,l:[...enabled],d:zone.value,p:phase.value,f:scopeMode==='amenity'?ft.value:null,b:modeMap,e:edge,s:byStage,n:north.checked?region.value:null,t:$('days').value,k:$('eventType').value,u:$('from').value,w:$('to').value,v:viewBox?[viewBox.getSouthWest(),viewBox.getNorthEast()].map(p=>[p.lat,p.lng]):null}
+ if(kind==='map')v.env=Env.shareFilters()
  if(v.t==='last'){v.t='range';v.u=lastVisit.slice(0,10);v.w=currentHK()}
  sharedUrl=location.href.split('#')[0]+'#atlas='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replaceAll('+','-').replaceAll('/','_')
  const desc=kind==='project'?idx.get(id).title:kind==='point'?a[0]:(a?a[0]+' · '+(v.r?fmt(v.r):'不限距離'):'地圖中心 '+v.c.join(', '))+'　包含地圖視野、圖層及篩選條件。'
@@ -177,6 +178,7 @@ function readLink(){
    for(const [k,val] of Object.entries({days:v.t,eventType:v.k,from:v.u,to:v.w}))$(k).value=val||''
    $('dates').hidden=v.t!=='range'
    if(Array.isArray(v.v)&&v.v.length===2&&v.v.every(point))viewBox=L.latLngBounds(v.v)
+   if(v.env)Env.applyFilters(v.env)
    updateArea();map.setView(v.c,v.z,{animate:false});colour(!!v.s);updateBase()
   }
   return true

@@ -8,7 +8,7 @@ const Env=(()=>{
   if(!cn(r))return r.status
   return expired(r)?'已到期':r.start>today()?'未生效':days(r.end)<=7?'7 日內到期':'有效期內'
  }
- function fresh(){const d=cache.cnp;return d?.status==='ok'&&days(d.ok)>=-1}
+ function fresh(){const d=cache.cnp;return d?.status==='ok'&&days(d.ok)>=-1&&days(d.ok)<=0}
  const dist=(r,a=anchor)=>a?L.latLng(a[1],a[2]).distanceTo([r.y,r.x]):0
  const pt=r=>({type:'Point',coordinates:[r.x,r.y]})
  const fmtD=r=>anchor?' · 約 '+Math.round(dist(r)).toLocaleString()+' 米':''
@@ -27,10 +27,10 @@ const Env=(()=>{
   }
   if(el('ePile').checked&&!r.kind.includes('打樁'))return false
   switch(el('eTime').value){
-   case 'old':return expired(r)
+   case 'old':return expired(r)&&(!month||r.end.startsWith(month))
    case 'next':return r.start>today()&&days(r.start)<=7
    case 'new':return !expired(r)&&isRecent(r)&&fresh()
-   case '7':case '30':return !expired(r)&&days(r.end)<=Number(el('eTime').value)
+   case '7':case '30':return r.start<=today()&&!expired(r)&&days(r.end)<=Number(el('eTime').value)
    default:return !expired(r)&&r.start<=today()
   }
  }
@@ -40,12 +40,12 @@ const Env=(()=>{
   return k.toUpperCase()+' · '+v.ok+' 取得'+(v.status!=='ok'||(k==='cnp'?!fresh():days(v.ok)<-9)?' · 沿用舊資料':'')+(bad?' · '+bad+' 項待核實':'')
  }
  async function refresh(){
-  const seq=++serial,ks=[];active=[];visible=[];spot.clearLayers()
+  const seq=++serial,ks=[];active=[];visible=[];spot?.clearLayers()
   if(el('eC').checked)ks.push('cnp')
   if(el('eE').checked)ks.push('eia')
   el('cOptions').hidden=!el('eC').checked;el('eOptions').hidden=!el('eE').checked
   if(ks.length)el('eStatus').textContent='載入中…'
-  layer.clearLayers()
+  layer?.clearLayers()
   const results=await Promise.allSettled(ks.map(load))
   if(seq!==serial)return
   lastError=ks.filter((k,i)=>results[i].status==='rejected').map(k=>k.toUpperCase()+' 未能載入，請重試').join(' ')
@@ -56,9 +56,9 @@ const Env=(()=>{
   let history=[]
   if(ks.includes('cnp')&&el('eTime').value==='old'){
    try{let m=await load(metaKey)
-    if(!el('eMonth').options.length)for(let x of m.months)el('eMonth').add(new Option(x,x))
+    if(!el('eMonth').options.length)for(let x of [...new Set([...m.months,...(cache.cnp?.rows||[]).filter(expired).map(r=>r.end.slice(0,7))])].sort().reverse())el('eMonth').add(new Option(x,x))
     month=el('eMonth').value
-    if(month)history=(await load('cnp-'+month)).rows
+    if(month&&m.months.includes(month))history=(await load('cnp-'+month)).rows
    }catch{lastError='歷史資料暫時未能載入'}
   }
   if(seq!==serial)return
@@ -223,7 +223,10 @@ const Env=(()=>{
   for(const i of ['epYear','epFrom','epTo','epHome'])el(i).onchange=()=>{el('yearRange').hidden=el('epYear').value!=='custom';render()}
   el('eWatch').checked=read('watch',false)
   el('eWatch').onchange=()=>{save('watch',el('eWatch').checked);el('epAlerts').textContent='關注範圍新證';alerts()}
-  el('epAlerts').onclick=async()=>{await alerts();list(watch,'關注範圍新證')
+  el('epAlerts').onclick=async()=>{
+   if(!model.areas.length)return alertText('請先搜尋地點並儲存關注範圍')
+   if(!read('watch',false))return alertText('請先勾選新證提醒')
+   await alerts();list(watch,'關注範圍新證')
    if(watch.length){let b=document.createElement('button');b.textContent='以上全部標記已讀';b.onclick=()=>{save('seen',[...new Set([...read('seen',[]),...watch.map(r=>r.id)])]);pop.close();alerts()};pop.querySelector('section').prepend(b)}}
   el('eView').onclick=()=>{hide();closeD()}
   addEventListener('hashchange',route);route();update();alerts()
@@ -231,5 +234,17 @@ const Env=(()=>{
   function tick(){if(today()!==d){d=today();render();refresh();alerts()}}
   setInterval(tick,60000);document.addEventListener('visibilitychange',tick)
  }
- return {init,pass,update,reset,refresh,summary,list,related,saved,alerts,years,housing,state}
+ function shareFilters(){
+  return ['epYear','epFrom','epTo','epHome','eTime','eYear'].map(k=>el(k).value).concat(['eC','eE','ePile','eOld'].map(k=>el(k).checked))
+ }
+ async function applyFilters(a){
+  if(!Array.isArray(a)||a.length!==10||!a.slice(0,6).every(v=>typeof v==='string'&&v.length<48)||!a.slice(6).every(v=>typeof v==='boolean'))return
+  for(const [i,k] of ['epYear','epFrom','epTo','epHome','eTime'].entries()){el(k).value=a[i];if(el(k).selectedIndex===-1)el(k).selectedIndex=0}
+  el('yearRange').hidden=el('epYear').value!=='custom'
+  for(const [i,k] of ['eC','eE','ePile','eOld'].entries())el(k).checked=a[i+6]
+  el('epLayers').open=a[6]||a[7]
+  await refresh()
+  if(a[7]){el('eYear').value=a[5];if(el('eYear').selectedIndex<0)el('eYear').selectedIndex=0;update()}
+ }
+ return {shareFilters,applyFilters,init,pass,update,reset,refresh,summary,list,related,saved,alerts,years,housing,state}
 })()

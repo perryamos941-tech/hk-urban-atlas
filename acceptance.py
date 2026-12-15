@@ -51,11 +51,18 @@ with sync_playwright() as pw:
   t.check('#eOld')
   t.wait_for_timeout(150)
   print('HAVA environment',t.inner_text('#eRows'))
+  ev("share()");shared=t.input_value('#linkText');t.click('#workspace header button')
+  u=c.new_page();u.route('https://**/*',lambda r:r.abort());u.goto(shared)
+  u.wait_for_function("typeof Env!=='undefined' && document.querySelector('#eStatus').textContent.includes('EIA')")
+  assert u.evaluate("anchor[0]==='朗天峰'&&radiusM===1000&&$('eOld').checked&&$('eC').checked&&$('eE').checked")
+  assert u.inner_text('#eRows')==t.inner_text('#eRows')
+  u.close()
   t.screenshot(path='/tmp/screen'+str(w)+'.png')
   t.click('#eRows');t.wait_for_selector('#epFind')
   if t.locator('.epRow').count():
    t.locator('.epRow').first.click();t.click('#epFav');t.click('#epShare')
    link=t.input_value('#epLink input');assert '#env=' in link and '114.030' not in link
+   u=c.new_page();u.route('https://**/*',lambda r:r.abort());u.goto(link);u.wait_for_selector('#epGo');assert u.locator('#workspace h3').first.inner_text()==t.locator('#workspace h3').first.inner_text();u.close()
    t.click('#workspace header button')
    ev('Env.saved()');assert t.locator('#workspace [data-env]').count()==1
    t.click('#workspace [data-env]');t.click('#epGo');assert ev('map.getZoom()')==17

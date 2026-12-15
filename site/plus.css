@@ -96,3 +96,7 @@
 .dark .epC{color:#ffb670}.dark .epP{color:#ff9480}.dark .epE{color:#6ddbaa}
 #workspace .epRow{display:grid;width:100%;text-align:left;gap:4px;padding:12px;margin:7px 0;line-height:1.5;overflow-wrap:anywhere}
 #workspace .epRow small{opacity:.84}#epBox [hidden]{display:none}
+
+#workspace .epRow[hidden],#workspace #epMore[hidden]{display:none}
+#epLayers small{overflow-wrap:anywhere}#eStatus{font-variant-numeric:tabular-nums}
+.epDot:before{content:'';position:absolute;inset:-6px}
