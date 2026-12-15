@@ -13,7 +13,7 @@ function initDeck(){
  'M3 10h4l5-5v14l-5-5H3Zm13-2q4 4 0 8m3-11q6 7 0 14',
  'M4 18Q1 5 20 4q1 18-14 14m-3 3 12-11'
  ]
- const city=[['交通及鐵路','rd rail walk noise'],['土地及基建','ce water'],['房屋及樓宇','ho ha de bd'],['公共建築','ac'],['發展中商場','mall'],['規劃申請','tp']].map(([s,ks])=>[s,ks.split(' ').filter(k=>keys.includes(k))])
+ const city=[['道路及步行','rd rail walk noise'],['土地及基建','ce water'],['房屋及樓宇','ho ha de bd'],['公共建築','ac'],['發展中商場','mall'],['規劃申請','tp']].map(([s,ks])=>[s,ks.split(' ').filter(k=>keys.includes(k))])
  const svg=i=>'<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
  const card=(id,s,i)=>'<button type="button" role="checkbox" data-deck="'+id+'" aria-checked="false">'+svg(i)+'<span>'+s+'</span><i></i></button>'
  const titles=['官方詳細','清晰街道','詳細混合','輕量地圖'],maps=['survey','vector','hybrid','simple']
@@ -23,6 +23,7 @@ function initDeck(){
  form.insertAdjacentHTML('afterbegin',`
  <section id="deck0"><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
+ <div id="railMenu"></div>
  <details id="sub30"><summary>個別發展類別</summary></details>
  <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
  <div class="grid30" id="extraGrid">${Object.keys(extras).map((k,i)=>card(k,extras[k],i+6)).join('')}</div>
@@ -38,6 +39,7 @@ function initDeck(){
  <label>工程填色濃度<input type="range" min="5" max="80" value="26" id="opacity30"></label>
  <label>繪圖效能<select id="quality30"><option value="auto">自動</option><option value="fast">流暢</option><option value="fine">高畫質</option></select></label>
  <small>實線為准許期內，虛線為未到准許期，灰色為已過期。紅色為主要道路封線。</small></section>`)
+ railEntry.menu()
  const panels=levels.map((_,i)=>$('deck'+i)),[a,b,c]=panels
  const move=(parent,...ids)=>ids.forEach(id=>parent.append(typeof id==='string'?$(id):id))
  const row=$('toggle').parentNode
@@ -80,7 +82,7 @@ function initDeck(){
    el.setAttribute('aria-checked',v);el.lastElementChild.textContent=v==='mixed'?'−':v?'✓':''
   }
   $('all30').textContent=enabled.size===keys.length?'全部關閉':'全部開啟'
-  $('showAtlas').dataset.n=on
+  $('showAtlas').dataset.n=on+Number(railEntry.enabled())
   const roads=$('xpOn').checked||$('tdOn').checked
   $('time30').hidden=$('direct30').hidden=!roads
   $('xpFrom').max=$('xpTo').value;$('xpTo').min=$('xpFrom').value
@@ -91,7 +93,7 @@ function initDeck(){
   $('auto30').setAttribute('aria-pressed',modeMap==='auto')
   $('appearance30').value=pref
   $('chips30').innerHTML=Object.keys(extras).filter(k=>$(k).checked).map(k=>'<button data-off="'+k+'">'+extras[k]+' ×</button>').join('')+(roads&&$('xpTime').selectedIndex>0?'<button data-off="time">'+esc($('xpTime').selectedOptions[0].text)+' ×</button>':'')
-  status()
+  railEntry.chip();status()
  }
  function status(){
   $('direct30').textContent=window.Works?.enabled()?$('worksList').textContent+' ›':'載入工程…'
