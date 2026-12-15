@@ -109,6 +109,10 @@ window.District=(()=>{
    '<div class="dlinks">'+(at?'<button id="watch32">＋ 關注範圍</button>':'')+'<button id="stops32">附近未來車站</button>'+(at?'<button id="works32">工程及環境</button>':'')+'<button id="view32">搜尋此畫面</button></div>'+
    '<div class="dopts"><select aria-label="發展分類" id="class32">'+Object.keys(groups).map(v=>opt(v,v)).join('')+'</select><select id="time32" aria-label="發展期">'+[['','全部日期'],['3','未來 3 年'],['5','未來 5 年'],['10','未來 10 年'],['known','有發展期'],['unknown','日期未明'],['7d','近 7 日變更'],['30d','近 30 日變更'],['90d','近 90 日變更'],['eta','預計落成'],['land','預計供地']].map(([k,v])=>opt(k,v)).join('')+'</select></div><div id="sum32"></div></div>')
   const host=$('district32')
+  const plans=document.createElement('button')
+  plans.id='near44';plans.textContent=at?'附近規劃參考':'規劃及改劃'
+  plans.onclick=()=>at?PlanEntry.go('nearby',at[1],at[2],radiusM):PlanEntry.go('open','',zone.value)
+  host.querySelector('.dlinks').append(plans)
   host.querySelector('.dhead').insertAdjacentHTML('afterend','<button class="entry41" id="share41">一圖分享　<span>發展 ／ 工程影響　›</span></button>')
   const supply=rows.filter(r=>r.period&&r.origin==='de').length
   host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
