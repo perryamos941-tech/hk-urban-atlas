@@ -139,20 +139,21 @@ function star(r){
 }
 function library(){
  let stars=Object.entries(model.stars).sort((a,b)=>a[1].group.localeCompare(b[1].group))
- panel('我的關注','<button onclick="railEntry.go(&quot;saved&quot;)">鐵路收藏</button><button onclick="window.Deck??=initDeck();ensureWorks().then(w=>w?.saved())">道路收藏</button><button onclick="Env.saved()">環境收藏</button><button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
+ panel('我的關注','<button class="entry41" id="saved5" onclick="PlanEntry.go(&quot;saved&quot;)">規劃關注 · '+Object.keys(PlanEntry.follows()).length+' 宗　›</button><button onclick="railEntry.go(&quot;saved&quot;)">鐵路收藏</button><button onclick="window.Deck??=initDeck();ensureWorks().then(w=>w?.saved())">道路收藏</button><button onclick="Env.saved()">環境收藏</button><button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
  (model.areas.map((a,i)=>{
  const rs=data.filter(r=>watchMatch(a,r)),news=rs.filter(r=>newFor(a,r).length),fresh=news.filter(r=>newFor(a,r).some(e=>e[2]==='new')).length
  return `<article><b>${esc(a.name)} · ${fmt(a.r)}</b><p>${rs.length} 項紀錄　新收錄 ${fresh}　變更 ${news.length-fresh}</p><button onclick="goArea(${i})">查看地圖</button>${news.length?'<button onclick="goArea('+i+',true)">查看動態</button>':''}<button onclick="editArea(${i})">編輯</button><button onclick="if(confirm('移除此範圍？')){model.areas.splice(${i},1);persist();library();Env.alerts()}">移除</button></article>`
  }).join('')||'<p>搜尋屋苑後，按「關注」設定範圍。未定位時採用目前地圖中心。</p>')+
  '<div class="row"><h3>收藏工程 · '+stars.length+'</h3><button onclick="pop.close();reset();onlyStars=true;phase.value=\'all\';tab(1)">只看收藏</button></div>'+
  (stars.map(([id,v])=>{const r=idx.get(id);return '<article><small>'+esc(v.group||'未分類')+(r&&newFor({},r).length?' · 有更新':'')+'</small><br><b>'+esc(r?.title||v.title)+'</b><p>'+esc(v.note)+'</p>'+(r?'<button onclick="openProject('+r.idx+')">'+stageName(r)+' ›</button><button onclick="star(data['+r.idx+'])">編輯</button>':'暫無資料')+'</article>'}).join('')||'<p>打開工程詳情，按 ☆ 收藏。</p>')+'<small>提示按上次瀏覽至今計算。資料只存在本機，可在「更多」匯出。</small>')
+ if(Object.keys(PlanEntry.follows()).length)PlanEntry.go('updates',$('saved5'))
 }
 function openProject(i){pop.close();reset();hide();if(['done','stale','withdrawn'].includes(data[i].phase))phase.value='all';render();pick(data[i],true)}
 function share(kind='map',id=''){
  if(privateView&&kind!=='project'&&!confirm('此連結會包含地圖位置或定位座標。確定分享？'))return
  const c=map.getCenter(),a=anchor&&[anchor[3]==='關注地區'?'自訂位置':anchor[0].slice(0,100),anchor[1],anchor[2],anchor[3],'']
  let v=kind==='project'?{id}:kind==='point'?{a}:{a,z:map.getZoom(),c:[+c.lat.toFixed(6),+c.lng.toFixed(6)],r:radiusM,l:[...enabled],d:zone.value,p:phase.value,f:scopeMode==='amenity'?ft.value:null,b:modeMap,e:edge,s:byStage,n:north.checked?region.value:null,t:$('days').value,k:$('eventType').value,u:$('from').value,w:$('to').value,v:viewBox?[viewBox.getSouthWest(),viewBox.getNorthEast()].map(p=>[p.lat,p.lng]):null}
- if(kind==='map')v.env=Env.shareFilters()
+ if(kind==='map'){v.env=Env.shareFilters();if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value}
  if(v.t==='last'){v.t='range';v.u=lastVisit.slice(0,10);v.w=currentHK()}
  sharedUrl=location.href.split('#')[0]+'#atlas='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replaceAll('+','-').replaceAll('/','_')
  const desc=kind==='project'?idx.get(id).title:kind==='point'?a[0]:(a?a[0]+' · '+(v.r?fmt(v.r):'不限距離'):'地圖中心 '+v.c.join(', '))+'　包含地圖視野、圖層及篩選條件。'
@@ -188,7 +189,7 @@ function readLink(){
    for(const [k,val] of Object.entries({days:v.t,eventType:v.k,from:v.u,to:v.w}))$(k).value=val||''
    $('dates').hidden=v.t!=='range'
    if(Array.isArray(v.v)&&v.v.length===2&&v.v.every(point))viewBox=L.latLngBounds(v.v)
-   if(v.env)Env.applyFilters(v.env)
+   if(v.env)Env.applyFilters(v.env);if(typeof v.query==='string'&&v.query.length<=64)q.value=v.query
    updateArea();map.setView(v.c,v.z,{animate:false});colour(!!v.s);updateBase()
   }
   return true
@@ -202,13 +203,13 @@ function theme(value){
  try{localStorage.setItem('atlas.theme',pref)}catch{}
 }
 function moreMenu(){
- panel('更多','<p>HK Urban Atlas · 香港未來發展地圖</p><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.4.1 · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
+ panel('更多','<p>HK Urban Atlas · V0.5 RC</p><button class="entry41" onclick="PlanEntry.health()">資料日期及覆蓋　›</button><button class="entry41" id="offline5" onclick="installAtlas5(this)">儲存離線快照　›</button><small>保留主地圖、搜尋及規劃紀錄。其他圖層或需上網，快照僅存於此瀏覽器。</small><div class="actions"><button onclick="pop.close();home()">返回全港</button><button onclick="pop.close();tab(1)">項目清單</button></div><div class="actions"><button onclick="gpsMenu()">◎ 定位及持續跟隨</button><button onclick="location.reload()">重新檢查資料</button></div><h3>分享</h3><div class="actions"><button onclick="share()">分享目前地圖</button>'+(anchor?'<button onclick="share(\'point\')">分享地點</button>':'')+'</div><h3>外觀</h3><select aria-label="外觀" id="appearance" onchange="theme(this.value)">'+opt('auto','跟隨裝置',pref)+opt('dark','深色',pref)+opt('light','淺色',pref)+'</select><p>詳細地形圖保留官方原色。</p><h3>本機資料</h3><p>備份包括收藏、私人備註及關注範圍。匯入會取代現有收藏與關注地區。</p><div class="actions"><button id="exportBtn">匯出備份</button><button onclick="$(\'upload\').click()">匯入備份</button><button onclick="model.recent=[];persist();render();this.textContent=\'已清除\'">清除搜尋紀錄</button></div><input hidden id="upload" type="file" accept=".json"><h3>資料及版本</h3><p>V0.4.1 · '+esc(day)+'<br>OSM 街道及地名 · '+esc(base.roadDate||'沿用原有概覽')+'<br>變更追蹤自 '+esc(journal.baseline.slice(0,10))+' 起。新收錄指本站首次發現。</p><button onclick="pop.close();info.showModal()">資料說明及授權</button>')
  $('exportBtn').onclick=()=>{
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...model,recent:[],seen:'',version:1})],{type:'application/json'}));a.download='atlas-'+currentHK()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...model,recent:[],seen:'',planning:PlanEntry.follows(),version:1})],{type:'application/json'}));a.download='atlas-'+currentHK()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  $('upload').onchange=async e=>{
-  try{const f=e.target.files[0];if(!f)return;if(f.size>16000000)throw Error();let x=JSON.parse(await f.text());if(x.version!==1)throw Error();let v=safeModel(x)
-   if(confirm('匯入 '+Object.keys(v.stars).length+' 項收藏及 '+v.areas.length+' 個地區，取代目前紀錄？')){model={...v,recent:model.recent,seen:model.seen,read:model.read};persist();library();Env.alerts();render()}
+  try{const f=e.target.files[0];if(!f)return;if(f.size>16000000)throw Error();let x=JSON.parse(await f.text());if(x.version!==1)throw Error();let v=safeModel(x);if(x.planning!==undefined)PlanEntry.valid(x.planning)
+   if(confirm('匯入 '+Object.keys(v.stars).length+' 項收藏及 '+v.areas.length+' 個地區，取代目前紀錄？'+(x.planning?' 包含 '+Object.keys(x.planning).length+' 宗規劃關注。':''))){PlanEntry.restore(x.planning);model={...v,recent:model.recent,seen:model.seen,read:model.read};persist();library();Env.alerts();render()}
   }catch{alert('無法匯入，請檢查備份檔。')}
  }
 }

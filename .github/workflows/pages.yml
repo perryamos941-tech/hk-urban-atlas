@@ -59,7 +59,7 @@ jobs:
               echo "::warning::OSM update unavailable, retaining last verified road network"
             fi
           fi
-      - run: python pack.py && python planning_test.py && python audit04.py && python release04.py
+      - run: python pack.py && python planning_test.py && python rc_gate.py --reference-only && python audit04.py && python release04.py
         if: steps.release.outputs.publish == 'true'
       - run: |
           if [ -s mobility.json ]; then git add mobility.json construction.json; fi

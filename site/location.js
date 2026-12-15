@@ -83,5 +83,5 @@ function initFast(){
  q.addEventListener('focus',startLookup)
  setTimeout(()=>{if(map.getZoom()>=12&&base.roadDate&&!navigator.connection?.saveData)loadStreets()},5000)
  setTimeout(()=>window.requestIdleCallback?requestIdleCallback(startLookup,{timeout:1200}):startLookup(),2200)
- navigator.serviceWorker?.register('./sw.js').catch(()=>{})
+ navigator.serviceWorker?.getRegistration(new URL('./',location.href)).then(r=>{if(!r?.active?.scriptURL.endsWith('/offline5.js'))return navigator.serviceWorker.register('./sw.js')}).catch(()=>{})
 }

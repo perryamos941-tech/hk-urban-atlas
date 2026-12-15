@@ -1,28 +1,84 @@
-// Search shortcut and lazy controller. No planning data request on initial map load.
+// Only fetch planning records on an explicit query or area report.
 window.PlanEntry=(()=>{
- let task
+ let task,timer
  function go(fn='open',...args){
   if(!task)task=new Promise((ok,bad)=>{
    const s=document.createElement('script')
    s.onload=()=>window.Plan44?ok(Plan44):bad(Error())
-   s.onerror=bad;s.src=rootURL+'planning.js?v='+assets.planning_ui;document.body.append(s)
+   s.onerror=bad;s.src=rootURL+'planning.js?v='+assets.planning_ui
+   s.integrity='sha256-'+btoa(String.fromCharCode(...assets.planning_ui.match(/../g).map(t=>parseInt(t,16))))
+   document.body.append(s)
   }).catch(e=>{task=null;throw e})
-  return task.then(m=>m[fn](...args)).catch(()=>alertText('規劃資料暫時未能載入，請重試'))
+  return task.then(m=>m[fn](...args)).catch(()=>{
+   if(fn==='hint'&&args[0].isConnected)args[0].textContent='規劃參考 · 載入失敗，按此重試'
+   if(!['preview','hint','count','updates'].includes(fn))alertText('規劃資料暫時未能載入，請重試')
+  })
  }
  function search(t){
-  if(!mode||near||reviewOnly||rail)return
-  const special=/恒香|恆香|[ay]yl(19|263)$|hangheung/.test(t)
-  if(!t&&quickKey!=='規劃')return
-  const el=document.createElement('button')
+  clearTimeout(timer)
+  if(!mode||near||reviewOnly||rail||(!t&&quickKey!=='規劃'))return
+  const term=/恒香|恆香|hangheung/.test(t)?'恆香':q.value.trim()
+  const el=document.createElement('button'),section=document.createElement('section'),box=document.createElement('div')
   el.id='ps44';el.className='dmore'
-  el.textContent=special?'恆香餅廠一帶 · 安老院及住宅改劃 ›':'查閱城規會申請與法定圖則 ›'
-  el.onclick=()=>go('open',special&&/香|hangheung/.test(t)?'恆香':q.value.trim())
-  if(quickKey==='規劃'){
-   $('results').replaceChildren(el)
-   const box=document.createElement('div');$('results').append(box)
-   go('preview',box,t)
-  }else if(special||/^[ay][a-z]+\d+$/.test(t))$('results').prepend(el)
-  else $('results').append(el)
+  el.textContent='規劃申請及法定圖則　›'
+  el.onclick=()=>go('open',term)
+  section.className='search5';section.append(el,box)
+  if(quickKey==='規劃')$('results').replaceChildren(section)
+  else $('results').prepend(section)
+  if(t.length>1||quickKey==='規劃')timer=setTimeout(()=>{if(box.isConnected)go('preview',box,term)},125)
  }
- return {go,search}
+ const key='atlas.planning.follow.v1'
+ function follows(){
+  try{return valid(JSON.parse(localStorage.getItem(key)||'{}'))}catch{return {}}
+ }
+ function valid(d){
+  if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).length>8000)throw Error()
+  for(const [k,t] of Object.entries(d))if(!/^[AY]\/[A-Z0-9/-]{1,70}$/.test(k)||typeof t!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(t))throw Error()
+  return d
+ }
+ function restore(d){if(d){localStorage.setItem(key,JSON.stringify(valid(d)));window.Plan44?.restore(d)}}
+ function months(r){
+  if(r.category!=='bd'||!r.events?.length||['done','withdrawn'].includes(r.phase))return 0
+  const end=meta.latest,s=r.events.at(-1)[0]
+  return (+end.slice(0,4)-s.slice(0,4))*12+Number(end.slice(5,7))-s.slice(5,7)
+ }
+ function label(r){
+  const age=months(r)
+  return age>=36?'歷史進度待核':age>=24?'進度待更新':age>=12?'上次紀錄 '+r.events.at(-1)[0]:''
+ }
+ function ageNote(r){
+  const age=months(r)
+  return age>=12?'<p class="age5">'+label(r)+' · 截至 '+esc(meta.latest)+' 月報，距上次紀錄 '+age+' 個月。未核實最新施工或落成情況。</p>':''
+ }
+ async function health(){
+  panel('資料與覆蓋','<div id="health5">正在核對資料…</div>')
+  const host=$('health5')
+  try{
+   const d=await asset('health5')
+   if(!host.isConnected)return
+   const names5={bd:'屋宇署月報',tpb:'城規會季度決定',cnp:'施工噪音許可證',eia:'環評',permits:'挖掘許可證',closures:'道路封線','rail-news':'鐵路發展',construction:'社群施工參考',los:'附屬休憩用地',north:'北部都會區',plan:'規劃',work:'工務工程'}
+   const dt=t=>t?esc(String(t).slice(0,10)):'未列明'
+   host.innerHTML='<h3>'+d.count+' 項發展 · '+d.total+' 宗規劃申請</h3><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
+  }catch{host.textContent='暫時未能讀取，請稍後重試。'}
+ }
+ return {go,search,months,label,ageNote,health,follows,valid,restore}
 })()
+window.installAtlas5=async button=>{
+ button.disabled=true;button.textContent='核對離線版本…'
+ try{
+  if(!('serviceWorker' in navigator))throw Error()
+  const reg=await navigator.serviceWorker.register(rootURL+'offline5.js',{scope:rootURL,updateViaCache:'none'})
+  await reg.update()
+  const sw=reg.installing||reg.waiting||reg.active
+  if(!sw)throw Error()
+  if(sw.state!=='activated')await new Promise((ok,no)=>{
+   const timer=setTimeout(no,60000)
+   sw.addEventListener('statechange',()=>{
+    if(sw.state==='activated'||sw.state==='redundant'){clearTimeout(timer);sw.state==='activated'?ok():no()}
+   })
+  })
+  button.textContent='已儲存 · 離線時使用輕量底圖'
+ }catch{button.textContent='未能核對完整版本 · 重試'}
+ button.disabled=false
+}
+addEventListener('offline',()=>{chooseBase('simple');alertText('離線快照 · 資料可能滯後，部分圖層需要網絡')})

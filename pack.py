@@ -22,7 +22,7 @@ def put(name,d):
  print('asset',name,len(b),size(d))
 import environment,works,ledger
 ledger.pack(put)
-import planning
+import planning,integrity5
 planning.package(put)
 shutil.copyfile('planning.js',site/'planning.js')
 v['planning_ui']=digest((site/'planning.js').read_bytes())
@@ -48,6 +48,7 @@ tiles=defaultdict(list)
 if OUT.exists():
  snap=json.loads(OUT.read_bytes())
  verify(snap,{})
+ integrity5.clues(snap,put)
  shutil.copyfile(OUT,site/'mobility.json')
  # Keep only regional checksums in the initial document.
  regions=defaultdict(dict)
@@ -83,6 +84,10 @@ assert size(bundle)<=350000,'Initial data budget exceeded'
 put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
+integrity5.report(p,put)
+if 'localities5' not in v:put('localities5',dict(points={},date='',licence=o['licence']))
+shutil.copyfile('search5.js',site/'search5.js')
+v['search5']=digest((site/'search5.js').read_bytes())
 core=site/'atlas.js'
 core.write_text(Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text())
@@ -93,7 +98,7 @@ for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('V0.3 Beta 2D.12','V0.4.4').replace('Beta 2D.12','V0.4.4')
+s=f.read_text().replace('V0.3 Beta 2D.12','V0.5 RC').replace('Beta 2D.12','V0.5 RC')
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))
@@ -103,3 +108,13 @@ s=s.replace('href="plus.css"','href="plus.css?v='+digest((site/'plus.css').read_
 preloads=''.join(f'<link rel="preload" as="script" href="{n}.js?v={v[n]}">' for n in ['vendor','plus','location','environment','atlas'])
 s=s.replace('</title>','</title>'+preloads)
 f.write_text(s)
+# Opt-in offline snapshot is atomic and scoped to the project path.
+shell={'index.html':digest(f.read_bytes())}
+for name in ['vendor','plus','location','environment','atlas','planning','search5','poster','lookup','district_worker']:
+ h=v['planning_ui' if name=='planning' else name]
+ shell[name+'.js?v='+h]=h
+for name in ['start','planning','localities5','plan-points','health5','names','landmarks','context']:
+ h=v[name];shell[name+'.json?v='+h]=h
+h=digest((site/'plus.css').read_bytes())
+shell['plus.css?v='+h]=h
+(site/'offline5.js').write_text(Path('offline5.js').read_text().replace('/*SHELL*/{}',json.dumps(shell)))

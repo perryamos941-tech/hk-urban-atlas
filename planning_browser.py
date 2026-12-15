@@ -24,20 +24,17 @@ with sync_playwright()as pw:
   print('boot',w,initial,errors)
   p.click('#findAtlas');p.fill('#q','恆香餅廠')
   p.click('#ps44')
-  if w==390 and Path('../t44').is_dir():p.wait_for_timeout(700);p.screenshot(path='../t44/search.png')
-  p.wait_for_selector('[data-case="A/YL/263"]')
+  p.wait_for_selector('#workspace [data-case="A/YL/263"]')
   assert p.locator('#data44 .rec44').count()==2
   for k,mark,msg,lat in [('A/YL/263','2021-02-05','現時效力未核實',22.4382301),('Y/YL/19','2025-01-10','2026-04-10',22.437477)]:
-   p.click('[data-case="'+k+'"]')
+   p.click('#workspace [data-case="'+k+'"]')
    s=p.inner_text('#workspace')
    print(k,s[:60]);assert mark in s and msg in s
    assert ev("pop.scrollWidth<=pop.clientWidth+1")
-   if w==390 and Path('../t44').is_dir():p.screenshot(path='../t44/'+k.split('/')[-1]+'.png')
    p.click('#follow44');assert '取消' in p.inner_text('#follow44')
    p.click('#pin44');p.wait_for_selector('.pinPlan44')
    p.wait_for_timeout(600)
    assert abs(ev('map.getCenter().lat')-lat)<.00005
-   if w==390 and Path('../t44').is_dir():p.screenshot(path='../t44/map'+k.split('/')[-1]+'.png')
    p.locator('.pinPlan44[title*="'+('恆香' if k[0]=='A' else '大樹下')+'"]').first.click()
    p.click('#back44')
   p.fill('#query44','');p.select_option('#phase44','stars');p.wait_for_timeout(300)
@@ -49,8 +46,8 @@ with sync_playwright()as pw:
   p.wait_for_selector('.zonePlan44')
   ev("reset();anchor=['朗天峰',22.437707,114.030117,'地點'];around(1000);District.summary();true")
   before=ev('shown.length')
-  p.click('#near44');p.wait_for_selector('[data-case="Y/YL/19"]')
-  assert p.locator('[data-case="A/YL/263"]').count() and ev('shown.length')==before
+  p.click('#near44');p.wait_for_selector('#workspace [data-case="Y/YL/19"]')
+  assert p.locator('#workspace [data-case="A/YL/263"]').count() and ev('shown.length')==before
   assert not errors,errors
   p.close();print('PASS planning',w)
  b.close()

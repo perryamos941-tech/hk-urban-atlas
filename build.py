@@ -160,6 +160,8 @@ def run():
    chunk=records[start:]
    for r in chunk:scrub(encode({n:v for n,v in r.items() if n not in ('g','url','pid')}))
    prior_active=[r for r in prev if r['origin'] in group and r['phase']!='stale']
+   import integrity5
+   integrity5.guard(prior_active,chunk,completed)
    require(len(chunk)+sum(r['pid'] in completed for r in prior_active)>=.8*len(prior_active),'abnormal count')
    for k in group:health(k,True)
   except Exception as exc:
@@ -170,6 +172,16 @@ def run():
    for k in group:health(k,False)
  require(any(v['status']=='ok' for k,v in stats.items() if k not in ('north','los')),'no valid project source')
  require(len({x['pid'] for x in records})==len(records),'duplicate')
+ for k,src in stats.items():
+  current=sorted([r for r in records if r['origin']==k],key=lambda r:r['pid'])
+  old=prior['sources'].get(k,{})
+  if src['status']=='ok':
+   import integrity5
+   value=integrity5.safe_token(integrity5.digest(current))
+   src.update(fingerprint=value,fields=integrity5.safe_token(integrity5.fields(current)),count=len(current),content_since=old.get('content_since',day) if old.get('fingerprint')==value else day)
+  else:
+   for field in ('fingerprint','fields','count','content_since'):
+    if field in old:src[field]=old[field]
  out=dict(records=records,meta=dict(checked=day,latest=latest,sales=[],north=north,sources=stats,decisions={},policies=approved))
  payload=encode(out)
  scrub(encode(dict(out['meta'],north=[])))
