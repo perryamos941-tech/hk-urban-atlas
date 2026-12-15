@@ -1,6 +1,6 @@
 from build import *
 def verify():
- require({p.name for p in site.iterdir()}==set('index.html atlas.js location.js environment.js lookup.js sw.js plus.js plus.css vendor.js changes.json manifest.json landmarks.json osm.json zones.json projects.json'.split()),'unexpected files')
+ require({p.name for p in site.iterdir()}==set('index.html atlas.js location.js environment.js lookup.js sw.js plus.js plus.css vendor.js vector.js changes.json manifest.json landmarks.json osm.json zones.json projects.json'.split()),'unexpected files')
  for p in site.iterdir():
   require(not p.is_symlink() and p.is_file(),'asset')
   t=p.read_text()

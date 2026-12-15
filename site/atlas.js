@@ -52,6 +52,7 @@ function syncCredit(){
  if(logoJob&&!logoJob.ready){drawn=0;covered.clear()}
  visibleSurvey=drawn>0
  map.getContainer().classList.toggle('detailed',visibleSurvey)
+ map.getContainer().classList.toggle('custom27',wantsVector(level))
  labels.eachLayer(marker=>{
   const el=marker.getElement()
   if(!el)return
@@ -69,7 +70,10 @@ function syncCredit(){
  }else if(loading){
   text=drawn?'正在補充地圖及地名':'正在載入詳細底圖'
   if(!drawn)hint='載入詳細底圖…'
- }else text='地政總署地形圖 · 繁體標籤'
+ }else if(wantsVector(level)){
+  text=modeMap==='hybrid'?'混合 · 政府向量及 OSM 街道':'政府向量 · 本機地名'
+  if([...tileJobs].some(j=>j.backup))text+=' · 部分沿用地形圖'
+ }else text=['vector','hybrid'].includes(modeMap)?'再放大至第 17 級即切換向量圖':'地政總署地形圖 · 繁體標籤'
  $('baseMode').value=modeMap
  $('baseToggle').setAttribute('aria-pressed',String(visibleSurvey))
  $('baseState').textContent=text
@@ -89,7 +93,15 @@ function pump(){
  while(activeTiles<5&&pendingTiles.length){
   const logo=pendingTiles.findIndex(j=>j.kind==='logo')
   if(logo<0&&logoJob?.errors&&!logoJob.ready)return
-  const priority=logo>=0?logo:pendingTiles.findIndex(j=>j.kind!=='label')
+  let priority=logo
+  if(logo<0){
+   let best=Infinity
+   for(let i=0;i<pendingTiles.length;i++){
+    const j=pendingTiles[i],p=map.project(map.getCenter(),j.coords.z).divideBy(256)
+    const d=Math.hypot(j.coords.x+.5-p.x,j.coords.y+.5-p.y)+(j.kind==='label'?100:0)
+    if(d<best){best=d;priority=i}
+   }
+  }
   const [j]=pendingTiles.splice(priority<0?0:priority,1)
   j.queued=false
   if(j.dead)continue
@@ -131,6 +143,7 @@ function requestImage(kind,coords,url,apply,img=new Image()){
 }
 function cancelImage(j){
  j.dead=true;clearTimeout(j.retry)
+ if(j.parent){j.parent.refs--;queueMicrotask(trimVectors)}
  if(j.queued){const n=pendingTiles.indexOf(j);if(n>=0)pendingTiles.splice(n,1)}
  if(j.running)j.cancel()
  tileJobs.delete(j)
@@ -142,14 +155,124 @@ function retryMissing(){
  scheduleStatus()
 }
 window.addEventListener('online',retryMissing)
+// B/C use the documented WGS84 z15 parent at street scale. Decode once,
+// draw only features intersecting the visible 256 px child cells.
+const vectorParents=new Map()
+const vectorStyles=[
+ ['43_HydrographyPoly_5K','water'],['2_HydroPolyMask','water'],
+ ['37_HydroPolygon_1K','water'],['41_RoadPoly(US)_5K','path'],
+ ['34_PedNBikePoly_5K','path'],['27_Building(POD)_1K','podium'],
+ ['31_RoadPoly(OG)_5K','road'],['30_RoadPoly_5K','road'],
+ ['26_Building_1K','building'],['33_Building(OS,TS)_1K','podium'],
+ ['22_BuiltStructurePolygon_1K','podium'],['19_RoadPoly(FLY)_5K','flyover']
+]
+const inks={
+ light:{land:'#eef0eb',water:'#acdced',podium:'#e4e7ed',building:'#d9dfe8',edge:'#b8c2d0',road:'#ffffff',path:'#e3dfd6',major:'#b3cbe4',flyover:'#95b5d8',rim:'#aab9c8'},
+ dark:{land:'#1b2834',water:'#113d51',podium:'#334252',building:'#415468',edge:'#54697e',road:'#536576',path:'#5e615d',major:'#6383a5',flyover:'#7397be',rim:'#75889b'}
+}
+function unpackVector(tile){
+ const items=[]
+ for(const [key,kind] of vectorStyles){
+  const layer=tile.layers[key]
+  if(!layer)continue
+  for(let i=0;i<layer.length;i++){
+   const f=layer.feature(i)
+   if(f.type!==3)continue
+   // LAF is land. BRE and DAM are solid structures, not water.
+   if(key==='43_HydrographyPoly_5K'&&f.properties._symbol!==0)continue
+   if(key==='37_HydroPolygon_1K'&&f.properties._symbol===0)continue
+   const path=new Path2D()
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+   for(const ring of f.loadGeometry()){
+    for(let n=0;n<ring.length;n++){
+     const x=ring[n].x/f.extent,y=ring[n].y/f.extent
+     if(n)path.lineTo(x,y);else path.moveTo(x,y)
+     left=Math.min(x,left);right=Math.max(x,right);top=Math.min(y,top);bottom=Math.max(y,bottom)
+    }
+    path.closePath()
+   }
+   items.push({path,left,top,right,bottom,kind:kind==='road'&&f.properties._symbol<=1?'major':kind})
+  }
+ }
+ if(!items.length)throw Error('No supported features')
+ return items
+}
+function vectorParent(key){
+ let entry=vectorParents.get(key)
+ if(entry)return entry
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),18000)
+ entry={ctl,refs:0,pending:true}
+ entry.promise=Promise.all([
+  import(rootURL+'vector.js?v='+assets.vector),
+  fetch('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/vt/basemap/WGS84/tile/15/'+key+'.pbf',{signal:ctl.signal,referrerPolicy:'no-referrer'})
+  .then(r=>{if(!r.ok)throw Error('Vector HTTP');return r.arrayBuffer()})
+ ]).then(([mod,buf])=>{
+  if(buf.byteLength>8000000)throw Error('Large vector tile')
+  return unpackVector(mod.read(new Uint8Array(buf)))
+ }).catch(err=>{
+  if(vectorParents.get(key)===entry)vectorParents.delete(key)
+  throw err
+ }).finally(()=>{clearTimeout(timer);entry.pending=false})
+ vectorParents.set(key,entry)
+ return entry
+}
+function trimVectors(){
+ for(const [key,v] of vectorParents){
+  if(v.refs)continue
+  if(v.pending||vectorParents.size>5){vectorParents.delete(key);if(v.pending)v.ctl.abort()}
+ }
+}
+function drawVector(coords,items){
+ const n=2**(coords.z-15),a=coords.x%n,b=coords.y%n
+ const scale=Math.min(2,Math.ceil(devicePixelRatio||1)),size=256*scale
+ const el=document.createElement('canvas')
+ el.width=el.height=size
+ const c=el.getContext('2d'),ink=inks[document.documentElement.classList.contains('dark')?'dark':'light']
+ c.fillStyle=ink.land;c.fillRect(0,0,size,size)
+ c.setTransform(size*n,0,0,size*n,-a*size,-b*size)
+ c.lineJoin='round'
+ for(const f of items){
+  if(f.left*n>a+1.01||f.top*n>b+1.01||f.right*n<a-.01||f.bottom*n<b-.01)continue
+  c.fillStyle=ink[f.kind];c.fill(f.path,'evenodd')
+  if(f.kind==='water')continue
+  c.strokeStyle=['podium','building'].includes(f.kind)?ink.edge:ink.rim
+  c.lineWidth=.8/(256*n);c.stroke(f.path)
+ }
+ return el
+}
+function addVector(cell,coords,fallback){
+ const n=2**(coords.z-15),key=Math.floor(coords.y/n)+'/'+Math.floor(coords.x/n)
+ const parent=vectorParent(key)
+ parent.refs++
+ const j={kind:'base',coords,vector:true,parent}
+ cell.jobs.push(j);tileJobs.add(j)
+ parent.promise.then(items=>{
+  if(j.dead)return
+  cell.append(drawVector(coords,items))
+  j.ready=true;scheduleStatus()
+ }).catch(()=>{
+  if(j.dead)return
+  tileJobs.delete(j)
+  fallback(true);scheduleStatus()
+ })
+}
+const wantsVector=z=>z>=17&&['vector','hybrid'].includes(modeMap)
+
 const SurveyGrid=L.GridLayer.extend({
  createTile(coords){
   const cell=document.createElement('div')
   const suffix='/WGS84/'+tileKey(coords)+'.png'
-  cell.jobs=[requestImage('base',coords,provider+'basemap'+suffix,img=>{
+  cell.jobs=[]
+  const raster=backup=>{
+   const ground=requestImage('base',coords,provider+'basemap'+suffix,img=>{
    cell.append(img)
    cell.jobs.push(requestImage('label',coords,provider+'label/hk/tc'+suffix,label=>cell.append(label)))
-  })]
+   })
+   ground.backup=backup
+   cell.jobs.push(ground)
+  }
+  if(wantsVector(coords.z))addVector(cell,coords,raster)
+  else raster(false)
   scheduleStatus()
   return cell
  }
@@ -185,10 +308,11 @@ function updateBase(){
 }
 function chooseBase(value){
  modeMap=value
+ roads()
  try{localStorage.setItem('atlas.basemap',value)}catch{}
  detachSurvey();updateBase()
 }
-try{const m=localStorage.getItem('atlas.basemap');if(['simple','survey'].includes(m))modeMap=m}catch{}
+try{const m=localStorage.getItem('atlas.basemap');if(['simple','survey','vector','hybrid'].includes(m))modeMap=m}catch{}
 $('mapHint').onclick=()=>modeMap==='simple'?chooseBase('auto'):retryMissing()
 $('baseRetry').onclick=retryMissing
 $('baseToggle').onclick=()=>{
@@ -210,13 +334,16 @@ const routes=base.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds
 const fine=L.layerGroup().addTo(map),boundsLayer=L.layerGroup().addTo(map);
 map.createPane('extraRoads');map.getPane('extraRoads').style.zIndex=260;map.getPane('extraRoads').style.pointerEvents='none';
 const canvas=L.canvas({pane:'extraRoads',padding:.2});
-function roads(){if(map.getZoom()>=12)loadStreets();
+function roads(){
+ const hybrid=modeMap==='hybrid'&&map.getZoom()>=16.5
+ map.getPane('extraRoads').style.zIndex=hybrid?315:260
+ if(map.getZoom()>=12)loadStreets();
  fine.clearLayers();let z=map.getZoom();streets.setStyle({weight:z<12?1:z<14?2:4});mainRoad.setStyle({weight:z<12?1.8:z<14?3:5});
  if(z<12)return;
  let box=map.getBounds().pad(.2);
  for(let k of [0,1]){if(!k&&z<13)continue;
  let paths=routes.filter(a=>a.rail===k&&a.box.intersects(box)).map(a=>a.coords.map(([x,y])=>[y,x]));
- if(paths.length)L.polyline(paths,{renderer:canvas,interactive:false,color:k?'#7c8596':'#d7d9d4',weight:k?1.9:z<15?1.4:2.6,dashArray:k?'5 4':null}).addTo(fine)}
+ if(paths.length)L.polyline(paths,{renderer:canvas,interactive:false,color:k?'#7c8596':hybrid?'#a66b35':'#d7d9d4',weight:k?1.9:hybrid?1.8:z<15?1.4:2.6,dashArray:k?'5 4':hybrid?'3 4':null}).addTo(fine)}
 }
 function boundary(){
  boundsLayer.clearLayers();
@@ -267,7 +394,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.6　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.7　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4

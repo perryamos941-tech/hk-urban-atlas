@@ -174,3 +174,15 @@ main #mapHint:disabled{opacity:.94;pointer-events:none}
 main #baseRetry{display:block;color:var(--accent);margin-top:7px;padding:8px 4px}
 main #baseRetry[hidden],main:has(#side.open,#group:not([hidden]),#detail:not([hidden]),#basePanel:not([hidden])) #mapHint:not([hidden]){display:none}
 @media(max-width:850px){main #mapHint:not([hidden]){bottom:calc(124px + env(safe-area-inset-bottom))}}
+
+.leaflet-survey-pane .leaflet-tile>canvas{display:block;width:256px;height:256px;position:absolute;inset:0}
+main #basePanel{max-height:calc(100% - 160px);overflow:auto}
+#baseHelp,#baseState{display:block;font-size:12px;line-height:1.55;padding:5px 0}
+#baseState{color:var(--accent);border-top:1px solid var(--rim)}
+
+.dark #map.detailed.custom27 .label{color:#e4eff7;background:#132836db;text-shadow:none}
+main #basePanel{width:min(300px,calc(100% - 34px));top:78px;right:14px}
+main #basePanel select{font-size:15px;min-height:44px;border:1px solid var(--rim);padding:6px;border-radius:10px;color:var(--ink);background:var(--bg)}
+main #basePanel #baseClose{min-height:34px;min-width:34px}
+main #basePanel #baseHelp{color:var(--muted)}
+@media(max-width:760px){main #basePanel:not([hidden])~#mobile{display:none}main:has(#basePanel:not([hidden])) #tools{display:none}}

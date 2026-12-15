@@ -128,8 +128,15 @@ with sync_playwright() as pw:
   # Synthetic tiles only. No dependency on third-party uptime or bulk requests.
   faults={'logo':1,'label':1,'base':0}
   requests=[]
+  # Small synthetic vector fixture, one full-extent building over land.
+  import base64
+  vectorData=base64.b64decode('GkIKFTQzX0h5ZHJvZ3JhcGh5UG9seV81SxIXEgIAABgDIg8JAIBAGgD/P4BAAACAQA8aB19zeW1ib2wiAiABKIAgeAIaOwoOMjZfQnVpbGRpbmdfMUsSFxICAAAYAyIPCQCAQBoA/z+AQAAAgEAPGgdfc3ltYm9sIgIgACiAIHgC')
   def tile(route):
    u=route.request.url
+   if '/vt/' in u:
+    requests.append('pbf')
+    if faults.get('pbf'):return route.abort()
+    return route.fulfill(headers={'Access-Control-Allow-Origin':'*'},body=vectorData,content_type='application/octet-stream')
    kind='logo' if 'landsdlogo' in u else 'label' if '/label/' in u else 'base'
    requests.append(kind)
    if faults[kind]:
@@ -175,6 +182,25 @@ with sync_playwright() as pw:
   ev("map.setZoom(11,{animate:false});true")
   assert ev("!survey&&!activeTiles&&!tileJobs.size&&!visibleSurvey")
   print('PASS terrain recovery, network, manual retry and cleanup',w)
+  ev("map.setView([22.327595,114.140501],18,{animate:false});true")
+  for m in ('vector','hybrid'):
+   t.click('#mobile button:text-is("圖層")')
+   t.click('#baseToggle')
+   t.select_option('#baseMode',m)
+   t.wait_for_function(complete)
+   assert ev("document.querySelectorAll('.leaflet-survey-pane canvas').length>0 && !document.querySelector('.leaflet-survey-pane img')")
+   assert ev("map.getPane('extraRoads').style.zIndex")==('315' if m=='hybrid' else '260')
+   assert ev("localStorage.getItem('atlas.basemap')")==m
+  assert requests.count('pbf')==ev("new Set([...tileJobs].filter(j=>j.vector).map(j=>j.parent)).size")>0
+  ev("theme('dark')");t.wait_for_function(complete)
+  assert ev("document.querySelector('.leaflet-survey-pane canvas').getContext('2d').getImageData(32,32,1,1).data[0]===65")
+  faults['pbf']=True
+  ev("map.setView([22.437707,114.030117],18,{animate:false});true")
+  t.wait_for_function("document.querySelector('.leaflet-survey-pane img') && $('baseState').textContent.includes('沿用地形圖')")
+  assert ev("visibleSurvey")
+  ev("chooseBase('simple');theme('auto')")
+  assert ev("!survey&&!tileJobs.size&&!visibleSurvey")
+  print('PASS vector, hybrid, dark mode, sharing requests and fallback',w)
   assert not errors,errors
   print('PASS browser',w)
   c.close()

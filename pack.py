@@ -31,7 +31,7 @@ for r in p['meta']['north']:del r['geo']
 bundle=dict(p=p,map=m,licence=o['licence'],zones=read('zones'),journal=j)
 assert size(bundle)<=350000,'Initial data budget exceeded'
 put('start',bundle)
-for n in ['landmarks','vendor','plus','atlas','lookup','location','environment']:
+for n in ['landmarks','vector','vendor','plus','atlas','lookup','location','environment']:
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
