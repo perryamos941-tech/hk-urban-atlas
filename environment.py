@@ -34,7 +34,9 @@ def parse(k,f,today):
  r=dict(x=round(x,7),y=round(y,7))
  if k=='cnp':
   start,end=map(iso,a['VALIDITY'].split(' - '));issue=iso(a['ISSUE_ON'])
-  require(issue<=today and issue<=start<=end,'dates')
+  require(start<=end,'dates')
+  require(issue<=today,'futureIssue')
+  require(issue<=start,'lateIssue')
   id=a['PERMIT_NO'];require(re.fullmatch('[A-Z]{2}-[A-Z0-9-]+',id),'permit')
   kind=a['PERMIT_TYPE_CHIN'];require(kind in ('一般建築工程','撞擊式打樁工程'),'kind')
   en=text(a['SITE_ADDRESS_ENG']);title=text(a['SITE_ADDRESS_CHIN']) or en
@@ -59,7 +61,7 @@ def update(k,features,old,today):
  for f in features:
   try:r=parse(k,f,today)
   except (ValueError,TypeError,AttributeError) as exc:
-   bad[str(exc) if str(exc) in ('dates','coordinates','kind','text','permit') else 'schema']+=1;continue
+   bad[str(exc) if str(exc) in ('dates','lateIssue','futureIssue','coordinates','kind','text','permit') else 'schema']+=1;continue
   i=r['id'];require(i not in seen,'duplicate')
   v=prior.get(i,{})
   r['first']=v.get('first',today)
