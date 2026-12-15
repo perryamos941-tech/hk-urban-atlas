@@ -85,7 +85,7 @@ window.Poster41=(()=>{
    records.sort((a,b)=>a.order.localeCompare(b.order)||a.name.localeCompare(b.name))
    const permits=records.filter(r=>r.k!=='eia').length
    metric=records.length+' 筆'
-   stats=['工期或有效期符合 '+permits+' 筆'+(o.eia?'　環評另列 '+(records.length-permits)+' 筆':''),'按證號去重，多段列最早到期一段。日數按 '+t+' 計。']
+   stats=['工期或有效期符合 '+permits+' 筆'+(o.eia?'　環評另列 '+(records.length-permits)+' 筆':''),'按證號去重，列最早到期分段。基準日 '+t]
    const first=['permits','cnp','eia'].map(k=>records.find(r=>r.k===k)).filter(Boolean)
    detail=first.concat(records.filter(r=>!first.includes(r)))
    note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。'
@@ -202,16 +202,18 @@ window.Poster41=(()=>{
   c.restore()
   const ly=top+mapH
   box(0,ly,mapW,80,'#e2f0ec')
-  const groups=d.legend.slice(0,4)
-  if(d.legend.length>4)groups[3]=['其他',d.legend.slice(3).reduce((n,a)=>n+a[1],0),ink]
+  const categories=d.legend.filter(g=>g[2]!==colors.rail)
+  const groups=categories.slice(0,4)
+  if(categories.length>4)groups[3]=['其他',categories.slice(3).reduce((n,a)=>n+a[1],0),ink]
+  if(o.dev&&o.rail)groups.push(['另列鐵路',d.legend.at(-1)[1],colors.rail])
   const dx=(mapW-48)/Math.max(1,groups.length)
   groups.forEach(([s,n,color],i)=>{dot(42+i*dx,ly+40,10,color);txt(s+' '+n,62+i*dx,ly+50,dx-38,26)})
-  if(!network.length)txt('位置示意 · 街道底圖暫缺',32,top+40,380,22)
+  if(!network.length)txt(m>5000?'大範圍位置示意':'位置示意 · 街道底圖暫缺',32,top+40,380,22)
   const left=wide?1090:38,right=wide?W-40:W-36,body=wide?214:ly+121
   const qr=o.qr?wide?248:238:0,space=right-left-(wide?0:qr)
-  txt(d.subtitle,left,body,space,wide?30:28,green,700)
+  txt(d.subtitle,left,body,space,o.dev?28:26,green,700)
   const stats=o.layout==='map'?d.stats.slice(0,1):d.stats
-  stats.forEach((s,i)=>txt(s,left,body+44+i*38,space,wide?30:28,ink,i?500:700))
+  stats.forEach((s,i)=>txt(s,left,body+44+i*38,space,i?26:28,ink,i?500:700))
   const sy=body+stats.length*38+24
   if(o.layout!=='map'){
    const avail=(wide?H-344:1397)-sy
@@ -293,7 +295,7 @@ window.Poster41=(()=>{
     get('pages').hidden=d.detail.length<=4||o.layout==='map'
     get('prev').disabled=!page;get('next').disabled=(page+1)*4>=d.detail.length
     get('caption').value=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,d.subtitle,...d.stats,d.note,'HK Urban Atlas · '+d.t,o.qr?url:''].filter(Boolean).join('\n')
-    get('msg').textContent=d.metric+' · '+canvas.width+' × '+canvas.height+' · '+(net.length?'按圖放大':'街道暫缺，僅顯示位置')+(get('pages').hidden?'':' · 第 '+(page+1)+' 組')
+    get('msg').textContent=d.metric+' · '+canvas.width+' × '+canvas.height+' · '+(net.length?'按圖放大':m>5000?'大範圍位置示意':'街道暫缺，僅顯示位置')+(get('pages').hidden?'':' · 第 '+(page+1)+' 組')
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
     get('output').hidden=false
    }catch(err){
