@@ -133,7 +133,7 @@ function star(r){
 }
 function library(){
  let stars=Object.entries(model.stars).sort((a,b)=>a[1].group.localeCompare(b[1].group))
- panel('我的關注','<button onclick="ensureWorks().then(w=>w?.saved())">道路收藏</button><button onclick="Env.saved()">環境收藏</button><button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
+ panel('我的關注','<button onclick="window.Deck??=initDeck();ensureWorks().then(w=>w?.saved())">道路收藏</button><button onclick="Env.saved()">環境收藏</button><button onclick="readAll()">全部標記為已讀</button>歸入已讀後仍可按日期查閱。<div class="row"><h3>關注地區</h3><button onclick="editArea()">＋ 加入位置</button></div>'+
  (model.areas.map((a,i)=>{
  const rs=data.filter(r=>watchMatch(a,r)),news=rs.filter(r=>newFor(a,r).length),fresh=news.filter(r=>newFor(a,r).some(e=>e[2]==='new')).length
  return `<article><b>${esc(a.name)} · ${fmt(a.r)}</b><p>${rs.length} 項紀錄　新收錄 ${fresh}　變更 ${news.length-fresh}</p><button onclick="goArea(${i})">查看地圖</button>${news.length?'<button onclick="goArea('+i+',true)">查看動態</button>':''}<button onclick="editArea(${i})">編輯</button><button onclick="if(confirm('移除此範圍？')){model.areas.splice(${i},1);persist();library();Env.alerts()}">移除</button></article>`
@@ -296,7 +296,13 @@ async function finishPlus(){
  await loadLocal()
  if(!readLink())restore()
  if(onlyStars)render()
- initFast();Env.init();window.Deck=initDeck();updateBadge(true);$('boot').remove();performance.mark('atlas-ready')
+ initFast();Env.init();window.deckReady=true
+ let restoreLayers=false
+ try{restoreLayers=!!localStorage.getItem('atlas.layers.30')}catch{}
+ if(restoreLayers||location.hash||$('side').classList.contains('open'))window.Deck??=initDeck()
+ const mount=()=>{window.Deck??=initDeck()}
+ addEventListener('hashchange',mount,{once:true})
+ updateBadge(true);$('boot').remove();performance.mark('atlas-ready')
 }
 function updateBadge(show=false){
  const updates=data.filter(r=>eventsFor(r).length&&((model.stars[r.pid]&&newFor({},r).length)||model.areas.some(a=>watchMatch(a,r)&&newFor(a,r).length))).length
