@@ -32,3 +32,38 @@ from unittest.mock import patch
 for err in (subprocess.CalledProcessError(22,'curl'),subprocess.CalledProcessError(28,'curl'),b'{"error":{"code":429}}',b'{"error":{"code":403}}',b'{"error":{"code":500}}',b'bad'):
  with patch('subprocess.check_output',side_effect=[err,err,b'{"ok":true}'])as mock,patch('time.sleep'):
   assert request('https://example.org')=={'ok':True} and mock.call_count==3
+
+# Original Gazette text remains part of the stable identifier. Date keys
+# are derived when building public data, even on fallback snapshots.
+assert latest_notice('23 July 2021and 30 July 2021')=='2021-07-30'
+assert latest_notice('2 and 9 January 2026')=='2026-01-09'
+assert latest_notice('29 February 2024 and 22 February 2024')=='2024-02-29'
+assert latest_notice('2025年3月8日、2026-04-01')=='2026-04-01'
+assert latest_notice('31 February 2025')==latest_notice('not known')==''
+notice=dict(source='land_notice',notice='G.N. A',part='1',published='9 November 2018',g={})
+fresh=dict(notice,notice='G.N. B',published='5 June 2026 and 12 June 2026')
+rows=[notice,fresh]
+old=update({},['land_notice'],[rows],'2026-12-15')
+old['periods']['land_notice']=notice['published']
+new=update(old,['land_notice'],[rows],'2026-12-16')
+assert new['periods']['land_notice']=='2026-06-12' and old['rows']==new['rows'] and not new['events']
+assert source_period('land_sale',[{'sold':''},{'sold':'2026-09-01'}])=='2026-09-01'
+reject(lambda:update({},['land_notice'],[[dict(notice,published='?')]],'2026-12-16'))
+print('PASS Gazette date variants, preserved observations, sale dates')
+
+from rail_health import check_roads,HK
+friday=dt.datetime(2026,12,11,12,tzinfo=HK)
+def road_test(day,lag=0,checked='2026-12-11'):
+ clock=friday+dt.timedelta(days=day)
+ stamp=clock-dt.timedelta(hours=lag)
+ check_roads({'checked':checked},{'checked':stamp.isoformat()},clock)
+for day in range(8):road_test(day)
+reject(lambda:road_test(8))
+road_test(8,checked='2026-12-19')
+reject(lambda:road_test(0,checked='2026-12-12'))
+reject(lambda:road_test(0,lag=-1))
+reject(lambda:road_test(0,lag=24))
+with patch('builtins.print') as message:
+ road_test(0,lag=12)
+ assert message.call_count==1 and 'Closures' in message.call_args.args[0]
+print('PASS Friday refresh grace, old and future snapshots, separate closure age limits')

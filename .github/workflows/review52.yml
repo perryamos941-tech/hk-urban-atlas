@@ -1,0 +1,17 @@
+name: V0.5.2 review
+on:
+  push:
+    branches: [review/v052]
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 catalogue52.py
+      - run: python3 journal_test.py
+      - run: python3 -m pip install -r requirements.txt && python3 v04_test.py

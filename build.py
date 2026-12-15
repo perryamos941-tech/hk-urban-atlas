@@ -1,4 +1,5 @@
 from tracking import *
+from journal import de_site_id, bind_de_sites
 import facilities,datetime,subprocess,sys,os
 from pathlib import Path
 from shapely.geometry import box,mapping
@@ -63,8 +64,13 @@ def sources(k,raw,old,zones):
    elif k=='water':
     title=clean(p['PROJECT'].split(' / ')[-1]);phase={'UC':'build','C':'done'}[p['PROGRESS']]
    else:raise ValueError('unregistered')
-   if k!='rd':pid=k+'-'+digest(p['URL'] if k in ('walk','noise') else label if k=='ce' else [title,label])
-   if pid in results:pid+='-'+digest(g)
+   if k=='de':
+    # A repeated name at a separate site gets its own key, regardless of feed order.
+    # Duplicate name and geometry are ambiguous, so reject this source snapshot.
+    pid=de_site_id(clean(title),g)
+   elif k!='rd':
+    pid=k+'-'+digest(p['URL'] if k in ('walk','noise') else label if k=='ce' else [title,label])
+    if pid in results:pid+='-'+digest(g)
    require(pid not in results and title,'conflict')
    results[pid]=dict(pid=pid,title=clean(title),label=clean(label),phase=phase,category=k,period=period,flats=units,g=[g],districts=ds,aliases=alias)
  return results
@@ -158,6 +164,8 @@ def run():
      records.append(project(k,r))
     print(k,len(records)-before)
    chunk=records[start:]
+   # Restore public IDs before validating, fingerprinting or writing the snapshot.
+   if 'de' in group:bind_de_sites(previous['records'],chunk,states)
    for r in chunk:scrub(encode({n:v for n,v in r.items() if n not in ('g','url','pid')}))
    prior_active=[r for r in prev if r['origin'] in group and r['phase']!='stale']
    import integrity5

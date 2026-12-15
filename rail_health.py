@@ -4,9 +4,20 @@ import os,time
 base='https://perryamos941-tech.github.io/hk-urban-atlas/'
 def get(path):
  return subprocess.check_output(['curl','-fsS','--max-time','25','--retry','2',base+path])
+def check_roads(permits,closures,clock):
+ # Friday is the scheduled refresh day. Allow all of Friday for retries.
+ day=clock.astimezone(HK).date()
+ prior_friday=day-dt.timedelta(days=(day.weekday()-5)%7+1)
+ checked=dt.date.fromisoformat(permits['checked'])
+ check(prior_friday<=checked<=day,'permits outside Friday refresh window '+str(checked))
+ stamp=dt.datetime.fromisoformat(closures['checked'])
+ check(stamp.tzinfo is not None,'missing closures timezone')
+ age=(clock-stamp).total_seconds()/3600
+ check(0<=age<24,'closures stale or future '+str(stamp))
+ if age>=12:print('::warning::Closures last checked',stamp)
 def verify_live():
  html=get('?railcheck='+str(int(time.time()))).decode()
- check('V0.5.1-C' in html and 'rail-news' in html,'missing release')
+ check('V0.5.2' in html and 'rail-news' in html,'missing release')
  def asset(n):
   h=re.search('"'+n+r'"\s*:\s*"([0-9a-f]{64})"',html)[1]
   raw=get(n+'.json?v='+h)
@@ -30,11 +41,12 @@ def verify_live():
    if lag>1:print('::warning::Quarterly planning release pending',a['period'])
 
  env=asset('environment-meta');road=asset('permits')
+ check_roads(road,asset('closures'),now())
  records=main['records']
  check(len(records)>0 and len(set(r['pid'] for r in records))==len(records),'project count')
  check(all(r['g'] for r in records if r['phase'] not in ('done','stale','withdrawn')),'missing locations')
  print('Snapshot',main['meta']['checked'],len(records),'projects',road['total'],'permits')
- for date,days in [(main['meta']['checked'][:10],2),(road['checked'][:10],2),(env['cnp']['ok'][:10],3),(env['eia']['ok'][:10],10)]:
+ for date,days in [(main['meta']['checked'][:10],2),(env['cnp']['ok'][:10],3),(env['eia']['ok'][:10],10)]:
   check(0<=(now().date()-dt.date.fromisoformat(date)).days<days,'snapshot stale '+date)
  for key,source in main['meta']['sources'].items():
   if source['status']!='ok':print('::warning::Recorded fallback',key,source.get('ok'))
