@@ -82,6 +82,10 @@ def refresh(local=None):
     used.append((y,x));places.append([n,y,x,k,e])
   new=dict(stamp=stamp,date=stamp[:10],md5=expected,paths=roads,places=places,licence='© OpenStreetMap contributors · Geofabrik HK · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ https://www.openstreetmap.org/copyright')
   verify(new,old)
+  try:
+   import plan_osm
+   plan_osm.refresh(f,stamp)
+  except Exception as exc:print('::warning::Retained planning references',str(exc)[:80])
   print(stamp,len(roads),len(places))
   try:
    import rail_geo

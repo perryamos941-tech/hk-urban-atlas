@@ -59,7 +59,7 @@ jobs:
               echo "::warning::OSM update unavailable, retaining last verified road network"
             fi
           fi
-      - run: python pack.py && python audit04.py && python release04.py
+      - run: python pack.py && python planning_test.py && python audit04.py && python release04.py
         if: steps.release.outputs.publish == 'true'
       - run: |
           if [ -s mobility.json ]; then git add mobility.json construction.json; fi
@@ -67,7 +67,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add occupancy-check.json observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
+          git add planning.json planning-bd.json plan-osm.json occupancy-check.json observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3

@@ -24,6 +24,7 @@ function initDeck(){
  <section id="deck0"><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
  <div id="railMenu"></div>
+ <div id="plan44"><button type="button" id="planBrowse44" onclick="PlanEntry.go()">規劃申請及改劃　›</button><button type="button" id="planOn44" role="switch" aria-checked="false" onclick="PlanEntry.go('toggle')">參考地標</button></div>
  <button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button>
  <details id="sub30"><summary>個別發展類別</summary></details>
  <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
@@ -83,7 +84,7 @@ function initDeck(){
    el.setAttribute('aria-checked',v);el.lastElementChild.textContent=v==='mixed'?'−':v?'✓':''
   }
   $('all30').textContent=enabled.size===keys.length?'全部關閉':'全部開啟'
-  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())
+  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())+Number(!!window.Plan44?.active())
   const roads=$('xpOn').checked||$('tdOn').checked
   $('time30').hidden=$('direct30').hidden=!roads
   $('xpFrom').max=$('xpTo').value;$('xpTo').min=$('xpFrom').value
@@ -94,7 +95,7 @@ function initDeck(){
   $('auto30').setAttribute('aria-pressed',modeMap==='auto')
   $('appearance30').value=pref
   $('chips30').innerHTML=Object.keys(extras).filter(k=>$(k).checked).map(k=>'<button data-off="'+k+'">'+extras[k]+' ×</button>').join('')+(roads&&$('xpTime').selectedIndex>0?'<button data-off="time">'+esc($('xpTime').selectedOptions[0].text)+' ×</button>':'')
-  railEntry.chip();Footprints.sync();status()
+  railEntry.chip();Footprints.sync();window.Plan44?.chip();status()
  }
  function status(){
   $('direct30').textContent=window.Works?.enabled()?$('worksList').textContent+' ›':'載入工程…'
@@ -131,7 +132,7 @@ function initDeck(){
  areas[0].onclick=()=>{clearArea();zone.value='';boundary();home();render()}
  areas[1].onclick=()=>{clearArea();viewBox=map.getBounds();zone.value='';boundary();updateArea();render()}
  areas[2].onclick=()=>{hide();$('gps').click()}
- function reset(){Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;save();page(0)}
+ function reset(){window.Plan44?.clear();Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;save();page(0)}
  function clear(){for(const k of choices)$(k).value={label30:'normal',opacity30:'26',quality30:'auto'}[k];economical=lightDevice;reset()}
  try{
   const v=JSON.parse(localStorage.getItem(key))||{}

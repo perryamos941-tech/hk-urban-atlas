@@ -1,5 +1,15 @@
 # HK Urban Atlas · 香港未來發展地圖
 
+## V0.4.4 · 城規會申請及法定圖則
+
+選「圖層 → 規劃申請及改劃」，或搜尋「恆香」查看 A/YL/263 和 Y/YL/19。兩案的俗名和參考地標由本站核對，住宅改劃另參照[政府公告](https://www.info.gov.hk/gia/general/202604/10/P2026041000195p.htm)。未核實目前規劃許可效力、伙數或動工情況。關注儲存於本機，可在規劃清單按「我的關注」查看新決定。
+
+- 香港特別行政區政府、城市規劃委員會及屋宇署等擁有相關政府資料的知識產權。依 [DATA.GOV.HK 使用條款](https://data.gov.hk/tc/terms-and-conditions) 整理[規劃申請](https://data.gov.hk/tc-data/dataset/tpd-tpb1-planning-applications-considered-by-the-tpb)、法定圖則公告及[屋宇署月報](https://data.gov.hk/tc-data/dataset/hk-bd-opendata-monthly-digests)。本站獨立整理，非政府認可。每宗附來源，未使用 PDF、新聞全文及城規會 GIS 圖形。
+- 2019 年第一季起按申請編號合併第 12A、16、17 條已審議事件。2021 年第二及第三季第 16 條以同一來源試算表補齊。每日檢查最近已收錄季度及後續已完結季度 XML，失敗保留舊資料並重試。未審議個案、較早季度事後修訂及不同編號的後續申請未必能追蹤。圖則按圖號列出，沒有憑同區推定改劃獲批。
+- 地區與用途由本站推算。兩年前的許可及臨時批准列作待核實，沒有推定失效日期。屋宇署批圖、同意施工、動工、佔用許可證只作相同門牌資料，沒有據此判定同一工程。歷史申請獨立於發展總數及分享圖。
+- [獨立地標資料庫](https://perryamos941-tech.github.io/hk-urban-atlas/plan-points.json) 及 plan-osm.json © OpenStreetMap contributors，經 Geofabrik 提供，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 分享。每週核對，位置只供辨認地標。低縮放時只顯示部分地區摘要以免遮擋。未定位個案可搜尋，不參與距離計算。
+- 在乾淨工作目錄執行 `python pack.py && python planning_test.py && python audit04.py && python release04.py`。另備 Playwright 及 Chromium 後可執行 `python planning_browser.py`。
+
 ## V0.4.3 · 住宅入伙紙核對
 
 每日同步以屋宇署《資料月報》表 5.6 核對施工參考。只篩查 2023 年起、至少 10 伙、具可識別 OP 編號的住宅紀錄。入伙紙位置須嚴格落在小於約 1.5 公頃的圖形內。另以門牌街名完全吻合、座標在同一地盤內的座數位置，核對被地盤完全包含的樓宇。只隱藏有衝突的社群圖形，不能推論整個屋苑或分期發展均已落成。沒有按距離清空附近工程。其餘圖形仍有滯後風險。
