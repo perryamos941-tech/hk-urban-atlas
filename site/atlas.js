@@ -352,10 +352,11 @@ function updateBase(){
   else logoJob=requestImage('logo',null,logoURL,start,sourceLogo)
   survey.addTo(map)
   syncCredit()
- },100)
+ },wantsVector(map.getZoom())?16:55)
 }
 function chooseBase(value){
  modeMap=value
+ refineContext()
  roads()
  try{localStorage.setItem('atlas.basemap',value)}catch{}
  detachSurvey();updateBase()
@@ -478,7 +479,7 @@ function drawNetwork(){
   if(grade>0&&!economical)line(dark?'#172534':'#8396ab',weight+2.2)
   line(grade>0?(dark?'#ebf5ff':'#fff'):kind===1?(dark?'#dcc9f5':'#705678'):grade<0?(dark?'#c0ccde':'#5c6879'):hybrid?(dark?'#ffca81':'#9a6532'):kind===4?'#b4c7da':'#b6bec3',weight,grade<0?'4 4':kind===1?'6 3':kind===2&&!grade?'3 3':null)
  }
- if(performance.now()-start>65)economical=true
+ if(performance.now()-start>65&&window.Deck?.quality()!=='fine')economical=true
 }
 window.addEventListener('online',()=>{if(roadKey==='failed')roads()})
 
@@ -504,11 +505,27 @@ function borderSwitch(){edge=!edge;$('borders').setAttribute('aria-pressed',edge
 zone.onchange=()=>{clearArea();closeD();boundary();render();if(zone.value){map.fitBounds(L.geoJSON(base.zones[zone.value]).getBounds(),{paddingTopLeft:[10,66],paddingBottomRight:[30,mob()?120:25],animate:false})}else home();if(mob())hide()};
 
 const places=[['元朗',22.447,114.026],['屯門',22.39,113.97],['上水',22.506,114.126],['大埔',22.452,114.167],['西貢',22.384,114.273],['荃灣',22.371,114.116],['沙田',22.384,114.191],['九龍',22.327,114.18],['香港島',22.258,114.184],['大嶼山',22.249,113.951],['東涌',22.292,113.943],['南丫島',22.205,114.127],['大鵬灣',22.49,114.345,1],['大嶼海峽',22.313,114.014,1],['天水圍',22.458,113.998,2],['洪水橋',22.43,113.994,2],['將軍澳',22.312,114.26,2],['中環',22.281,114.156,2],['尖沙咀',22.298,114.173,2],['粉嶺',22.493,114.142,2],['馬鞍山',22.425,114.231,2],['錦田',22.44,114.067,2],['深水埗',22.33,114.162,2],['赤鱲角',22.31,113.916,2]];
-setTimeout(()=>asset('context').then(v=>{
- base.text=v.text
- landLayer.clearLayers().addData(v.land).bringToBack()
- paint()
-}).catch(()=>{}),1600)
+// Keep the fallback shorelines, but avoid swapping the full layer during panning.
+let contextTask,contextData,contextTimer
+function refineContext(){
+ clearTimeout(contextTimer)
+ if(contextData===true)return
+ contextTimer=setTimeout(async()=>{
+  try{
+   if(!contextData)contextData=await (contextTask??=asset('context'))
+   if(contextData===true)return
+   base.text=contextData.text
+   if(!visibleSurvey||map.getZoom()<14){
+    landLayer.clearLayers().addData(contextData.land).bringToBack()
+    contextData=true
+   }
+   if(!visibleSurvey||map.getZoom()<14)paint()
+  }catch{contextTask=null}
+ },2200)
+}
+map.on('movestart',()=>clearTimeout(contextTimer))
+map.on('moveend',refineContext)
+refineContext()
 const day=meta.checked.slice(0,10).replaceAll('-','.')
 const norm=s=>toCN(String(s||'').normalize('NFKC').replaceAll('峯','峰')).toLowerCase().replace(/[\s,，.、·/()（）-]/g,'')
 Object.assign(cats,{sale:['預售樓花','#007877']})
@@ -550,7 +567,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.9　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.10　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -656,7 +673,7 @@ function inArea(g){
  }
  return g.type==='LineString'?path(c):g.type==='MultiLineString'&&c.some(path)
 }
-function areaList(){
+function areaList(){window.Works?.dismiss();
  if(window.Works?.enabled())window.Works.update()
  if(anchor&&radiusM){q.value='';tab(1);$('results').scrollTop=0}
  else withinView()
@@ -773,7 +790,7 @@ function showCluster(cl,unique){reviewOnly=false;
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))}
 function dot(r){return glyph(r.category,tint(r))+cats[r.category][0]}
-function closeD(){fan?.clearLayers();map.getContainer().classList.remove("selected");group.hidden=true;detail.hidden=true;hilite.clearLayers();focusId=null}
+function closeD(){window.Works?.dismiss();fan?.clearLayers();map.getContainer().classList.remove("selected");group.hidden=true;detail.hidden=true;hilite.clearLayers();focusId=null}
 // Quick categories narrow the result list only. Map filters stay intact.
 const quickGroups={
  '全部':()=>true,
@@ -789,7 +806,7 @@ function setQuick(key){
  quickKey=key;limit=80;render();$('results').scrollTop=0
 }
 function hide(){$('side').classList.remove('open');q.blur()}
-function tab(i,keep=false){if(!i||!$('side').classList.contains('open')||keep)quickKey='全部';
+function tab(i,keep=false){if(!i&&!keep){if(window.deckReady&&!window.Deck)window.Deck=initDeck();window.Deck?.page(0)}if(!i||!$('side').classList.contains('open')||keep)quickKey='全部';
  if(!$('side').classList.contains('open'))$(i?'results':'form').scrollTop=0
  $('basePanel').hidden=true;if(!keep){reviewOnly=false;near=null;rail=false}mode=i;closeD();$('side').classList.add('open');render()}
 function railOnly(){salesFilter.value='';q.value='';reviewOnly=false;rail=true;near=null;tab(1,true)}
@@ -821,7 +838,7 @@ function drawNorth(move=false){
 }
 north.onchange=()=>drawNorth(north.checked&&!mob())
 region.onchange=()=>drawNorth(true)
-function reset(){window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
+function reset(){window.Deck?.reset();window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
 const siteLayer=L.layerGroup().addTo(map)
 const ongoing=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning'],closed=['withdrawn','rejected','revoked']
 function applyPhase(r){
@@ -947,13 +964,13 @@ function restore(){
  colour(!!v.byStage)
  }catch{}
 }
-function defaults(){
+function defaults(){window.Deck?.clear();
  ready=false;clearTimeout(saveTimer);try{localStorage.removeItem(storeKey)}catch{}
  chooseBase("auto");reset();if(edge)borderSwitch();colour(false);if(mob())map.setView([22.36,114.123],10.25,{animate:false})
  ready=true
 }
 
-function render(){
+function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
  keep()
  let term=norm(q.value),tokens=q.value.trim().split(/\s+/).map(norm).filter(Boolean);if(term==='tko'){term=norm('將軍澳');tokens=[term]}
  $('planTools').hidden=scopeMode!=='planning'
@@ -966,7 +983,7 @@ function render(){
  $('consentNote').textContent='按預售紀錄計算，包含不同期數及資助出售房屋。選回工程地圖即可退出。'
  phase.disabled=!!sk;for(const el of document.querySelectorAll('.chips button'))el.disabled=!!sk
  let rows=data.filter(r=>relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(!ft.value||r.facilities[ft.value])))&&(!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))&&(!(viewBox||radiusM)||(r.site?inArea(r.site):r.g.some(inArea))));
- matches=rows.filter(r=>sk||enabled.has(r.category)||r.category==='rail');shown=matches.filter(r=>r.g.length&&!territoryPlan(r));
+ matches=rows.filter(r=>sk||enabled.has(r.category));shown=matches.filter(r=>r.g.length&&!territoryPlan(r));
  $('facNote').textContent=matches.length+' 項相關工程 · '+shown.length+' 項已定位。包括改建及擴建，點選項目可查看辨識依據。'
  $('planCount').textContent=matches.length+' 項 · '+matches.filter(r=>r.application?.open).length+' 項於快照日徵詢意見'
  let holds=matches.filter(r=>r.reason);
@@ -992,7 +1009,7 @@ function render(){
   quick.onclick=e=>{if(e.target.tagName==='BUTTON'){q.blur();setQuick(e.target.textContent)}}
   a=a.filter(quickGroups[quickKey])
  }
- $('showAtlas').textContent='查看地圖'
+ $('showAtlas').textContent='完成 · 查看地圖'
  $('showAtlas').hidden=!!mode
  $('findAtlas').querySelector('span').textContent=q.value.trim()||'搜尋地點或發展項目'
  $('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'發展項目':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>未找到項目。請縮短關鍵字或重設篩選。</p>');
@@ -1017,7 +1034,7 @@ function extraInfo(r){
  if(r.category==='water')return '<div class="note">顯示計劃涉及的範圍，實際工地可能只佔部分地區。</div>'
  return ''
 }
-function pick(r,zoom){remember(q.value);detail.classList.remove('expanded');
+function pick(r,zoom){window.Works?.dismiss();remember(q.value);detail.classList.remove('expanded');
  hide();closeD();focusId=r.pid;map.getContainer().classList.add('selected');
  let n=r.g.reduce((s,g)=>s+(g.type==='MultiPoint'?g.coordinates.length:1),0),type=territoryPlan(r)?'大型計劃範圍':r.category==='sale'?'官方預售位置':r.category==='water'?'官方工程範圍':r.category==='mall'?(n?'屋邨概約位置':'未上圖'):!n?'待核實走線':r.category==='rd'?'官方工程走線':'代表位置 · '+n+' 處';
  function stat(k,v){return '<div class="row"><small>'+k+'</small><b>'+esc(v)+'</b></div>'}

@@ -44,7 +44,7 @@ with sync_playwright() as pw:
   p.wait_for_function("document.getElementById('worksList').textContent.includes('目前畫面') && !$('worksStatus').textContent.includes('未能')")
   print('list',width,p.inner_text('#worksList'),p.inner_text('#worksStatus'))
   assert p.evaluate("!$('worksList').textContent.includes('准許證 0 張')")
-  p.click('#worksList');p.locator('[data-xp]').first.click()
+  p.click('#direct30');p.locator('[data-xp]').first.click()
   p.click('#workCnp');p.wait_for_function("document.getElementById('workCnpList').innerText.includes('100 米')")
   p.click('#workZoom')
   p.evaluate("tab(0);$('roadPanel').open=true;true")
@@ -56,7 +56,7 @@ with sync_playwright() as pw:
   p.check('#tdOn')
   p.wait_for_function("$('worksList').textContent.includes('封線 1 項')")
   p.uncheck('#tdOn');p.unroute('https://resource.data.one.gov.hk/**');p.check('#tdOn')
-  p.wait_for_function("!$('worksRetry').hidden")
+  p.click('#filters30');p.wait_for_function("!$('worksRetry').hidden")
   p.evaluate('reset()');assert not p.is_checked('#xpOn') and not p.is_checked('#tdOn')
   sample="GkIKFTQzX0h5ZHJvZ3JhcGh5UG9seV81SxIXEgIAABgDIg8JAIBAGgD/P4BAAACAQA8aB19zeW1ib2wiAiABKIAgeAIaOwoOMjZfQnVpbGRpbmdfMUsSFxICAAAYAyIPCQCAQBoA/z+AQAAAgEAPGgdfc3ltYm9sIgIgACiAIHgC"
   for off in (False,True):

@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     assert t.locator('#results .listitem').count()
   t.click('#drawerClose')
   t.click('#mobile button:text-is("圖層")')
-  assert t.is_visible('#mapOptions') and t.is_visible('#showAtlas')
+  assert t.is_visible('#cityGrid') and t.is_visible('#showAtlas')
   t.click('#showAtlas')
   t.click('#findAtlas')
   t.fill('#q','HAVA');t.locator('.placeItem').first.click()
@@ -71,7 +71,7 @@ with sync_playwright() as pw:
     if(!$('eRetry').hidden)return false
   }$('eC').checked=$('eE').checked=true;await Env.refresh();return !!document.querySelector('.epDot')}""")
   print('PASS 50 real layer changes')
-  t.check('#eOld')
+  t.click('#filters30');t.check('#eOld');t.click('#filter')
   t.wait_for_timeout(150)
   print('HAVA environment',t.inner_text('#eRows'))
   ev("share()");shared=t.input_value('#linkText');t.click('#workspace header button')
@@ -91,9 +91,9 @@ with sync_playwright() as pw:
    t.click('#workspace [data-env]');t.click('#epGo');assert ev('map.getZoom()')==17
    ev('tab(0)')
   else:t.click('#workspace header button')
-  t.check('#ePile');t.select_option('#eTime','7');t.uncheck('#ePile')
+  t.click('#filters30');t.check('#ePile');t.select_option('#eTime','7');t.uncheck('#ePile');t.click('#filter')
   t.uncheck('#eC');t.uncheck('#eE')
-  ev('clearArea();render()')
+  ev('clearArea();render()');t.click('#filters30')
   t.select_option('#epYear','custom')
   t.fill('#epFrom','2027');t.fill('#epTo','2027');t.press('#epTo','Tab')
   assert ev("shown.length&&shown.every(r=>r.origin!=='de'&&Env.years(r)[0]<=2027&&Env.years(r)[1]>=2027)")
@@ -188,7 +188,7 @@ with sync_playwright() as pw:
   ev("map.setView([22.327595,114.140501],18,{animate:false});true")
   for m in ('vector','hybrid'):
    t.click('#mobile button:text-is("圖層")')
-   t.click('#baseToggle')
+   t.click('#maps30');t.click('#baseToggle')
    t.select_option('#baseMode',m)
    t.wait_for_function(complete)
    assert ev("document.querySelectorAll('.leaflet-survey-pane canvas').length>0 && !document.querySelector('.leaflet-survey-pane img')")
