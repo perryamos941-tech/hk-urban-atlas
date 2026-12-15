@@ -19,4 +19,4 @@
 #post41 #zoom41{width:100%;padding:0;border:0}
 #post41 #zoom41[aria-expanded=true]{overflow:auto;max-height:62vh}
 #post41 #zoom41[aria-expanded=true] img{width:760px;max-height:none;max-width:none}
-#post41 :is(button,select,input,a){margin:0} #post41 #zoom41{display:block} #post41 #list41{overflow-wrap:anywhere}
+#workspace #post41 :is(button,select,input,a){margin:0} #post41 #zoom41{display:block} #post41 #list41{overflow-wrap:anywhere}

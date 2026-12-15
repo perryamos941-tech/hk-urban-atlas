@@ -62,9 +62,36 @@ with sync_playwright() as pw:
  print('PASS PNG, QR, Web Share and fallback')
  p.set_viewport_size(dict(width=390,height=844))
  p.click('#work41');download()
+ from pyproj import Transformer,Geod
+ from shapely.ops import transform
+ from datetime import date,timedelta
+ from functools import lru_cache
+ project=Transformer.from_crs(4326,2326,always_xy=True).transform
+ geod=Geod(a=6371000,b=6371000)
+ x,y=114.063414,22.434647
+ center=Point(project(x,y))
+ @lru_cache(None)
+ def parts(key):return dict(json.load(open('dist/'+key+'.json')))
+ near=[]
+ for k in ['permits','eia','cnp']:
+  ds=json.load(open('dist/'+k+'.json'))
+  for r in ds.get('groups',ds.get('rows')):
+   if k=='permits':
+    if not any(center.distance(transform(project,shape(g)))<=1000 for g in parts(r['part'])[r['key']]):continue
+   elif r.get('wide') or r.get('missing') or geod.inv(x,y,r['x'],r['y'])[2]>1000:continue
+   near.append((k,r))
+ def verify_dates(t):
+  today=date.fromisoformat(ev('currentHK()'))
+  last=(today+timedelta(days={'now':0,'end':7,'custom':29}.get(t,int(t)-1 if t.isdigit() else 0))).isoformat()
+  first=today.isoformat()
+  want={r.get('reg') or r['id'] for k,r in near if k=='eia' or (r['start']<=last and r['end']>=first and (t!='end' or r['start']<=first and r['end']<=last))}
+  actual=ev("""Array.from($('list41').querySelectorAll('b'),e=>e.textContent.split('　')[0])""")
+  assert set(actual)==want and len(actual)==len(want),(t,set(actual)^want)
+  print('PASS',t,len(want))
+ verify_dates('now')
  for t in ['7','30','90','end','custom']:
   p.select_option('#time41',t);ready()
-  assert ev("parseInt($('msg41').textContent)===$('list41').children.length")
+  verify_dates(t)
  p.fill('#b41','2001-02-03');p.locator('#b41').blur()
  p.wait_for_selector('#retry41')
  p.uncheck('#permits41');p.uncheck('#cnp41');ready()
@@ -96,6 +123,6 @@ with sync_playwright() as pw:
    }return samples
   }""",a[i:i+20])
  print('PASS 500 draws',min(result)[0],max(result)[0],'p95 ms without tiles/encoding',sorted(t for n,t in result)[474])
- p.goto(link);p.wait_for_function("anchor?.[0]==='錦上路站'&&radiusM===1000")
+ p.goto('about:blank');p.goto(link);p.wait_for_function("anchor?.[0]==='錦上路站'&&radiusM===1000")
  assert not errors,errors
  b.close()
