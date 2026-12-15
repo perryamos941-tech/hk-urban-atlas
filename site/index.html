@@ -1,4 +1,27 @@
-<!doctype html><html lang="zh-HK"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HK Urban Atlas · 香港未來發展地圖</title>
+<!doctype html><html lang="zh-HK"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HK Urban Atlas · 香港未來發展地圖</title><script>
+const assets=/*ASSETS*/{},rootURL=new URL('./',location.href).href
+async function getAsset(n,v,root,signal){
+ let url=root+n+'.json?v='+v[n],cache
+ try{cache=await caches.open('atlas-data-23')}catch{}
+ for(let pass=0;pass<2;pass++){
+ try{
+ const hit=pass?null:await cache?.match(url)
+ const r=hit||await fetch(url,{cache:pass?'reload':'default',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(16000)]):AbortSignal.timeout(16000)})
+ if(!r.ok)throw Error(n)
+ const buf=await r.arrayBuffer()
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),x=>x.toString(16).padStart(2,'0')).join('')
+ if(hash!==v[n])throw Error('舊版本')
+ const obj=JSON.parse(new TextDecoder().decode(buf))
+ if(!hit&&cache)void (async()=>{try{await cache.put(url,new Response(buf));for(const req of await cache.keys())if(req.url.startsWith(root+n+'.json?')&&req.url!==url)await cache.delete(req)}catch{}})()
+ return obj
+ }catch(err){if(pass||signal?.aborted)throw err}
+ }
+}
+function fail(){const el=document.getElementById('boot');if(el)el.innerHTML='未能載入地圖，請檢查網絡。 <button onclick="location.reload()">重試</button>'}
+const asset=n=>getAsset(n,assets,rootURL)
+const initialData=asset('start')
+initialData.catch(()=>{})
+</script>
 <style>/* required styles */
 
 .leaflet-pane,
@@ -764,28 +787,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 </script>
 <script src="vendor.js"></script><script src="plus.js"></script><script src="location.js"></script><script src="environment.js"></script><div id="boot" role="status" style="position:fixed;z-index:10000;top:45%;left:50%;transform:translateX(-50%);padding:16px;background:white;border-radius:10px">正在載入香港地圖…</div><script>
 
-const assets=/*ASSETS*/{},rootURL=new URL('./',location.href).href
-async function getAsset(n,v,root,signal){
- let url=root+n+'.json?v='+v[n],cache
- try{cache=await caches.open('atlas-data-23')}catch{}
- for(let pass=0;pass<2;pass++){
- try{
- const hit=pass?null:await cache?.match(url)
- const r=hit||await fetch(url,{cache:pass?'reload':'default',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(16000)]):AbortSignal.timeout(16000)})
- if(!r.ok)throw Error(n)
- const buf=await r.arrayBuffer()
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),x=>x.toString(16).padStart(2,'0')).join('')
- if(hash!==v[n])throw Error('舊版本')
- const obj=JSON.parse(new TextDecoder().decode(buf))
- if(!hit&&cache)try{await cache.put(url,new Response(buf));for(const req of await cache.keys())if(req.url.startsWith(root+n+'.json?')&&req.url!==url)await cache.delete(req)}catch{}
- return obj
- }catch(err){if(pass||signal?.aborted)throw err}
- }
-}
-function fail(){const el=document.getElementById('boot');if(el)el.innerHTML='未能載入地圖，請檢查網絡。 <button onclick="location.reload()">重試</button>'}
-const asset=n=>getAsset(n,assets,rootURL)
 const prel=document.createElement('link');prel.rel='preload';prel.as='script';prel.href='atlas.js?v='+assets.atlas;document.head.appendChild(prel)
-asset('start').then(({p,map,zones,journal:j})=>{
+initialData.then(({p,map,zones,journal:j})=>{
 if(j.checked!==p.meta.checked)throw Error()
 for(let r of p.records){const pol=p.meta.policies[r.origin];r.url=pol.url;r.publisher=pol.provider}
 window.journal=j
