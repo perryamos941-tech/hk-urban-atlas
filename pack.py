@@ -51,7 +51,7 @@ if OUT.exists():
  del tiles,snap
 put('names',dict(places=o['places'],licence=o['licence']))
 put('context',dict(land=m['land'],text=m['text'],licence=read('osm')['licence']))
-m['land']=[mapping(shape(g).simplify(.00065,preserve_topology=True)) for g in m['land']]
+m['land']=[mapping(shape(g).simplify(.0011,preserve_topology=True)) for g in m['land']]
 m['text']=[t for t in m['text'] if t[3]<=10]
 
 for k in ('minor','park'):m[k]=[]
