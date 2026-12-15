@@ -567,7 +567,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.10　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.11　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -790,7 +790,7 @@ function showCluster(cl,unique){reviewOnly=false;
 }
 function esc(v){return String(v??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))}
 function dot(r){return glyph(r.category,tint(r))+cats[r.category][0]}
-function closeD(){window.Works?.dismiss();fan?.clearLayers();map.getContainer().classList.remove("selected");group.hidden=true;detail.hidden=true;hilite.clearLayers();focusId=null}
+function closeD(){window.Rail?.close();window.Works?.dismiss();fan?.clearLayers();map.getContainer().classList.remove("selected");group.hidden=true;detail.hidden=true;hilite.clearLayers();focusId=null}
 // Quick categories narrow the result list only. Map filters stay intact.
 const quickGroups={
  '全部':()=>true,
@@ -838,7 +838,7 @@ function drawNorth(move=false){
 }
 north.onchange=()=>drawNorth(north.checked&&!mob())
 region.onchange=()=>drawNorth(true)
-function reset(){window.Deck?.reset();window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
+function reset(){window.Rail?.reset();window.Deck?.reset();window.Works?.reset();Env.reset();resetPlus();$('timing').value='';if(typeof byStage!=='undefined'){byStage=false;$('kind').setAttribute('aria-pressed','true');$('stage').setAttribute('aria-pressed','false')}$('consentType').value='';north.checked=false;region.value='';drawNorth();clearArea();$('advanced').open=false;$('sites').checked=true;$('precision').value='';$('duration').value='regular';scopeMode='all';ft.value='';zone.value='';boundary();q.value='';phase.value='active';enabled=new Set(keys);tab(0);home()}
 const siteLayer=L.layerGroup().addTo(map)
 const ongoing=['consult','waiting','issued','ended','cancelled','unknown','pending','deferred','appeal','rezoning'],closed=['withdrawn','rejected','revoked']
 function applyPhase(r){
@@ -1018,6 +1018,7 @@ function render(){if($('side').classList.contains('open')&&!mode)window.Deck?.sy
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
  lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
  for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
+ if(window.railEntry)railEntry.render(term)
  if(window.Works?.enabled()&&(radiusM||viewBox)){
   const btn=document.createElement('button');btn.className='related';btn.id='localWorks'
   btn.textContent=$('worksList').textContent;btn.onclick=()=>Works.list();$('results').prepend(btn)

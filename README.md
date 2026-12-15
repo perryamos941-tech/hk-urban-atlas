@@ -1,6 +1,15 @@
 # HK Urban Atlas · 香港未來發展地圖
 
-V0.3 Beta 2D.10 公開測試版。只提供已接入的政府工程及房屋資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單、預售及未定位鐵路計劃。簡化底圖及地名為 2026 年 12 月 14 日快照。
+V0.3 Beta 2D.11 公開測試版。提供已接入的政府工程、房屋及未來鐵路資料。規劃及批圖不代表動工。工程配對、分類及設施辨識為本站推算。不同部門可分開記錄同一工程，數目為地圖項目數。資料不涵蓋全港工程、城規會申請、商場名單及預售。簡化底圖及地名為 2026 年 12 月 14 日快照。
+
+## 2D.11 未來鐵路
+
+- A　首批收錄 18 個項目或分期，12 個有參考位置。依路政署及政府公報整理，逐項附來源。研究項目預設隱藏。竣工、結構工程及投入服務年份分開列明。鐵路不加入一般發展項目總數。
+- B　圖層 → 未來鐵路 → 路線及車站。可直接搜尋凹頭站，查看附近 1 公里工程、分享及本機收藏。距離為直線估算，附近工程不表示隸屬該鐵路。
+- C　每三小時排程檢查[政府新聞公報](https://www.info.gov.hk/gia/rss/general_zh.xml)，時間按香港時間 00:37 起計。只處理可辨認的標題，按公報網址去重，保留歷史。新項目需符合命名和事件規則，遇多線、分段、預告及不確定日期保守處理。RSS 有限，錯過的公報、正文及 PDF 未必涵蓋。每週跟隨道路資料更新 OSM，未確認位置不畫線。來源異常沿用上次快照。每日另查公開資料雜湊及時效，異常會在 GitHub Actions 標示，排程依賴 GitHub 運作。
+- [OSM 參考幾何下載](https://perryamos941-tech.github.io/hk-urban-atlas/rail-osm.json) 由 Geofabrik 香港摘錄整理，© OpenStreetMap contributors，[ODbL 1.0](https://www.openstreetmap.org/copyright)。位置、站名及走線可不完整，並非政府定線。公報資料權利屬香港特別行政區政府及相關機構。
+- 測試可執行 `python rail_checks.py`。打包後執行 `python rail_test.py` 測試瀏覽器，部署後以 `python rail_health.py` 核對公開檔案。
+
 
 ## Beta 2D.7 · 地圖操作
 
@@ -94,7 +103,7 @@ export function read(bytes){return new VectorTile(new Pbf(bytes))}
 - [運輸署臨時封路通告](https://www.td.gov.hk/datagovhk_tis/traffic-notices/Notices_on_Temporary_Road_Closure.xml) 預定香港時間每日 00、06、12、18 時的第 37 分同步，排程可能延遲。同步失敗保留舊快照。主要道路封線在用家開啟圖層時另外讀取，涵蓋範圍有限。
 - 底圖繼續使用 Leaflet 及 Canvas。分級切割路網，另行載入區域索引和可見範圍圖形。以 python works.py 同步，python pack.py 打包，再以 python works_test.py、python acceptance.py 及 python map_test.py 測試。需要 Playwright 和 Chrome 或 Chromium。
 
-## Beta 2D.10 · 圖層及工程查詢
+## Beta 2D.11 · 圖層及工程查詢
 
 - 點選「圖層」直接切換城市發展、道路及環境資料。部分開啟以減號表示。「個別發展類別」保留詳細選項。只有已收錄的發展類別才有開關。
 - 「篩選」可選地區、工期、發展階段和資料變更。先開啟「道路維修」再選多個工程類別。「底圖」提供風格示意圖、着色、標籤密度、填色及畫質控制。

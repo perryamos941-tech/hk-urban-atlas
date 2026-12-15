@@ -15,6 +15,10 @@ with sync_playwright() as pw:
    assert page.evaluate("typeof Env==='object' && !!assets.cnp && !!assets.eia && !!document.querySelector('#epLayers')")
    page.evaluate("document.getElementById('eC').checked=document.getElementById('eE').checked=true;Env.refresh()")
    assert page.evaluate("!document.getElementById('eStatus').textContent.includes('未能')")
+   page.evaluate("location.hash='rail=nol.0'")
+   page.wait_for_selector('#railAround',timeout=15000)
+   assert page.evaluate("!!document.querySelector('#railCard [data-rstop]') && !!assets['rail-osm']")
+   print('PASS public rail',page.inner_text('#railCard h2'))
    print('PASS public' ,page.evaluate("[meta.checked,shown.length,gazette.length,performance.getEntriesByName('atlas-ready')[0].startTime]"))
    break
   except Exception:

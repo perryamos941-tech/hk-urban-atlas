@@ -78,6 +78,11 @@ def refresh(local=None):
   new=dict(stamp=stamp,date=stamp[:10],md5=expected,paths=roads,places=places,licence='© OpenStreetMap contributors · Geofabrik HK · ODbL 1.0 https://opendatacommons.org/licenses/odbl/1-0/ https://www.openstreetmap.org/copyright')
   verify(new,old)
   print(stamp,len(roads),len(places))
+  try:
+   import rail_geo
+   rail_geo.refresh(f,stamp)
+  except Exception as exc:
+   print('::warning::Rail geometry retained',str(exc)[:120])
   tmpfile=OUT.with_suffix('.tmp')
   tmpfile.write_text(json.dumps(new,ensure_ascii=False,separators=(',',':')))
   tmpfile.replace(OUT)
