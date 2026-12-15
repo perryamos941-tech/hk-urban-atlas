@@ -15,3 +15,32 @@ jobs:
       - run: python3 catalogue52.py
       - run: python3 journal_test.py
       - run: python3 -m pip install -r requirements.txt && python3 v04_test.py
+      - name: Inspect published formats and verify historical XML completeness
+        run: |
+          python3 - <<'PY'
+          import catalogue52 as c, json, subprocess, collections, xml.etree.ElementTree as et
+          url='https://data.gov.hk/tc-data/api/3/action/package_show?id='+c.DATASETS['apps']
+          data=json.loads(subprocess.check_output(['curl','-fsS','--max-time','25',url]))
+          print('Official formats',collections.Counter(r.get('format') for r in data['result']['resources']))
+          series=c.parse('apps',data)
+          for q in ('20212','20213','20262'):
+           assert q in series
+           blob=subprocess.check_output(['curl','-fsS','--max-time','25',c.endpoint('apps',q)])
+           print('Quarter',q,[(sec,len(et.fromstring(blob).findall('S'+sec+'/Application'))) for sec in ['16','12A','17']])
+          PY
+      - run: python3 landmark52_test.py && python3 landmarks.py --refresh && python3 verify.py
+  geography:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r requirements.txt osmium==4.4.0
+      - run: python3 -u mobility.py
+      - run: |
+          python3 - <<'PY'
+          import json
+          rows=json.load(open("mobility.json"))["places"]
+          print("Factory name lookup",sum("恆香餅廠" in (r[0]+r[-1]).replace("恒","恆") for r in rows if r[3]=="工廠地標"))
+          PY
