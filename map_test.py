@@ -37,7 +37,7 @@ with sync_playwright() as pw:
  print('Top 3',100-len(miss),miss)
  ready="visibleSurvey&&tileJobs.size>2&&[...tileJobs].every(j=>j.ready)&&!roadLoads.size&&routes.some(x=>x.kind&&x.box.intersects(map.getBounds()))"
  count=0
- for rep in range(3):
+ for rep in range(6):
   for pt in places:
    for m in ['survey','vector','hybrid']:
     p.evaluate("([pt,m])=>{chooseBase(m);map.setView(pt,18,{animate:false})}",[pt,m])
@@ -47,10 +47,10 @@ with sync_playwright() as pw:
   print('Layer loads',count)
  for mode in ['survey','vector','hybrid']:
   p.evaluate('m=>chooseBase(m)',mode)
-  for i in range(4):
+  for i in range(8):
    p.evaluate("()=>{for(let i=0;i<85;i++)map.setZoom(17+i%4,{animate:false});map.setZoom(18,{animate:false})}")
    p.wait_for_function(ready)
    assert p.evaluate('!pendingTiles.length&&!activeTiles')
-  print('zoom 340',mode)
+  print('zoom 680',mode)
  assert not errors,errors
  assert len(miss)<=5
