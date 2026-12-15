@@ -186,3 +186,10 @@ main #basePanel select{font-size:15px;min-height:44px;border:1px solid var(--rim
 main #basePanel #baseClose{min-height:34px;min-width:34px}
 main #basePanel #baseHelp{color:var(--muted)}
 @media(max-width:760px){main #basePanel:not([hidden])~#mobile{display:none}main:has(#basePanel:not([hidden])) #tools{display:none}}
+
+#map .label.street{transform:translate(-50%,-50%) rotate(var(--bearing,0deg));font-size:12px;font-weight:600;letter-spacing:.04em}
+#map.custom27 .label.building{font-size:11px;letter-spacing:.02em}
+.dark #map.custom27 .label.station{color:#ffe2a9}
+.dark #map.custom27 .label.street{color:#e6f5ff;background:#152b3dc9;border-radius:3px}
+.dark #map.custom27 .label.estateLabel{color:#bdeedc}
+@media(prefers-reduced-motion:reduce){.leaflet-zoom-animated,.leaflet-fade-anim .leaflet-tile{transition:none!important}}

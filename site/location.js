@@ -5,8 +5,8 @@ function loadStreets(){
  asset('streets').then(v=>{
   parks.addData(v.park).addTo(map);streets.bringToFront();mainRoad.bringToFront()
   streets.addData(v.minor)
-  routes.push(...v.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds(coords.map(([x,y])=>[y,x]))})))
-  roads()
+  overviewRoutes.push(...v.extra.map(([rail,...coords])=>({rail,coords,box:L.latLngBounds(coords.map(([x,y])=>[y,x]))})))
+  if(!base.roadDate||map.getZoom()<15){routes.length=0;routes.push(...overviewRoutes);roads()}
  }).catch(()=>{streetLoad=false;alertText('部分街道未載入，移動地圖可重試')})
 }
 function startLookup(){
@@ -81,6 +81,7 @@ function initFast(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(watchId!==null||$('gps').textContent==='…')){stopFix()}})
  addEventListener('pagehide',stopFix)
  q.addEventListener('focus',startLookup)
- setTimeout(startLookup,350)
+ setTimeout(()=>{if(map.getZoom()>=12&&base.roadDate&&!navigator.connection?.saveData)loadStreets()},5000)
+ setTimeout(()=>window.requestIdleCallback?requestIdleCallback(startLookup,{timeout:1200}):startLookup(),2200)
  navigator.serviceWorker?.register('./sw.js').catch(()=>{})
 }

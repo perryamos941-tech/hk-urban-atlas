@@ -30,7 +30,17 @@ jobs:
         run: python build.py
       - run: python environment.py
       - run: python verify.py
+      - name: Refresh OSM on first use and weekly (keep verified snapshot on failure)
+        if: github.event.schedule != '37 10 * * *'
+        run: |
+          if [ ! -s mobility.json ] || [ "$(date -u +%u)" = 7 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if ! (python -m pip install osmium==4.4.0 && timeout 360 python mobility.py); then
+              echo "::warning::OSM update unavailable, retaining last verified road network"
+            fi
+          fi
       - run: python pack.py
+      - run: |
+          if [ -s mobility.json ]; then git add mobility.json; fi
       - name: Save verified public history before deployment
         run: |
           git config user.name "github-actions[bot]"

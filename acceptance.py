@@ -162,9 +162,12 @@ with sync_playwright() as pw:
   ev("window.dispatchEvent(new Event('online'));true")
   t.wait_for_function(complete)
   assert requests.count('base')==prev+1
+  # A new viewport prevents Chromium reusing a previously decoded image and
+  # bypassing the simulated provider. Check for a real failed base request.
   faults['base']=1000
-  ev("map.setView([22.327595,114.140501],18,{animate:false});true")
+  ev("map.setView([22.281701,114.158919],18,{animate:false});true")
   t.wait_for_function("!visibleSurvey&&activeTiles===0&&!$('mapHint').hidden&&!$('mapHint').disabled")
+  assert faults['base']<1000 and ev("[...tileJobs].some(j=>j.kind==='base'&&j.errors)")
   faults['base']=0
   t.click('#mapHint')
   t.wait_for_function(complete)
