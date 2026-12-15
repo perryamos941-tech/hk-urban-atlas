@@ -110,7 +110,7 @@ function chooseBase(value){
 try{const m=localStorage.getItem('atlas.basemap');if(['simple','survey'].includes(m))modeMap=m}catch{}
 $('baseToggle').onclick=()=>{
  if(unavailable){chooseBase(modeMap);return}
- $('basePanel').hidden=!$('basePanel').hidden
+ hide();$('basePanel').hidden=!$('basePanel').hidden
 }
 $('baseClose').onclick=()=>{$('basePanel').hidden=true}
 $('baseMode').onchange=e=>{chooseBase(e.target.value);$('basePanel').hidden=true}
@@ -181,7 +181,11 @@ function sourceRow([k,v]){
 $('health').innerHTML='<b>公開測試版 · 香港時間 '+esc(meta.checked.slice(0,16).replace('T',' '))+'</b><p>按資料來源查閱官方目錄。不同資料集的更新周期各異。</p>'+Object.entries(meta.policies).map(([k,p])=>'<div class="srcrow"><a href="'+esc(p.url)+'" target="_blank" rel="noopener">'+esc(p.provider)+' · '+esc(p.name)+' ↗</a>　'+(k==='north'?meta.north.length:k==='los'?data.filter(r=>r.openSpace).length:data.filter(r=>r.origin===k).length)+' 項<small style="display:block">'+esc(meta.sources[k]?.status==='fallback'?'同步失敗 · 沿用上次資料':'最近成功')+'　'+esc((meta.sources[k]?.ok||meta.checked).slice(0,16).replace('T',' '))+'</small></div>').join('')
 
 
-$('edition').textContent='V0.3 Beta 2D.4　 /　'+day
+if(late||failed.length){
+ $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
+ $('atlasState').classList.add('delayed')
+}
+$('edition').textContent='V0.3 Beta 2D.5　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -233,7 +237,7 @@ let searchIndex=makeIndex();function makeIndex(){return data.map((r,i)=>{
 })}
 function placeList(term){return (term&&!searchReady?'<small>地點索引載入中…</small>':'')+placeRows(term)}
 function updateArea(){
- let holder=$('nearby');holder.hidden=!anchor&&!viewBox
+ $('areaList').querySelector('span').textContent=anchor&&radiusM?'附近':'此區';let holder=$('nearby');holder.hidden=!anchor&&!viewBox
  holder.innerHTML='<div class="row"><b>'+esc(viewBox?'指定地圖範圍':anchor?.[0])+'</b><button aria-label="清除位置" onclick="clearArea();render()">×</button></div>'+(anchor?'<div class="actions"><button onclick="editArea()">＋ 關注</button><button onclick="share(\'point\')">分享地點</button></div><div class="radii">'+[0,...radii].map(n=>'<button aria-pressed="'+(radiusM===n)+'" onclick="around('+n+')">'+(n===0?'不限':n<1000?n+' m':n/1000+' km')+'</button>').join('')+'</div>':'')
 }
 function clearArea(){stopFix();anchor=null;radiusM=0;viewBox=null;pinLayer.clearLayers();updateArea()}
@@ -287,7 +291,11 @@ function inArea(g){
  }
  return g.type==='LineString'?path(c):g.type==='MultiLineString'&&c.some(path)
 }
-function withinView(){clearArea();closeD();viewBox=map.getBounds();q.value='';zone.value='';boundary();updateArea();rail=reviewOnly=false;near=null;mode=1;render();if(mob())tab(1)}
+function areaList(){
+ if(anchor&&radiusM){q.value='';tab(1);$('results').scrollTop=0}
+ else withinView()
+}
+function withinView(){clearArea();closeD();viewBox=map.getBounds();q.value='';zone.value='';boundary();updateArea();rail=reviewOnly=false;near=null;tab(1)}
 function proof(r){
  if(!r.facilities)return ''
  return '<section class="proof"><b>民生設施 · 辨識依據</b>'+Object.entries(r.facilities).map(([k,[field,word]])=>'<div><strong>'+esc(k)+'</strong><small>'+esc(field)+'　「'+esc(word)+'」</small></div>').join('')+'<p>包括新建、改建及擴建。用途按官方文字整理，未確認開放日期或服務名額。</p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">核對官方來源 ↗</a></section>'
@@ -396,8 +404,24 @@ function showCluster(cl,unique){reviewOnly=false;
 function esc(v){return String(v??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))}
 function dot(r){return glyph(r.category,tint(r))+cats[r.category][0]}
 function closeD(){fan?.clearLayers();map.getContainer().classList.remove("selected");group.hidden=true;detail.hidden=true;hilite.clearLayers();focusId=null}
-function hide(){$('side').classList.remove('open');if(mob())q.blur()}
-function tab(i,keep=false){if(!keep){reviewOnly=false;near=null;rail=false}mode=i;closeD();$('side').classList.add('open');render()}
+// Quick categories narrow the result list only. Map filters stay intact.
+const quickGroups={
+ '全部':()=>true,
+ '房屋':r=>['ha','ho','de'].includes(r.category)||!!Env.housing(r),
+ '交通':r=>['rd','rail','walk'].includes(r.category),
+ '民生':r=>Object.keys(r.facilities||{}).length>0,
+ '安老':r=>!!r.facilities?.['安老院舍'],
+ '規劃':r=>!!r.case
+}
+let quickKey='全部'
+function openSearch(){tab(1);$('results').scrollTop=0;q.focus();q.select()}
+function setQuick(key){
+ quickKey=key;limit=80;render();$('results').scrollTop=0
+}
+function hide(){$('side').classList.remove('open');q.blur()}
+function tab(i,keep=false){if(!i||!$('side').classList.contains('open')||keep)quickKey='全部';
+ if(!$('side').classList.contains('open'))$(i?'results':'form').scrollTop=0
+ $('basePanel').hidden=true;if(!keep){reviewOnly=false;near=null;rail=false}mode=i;closeD();$('side').classList.add('open');render()}
 function railOnly(){salesFilter.value='';q.value='';reviewOnly=false;rail=true;near=null;tab(1,true)}
 let scopeMode='all',reviewOnly=false;
 const ft=$('ft');
@@ -588,6 +612,16 @@ function render(){
  }
  if(scopeMode==='planning')a.sort((x,y)=>Number(!!y.application?.open)-Number(!!x.application?.open)||(x.application?.deadline||'z').localeCompare(y.application?.deadline||'z'));if(term){const rank=r=>norm(r.title)===term?2:+norm(r.title).startsWith(term);a.sort((r,s)=>rank(s)-rank(r))}
  if(radiusM&&anchor&&!term&&!near){let ds=new Map(a.map(r=>[r,distance(r,anchor[1],anchor[2])]));a.sort((x,y)=>ds.get(x)-ds.get(y))}
+ const quick=$('quick')
+ quick.hidden=!mode||!!sk||!!near||rail||reviewOnly
+ if(!quick.hidden){
+  quick.innerHTML=Object.keys(quickGroups).map(k=>'<button aria-pressed="'+(k===quickKey)+'">'+k+'</button>').join('')
+  quick.onclick=e=>{if(e.target.tagName==='BUTTON'){q.blur();setQuick(e.target.textContent)}}
+  a=a.filter(quickGroups[quickKey])
+ }
+ $('showAtlas').textContent='查看地圖'
+ $('showAtlas').hidden=!!mode
+ $('findAtlas').querySelector('span').textContent=q.value.trim()||'搜尋地點或發展項目'
  $('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'發展項目':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>未找到項目。請縮短關鍵字或重設篩選。</p>');
  if(term&&!sk&&!zone.value&&!radiusM&&!viewBox&&scopeMode!=='amenity'){const num=Object.keys(meta.decisions).find(x=>norm(x)===term);if(num)$('results').insertAdjacentHTML('afterbegin','<div id="quarterBox">'+esc(num)+decisionsHTML(meta.decisions[num])+'</div>')}
  if(a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
@@ -618,6 +652,7 @@ function pick(r,zoom){remember(q.value);detail.classList.remove('expanded');
  else map.panInside(box.getCenter(),{paddingTopLeft:[25,65],paddingBottomRight:pad,animate:false})
  }}
 beginPlus()
-map.on('moveend',()=>{roads();paint()});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'){hide();closeD()}};render();
+
+map.on('moveend',()=>{roads();paint()});map.on('dragstart',()=>{group.hidden=true});roads();map.on('click',()=>{hide();closeD()});document.onkeydown=e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){hide();closeD();$('findAtlas').focus()}};render();
 map.on('moveend',updateBase);updateBase();ready=true;map.on('moveend',keep);document.addEventListener('change',keep);$('borders').addEventListener('click',keep);window.addEventListener('pagehide',saveNow)
 finishPlus().catch(e=>{console.error(e);fail()})
