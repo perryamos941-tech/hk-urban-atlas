@@ -26,3 +26,7 @@
 #clues5 .pair44{grid-template-columns:repeat(2,minmax(0,1fr));display:grid}
 #district32 .dhead small.age5{color:#69410a;background:#fff3d7;margin:3px 0;font-weight:600}
 #district32 .dhead #near44{color:#075e53;background:#edf8f6}
+
+.verify51 a{display:flex;align-items:center;justify-content:center;font-weight:650;color:var(--accent);min-height:44px}
+.p44 .pair44>*{min-width:0}
+.p44 .age5{display:block;margin-top:8px}

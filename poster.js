@@ -63,8 +63,7 @@ window.Poster41=(()=>{
    }
    if(!detail.length)detail=records.slice()
    sources.push('發展 '+meta.checked.slice(0,10))
-   note=(ctx.plans?'另有規劃地標 '+ctx.plans.n+' 宗（'+ctx.plans.period+'，未定位另計）':'規劃申請未計入')+' · 年期為預測，鐵路另列'
-   if(ctx.plans?.ids?.length)detail.push({name:'規劃參考 · 不計入發展總數',sub:ctx.plans.ids.join('、')+' · 只供辨認地標，效力需另核',c:blue})
+   note='不含規劃地標及未定位申請。年期為預測，鐵路另列。'
   }else{
    title='工程影響圖'
    subtitle=o.permits||o.cnp?modes[o.time]+'　·　'+period.x+(period.y===period.x?'':' 至 '+period.y):'環評登記紀錄 · 包括歷史資料'
