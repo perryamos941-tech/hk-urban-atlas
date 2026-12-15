@@ -246,5 +246,5 @@ const Env=(()=>{
   await refresh()
   if(a[7]){el('eYear').value=a[5];if(el('eYear').selectedIndex<0)el('eYear').selectedIndex=0;update()}
  }
- return {shareFilters,applyFilters,init,pass,update,reset,refresh,summary,list,related,saved,alerts,years,housing,state}
+ return {open,shareFilters,applyFilters,init,pass,update,reset,refresh,summary,list,related,saved,alerts,years,housing,state}
 })()
