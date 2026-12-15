@@ -25,91 +25,173 @@ const sourceLogo=new Image(28,28)
 sourceLogo.alt='地政總署';sourceLogo.referrerPolicy='no-referrer'
 const badge=L.control({position:'bottomright'})
 badge.onAdd=()=>{const a=L.DomUtil.create('a','surveyCredit');a.href='https://mapapiportal.hkmapservice.gov.hk/disclaimer';a.target='_blank';a.rel='noopener';a.append(sourceLogo,'© Map from Lands Department');return a}
-let modeMap='auto',survey=null,visibleSurvey=false,unavailable=false,requestTimer,stalled,revision=0
-const pendingTiles=[]
-let activeTiles=0
-function pump(){
- while(activeTiles<6&&pendingTiles.length){
-  const job=pendingTiles.shift()
-  if(job.id!==revision||job.el.cancelled)continue
-  activeTiles++
-  let finished=false
-  const finish=err=>{
-   if(finished)return
-   finished=true;activeTiles--
-   if(job.id===revision&&!job.el.cancelled)job.done(err,job.el)
-   pump()
-  }
-  job.el.stopLoading=()=>finish(null);job.el.onload=()=>finish(null);job.el.onerror=()=>finish(new Error('tile unavailable'))
-  job.el.src=job.url
- }
+let modeMap='auto',survey=null,visibleSurvey=false,requestTimer,statusFrame
+const tileJobs=new Set(),pendingTiles=[]
+let activeTiles=0,logoJob=null
+const logoURL='https://api.hkmapservice.gov.hk/mapapi/landsdlogo.jpg'
+const tileKey=({x,y,z})=>z+'/'+x+'/'+y
+// Keep the local sketch under the transparent grid. Each cell owns its
+// imagery and label requests; a missing label never invalidates terrain.
+function scheduleStatus(){
+ if(!statusFrame)statusFrame=requestAnimationFrame(()=>{statusFrame=0;syncCredit()})
 }
-const SurveyLayer=L.TileLayer.extend({
- createTile(coords,done){
-  const el=document.createElement('img')
-  el.referrerPolicy='no-referrer';el.alt='';el.setAttribute('role','presentation')
-  pendingTiles.push({el,id:revision,url:this.getTileUrl(coords),done})
-  queueMicrotask(pump)
-  return el
- }
-})
 function syncCredit(){
+ const level=Math.round(map.getZoom()),covered=new Set()
+ let drawn=0,loading=0,badBase=0,badLabel=0,canRetry=false
+ for(const j of tileJobs){
+  if(j.coords&&j.coords.z!==level)continue
+  if(j.ready){
+   if(j.kind==='base')drawn++
+   if(j.kind==='label')covered.add(tileKey(j.coords))
+  }else if(j.errors){
+   if(j.kind==='label')badLabel++
+   else badBase++
+   if(!j.running&&!j.queued)canRetry=true
+  }else loading++
+ }
+ if(logoJob&&!logoJob.ready){drawn=0;covered.clear()}
+ visibleSurvey=drawn>0
+ map.getContainer().classList.toggle('detailed',visibleSurvey)
+ labels.eachLayer(marker=>{
+  const el=marker.getElement()
+  if(!el)return
+  const pos=map.project(marker.getLatLng(),level).divideBy(256).floor()
+  el.style.visibility=covered.has(level+'/'+pos.x+'/'+pos.y)?'hidden':''
+ })
+ let text='',hint=''
+ if(modeMap==='simple'){
+  text='簡化底圖'
+  if(level>=14)hint='簡圖 · 切換詳細地圖'
+ }else if(!survey)text='放大至街區會自動顯示詳細底圖'
+ else if(badBase||badLabel){
+  text=badBase?(drawn?'部分區域沿用簡圖':'詳細底圖暫未能載入'):'部分地名沿用本機資料'
+  hint=(badBase?(drawn?'部分簡圖':'簡圖'):'地名未齊')+(canRetry?' · 重試':' · 載入中')
+ }else if(loading){
+  text=drawn?'正在補充地圖及地名':'正在載入詳細底圖'
+  if(!drawn)hint='載入詳細底圖…'
+ }else text='地政總署地形圖 · 繁體標籤'
  $('baseMode').value=modeMap
  $('baseToggle').setAttribute('aria-pressed',String(visibleSurvey))
- $('baseState').textContent=unavailable?'詳細底圖暫未能載入，已使用簡圖。':visibleSurvey?'地政總署地形圖 · 繁體標籤':survey?'正在載入詳細底圖…':modeMap==='simple'?'簡化底圖':'放大至街區會自動顯示詳細底圖'
- $('baseToggle').textContent=unavailable?'重試':'底圖'
+ $('baseState').textContent=text
+ $('mapHint').hidden=!hint
+ $('mapHint').textContent=hint
+ $('mapHint').disabled=!canRetry&&modeMap!=='simple'
+ $('baseRetry').hidden=!canRetry
 }
-function showSurvey(on){
- detailPane.style.visibility=on?'visible':'hidden'
- sketchPane.style.visibility=map.getPane('extraRoads').style.visibility=on?'hidden':'visible'
- if(on!==visibleSurvey){
-  visibleSurvey=on;map.getContainer().classList.toggle("detailed",on)
-  if(on){badge.addTo(map);map.removeLayer(labels)}else{badge.remove();labels.addTo(map)}
+function queueTile(j){
+ if(j.dead||j.queued||j.running||j.ready)return
+ clearTimeout(j.retry)
+ j.queued=true
+ pendingTiles.push(j)
+ queueMicrotask(pump)
+}
+function pump(){
+ while(activeTiles<5&&pendingTiles.length){
+  const logo=pendingTiles.findIndex(j=>j.kind==='logo')
+  if(logo<0&&logoJob?.errors&&!logoJob.ready)return
+  const priority=logo>=0?logo:pendingTiles.findIndex(j=>j.kind!=='label')
+  const [j]=pendingTiles.splice(priority<0?0:priority,1)
+  j.queued=false
+  if(j.dead)continue
+  const img=j.img
+  activeTiles++;j.running=true
+  const finish=ok=>{
+   if(!j.running)return
+   clearTimeout(j.timeout)
+   img.onload=img.onerror=null
+   j.running=false;activeTiles--
+   if(!ok)img.removeAttribute('src')
+   if(!j.dead){
+    if(ok){
+     j.ready=true
+     j.apply(img)
+    }else{
+     j.errors++
+     // One initial attempt, then short, medium and long backoff.
+     const delay=[1500,6000,24000][j.errors-1]
+     if(delay&&navigator.onLine)j.retry=setTimeout(()=>queueTile(j),delay+Math.random()*500)
+    }
+    scheduleStatus()
+   }
+   queueMicrotask(pump)
+  }
+  j.cancel=()=>finish(false)
+  img.onload=()=>finish(true)
+  img.onerror=()=>finish(false)
+  j.timeout=setTimeout(j.cancel,14000)
+  img.src=j.url
  }
- syncCredit()
 }
+function requestImage(kind,coords,url,apply,img=new Image()){
+ img.alt=kind==='logo'?'地政總署':''
+ img.referrerPolicy='no-referrer'
+ const j={kind,coords,url,img,apply,errors:0}
+ tileJobs.add(j);queueTile(j)
+ return j
+}
+function cancelImage(j){
+ j.dead=true;clearTimeout(j.retry)
+ if(j.queued){const n=pendingTiles.indexOf(j);if(n>=0)pendingTiles.splice(n,1)}
+ if(j.running)j.cancel()
+ tileJobs.delete(j)
+}
+function retryMissing(){
+ for(const j of tileJobs)if(j.errors&&!j.ready&&!j.running&&!j.queued){
+  j.errors=0;queueTile(j)
+ }
+ scheduleStatus()
+}
+window.addEventListener('online',retryMissing)
+const SurveyGrid=L.GridLayer.extend({
+ createTile(coords){
+  const cell=document.createElement('div')
+  const suffix='/WGS84/'+tileKey(coords)+'.png'
+  cell.jobs=[requestImage('base',coords,provider+'basemap'+suffix,img=>{
+   cell.append(img)
+   cell.jobs.push(requestImage('label',coords,provider+'label/hk/tc'+suffix,label=>cell.append(label)))
+  })]
+  scheduleStatus()
+  return cell
+ }
+})
 function detachSurvey(){
- clearTimeout(stalled);clearTimeout(requestTimer);revision++
+ clearTimeout(requestTimer)
  pendingTiles.length=0
- if(survey)for(const layer of survey)layer.off('load tileerror').remove()
- survey=null;showSurvey(false)
-}
-function failSurvey(){
- unavailable=true;detachSurvey()
-}
-function tryShow(){
- if(!survey||!sourceLogo.naturalWidth||survey[0].isLoading())return
- if(survey[1].isLoading()){showSurvey(true);return}
- clearTimeout(stalled);showSurvey(true)
+ if(survey)survey.remove()
+ for(const j of tileJobs)cancelImage(j)
+ survey=logoJob=null
+ detailPane.style.opacity='0'
+ badge.remove()
+ syncCredit()
 }
 function updateBase(){
  clearTimeout(requestTimer)
- const z=map.getZoom()
- if(unavailable||modeMap==='simple'||z<(modeMap==='auto'?14:10)){detachSurvey();return}
- if(survey){if(survey.some(l=>l.isLoading())){clearTimeout(stalled);stalled=setTimeout(failSurvey,42000)}return}
+ if(modeMap==='simple'||map.getZoom()<(modeMap==='auto'?14:10)){detachSurvey();return}
+ if(survey){scheduleStatus();return}
  requestTimer=setTimeout(()=>{
-  if(!sourceLogo.naturalWidth){
-   sourceLogo.onload=tryShow;sourceLogo.onerror=()=>{if(survey)failSurvey()}
-   sourceLogo.src='https://api.hkmapservice.gov.hk/mapapi/landsdlogo.jpg'
+  survey=new SurveyGrid({pane:'survey',minZoom:10,maxZoom:20,noWrap:true,keepBuffer:0,
+   updateWhenIdle:true,updateWhenZooming:false,bounds:[[22.12,113.8],[22.58,114.47]]})
+  survey.on('tileunload',e=>{e.tile.jobs.forEach(cancelImage);scheduleStatus()})
+  detailPane.style.opacity='0'
+  const start=()=>{
+   badge.addTo(map)
+   detailPane.style.opacity='1'
   }
-  const id=++revision
-  survey=['basemap','label/hk/tc'].map((name,i)=>new SurveyLayer(provider+name+'/WGS84/{z}/{x}/{y}.png',{
-   pane:'survey',minZoom:10,maxZoom:20,zIndex:i+1,noWrap:true,keepBuffer:1,updateWhenIdle:true,updateWhenZooming:false,
-   bounds:[[22.12,113.8],[22.58,114.47]]
-  }).on('tileunload',e=>{e.tile.cancelled=true;queueMicrotask(()=>e.tile.stopLoading?.())}).on('tileerror',()=>{if(id===revision)failSurvey()}))
-  for(const layer of survey)layer.addTo(map)
-  for(const layer of survey)layer.on('load',tryShow)
-  stalled=setTimeout(failSurvey,42000);syncCredit();tryShow()
- },240)
+  if(sourceLogo.naturalWidth)start()
+  else logoJob=requestImage('logo',null,logoURL,start,sourceLogo)
+  survey.addTo(map)
+  syncCredit()
+ },180)
 }
 function chooseBase(value){
- modeMap=value;unavailable=false
+ modeMap=value
  try{localStorage.setItem('atlas.basemap',value)}catch{}
  detachSurvey();updateBase()
 }
 try{const m=localStorage.getItem('atlas.basemap');if(['simple','survey'].includes(m))modeMap=m}catch{}
+$('mapHint').onclick=()=>modeMap==='simple'?chooseBase('auto'):retryMissing()
+$('baseRetry').onclick=retryMissing
 $('baseToggle').onclick=()=>{
- if(unavailable){chooseBase(modeMap);return}
  hide();$('basePanel').hidden=!$('basePanel').hidden
 }
 $('baseClose').onclick=()=>{$('basePanel').hidden=true}
@@ -185,7 +267,7 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
-$('edition').textContent='V0.3 Beta 2D.5　 /　'+day
+$('edition').textContent='V0.3 Beta 2D.6　 /　'+day
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)
 let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
@@ -393,7 +475,7 @@ function paint(){showSites();
  {let el=m.getElement().firstElementChild;el.style.background='radial-gradient(closest-side,#153b4b 75%,transparent 78%),conic-gradient('+stripes+')'}
  }
  m.on('click',()=>{if(unique.length===1)pick(unique[0],false);else if(map.getZoom()<17)map.setView(cl.ll,Math.min(17,map.getZoom()+2),{animate:false});else spread(cl,unique)})
- }labelPlaces()
+ }labelPlaces();if(survey)scheduleStatus()
 }
 function showCluster(cl,unique){reviewOnly=false;
  unique.sort((a,b)=>(a.lot||a.title).localeCompare(b.lot||b.title,'zh-HK',{numeric:true})||(a.part||'').localeCompare(b.part||'','zh-HK',{numeric:true})||(b.event||'').localeCompare(a.event||''))

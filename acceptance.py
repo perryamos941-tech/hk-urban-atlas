@@ -125,6 +125,56 @@ with sync_playwright() as pw:
     paint();shown=prev;const elapsed=performance.now()-t;paint();return elapsed}"""))
   ev("Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(ok,bad){bad({code:3})}}});locateMe()")
   assert '逾時' in t.inner_text('#notice')
+  # Synthetic tiles only. No dependency on third-party uptime or bulk requests.
+  faults={'logo':1,'label':1,'base':0}
+  requests=[]
+  def tile(route):
+   u=route.request.url
+   kind='logo' if 'landsdlogo' in u else 'label' if '/label/' in u else 'base'
+   requests.append(kind)
+   if faults[kind]:
+    faults[kind]-=1
+    return route.abort()
+   colour={'base':'#ece4dc','label':'transparent','logo':'green'}[kind]
+   route.fulfill(content_type='image/svg+xml',body=f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="{colour}"/></svg>')
+  t.route('https://*.hkmapservice.gov.hk/**',tile)
+  ev("chooseBase('auto');map.setView([22.327595,114.140501],18,{animate:false});true")
+  t.wait_for_function("logoJob?.errors===1")
+  assert ev("!visibleSurvey&&detailPane.style.opacity==='0'") and not t.locator('.surveyCredit').count()
+  t.wait_for_function("visibleSurvey&&[...tileJobs].some(j=>j.kind==='label'&&j.errors===1)")
+  assert t.locator('.surveyCredit').is_visible()
+  assert ev("document.querySelectorAll('.leaflet-survey-pane img').length>0")
+  complete="survey&&visibleSurvey&&tileJobs.size>2&&[...tileJobs].every(j=>j.ready)"
+  t.wait_for_function(complete)
+  assert requests.count('logo')==2 and requests.count('label')==requests.count('base')+1
+  print('PASS independent label recovery',w,len(requests))
+  faults['base']=1
+  ev("map.setView([22.437707,114.030117],18,{animate:false});true")
+  t.wait_for_function("visibleSurvey&&[...tileJobs].some(j=>j.kind==='base'&&j.errors===1)&&activeTiles===0")
+  prev=requests.count('base')
+  ev("window.dispatchEvent(new Event('online'));true")
+  t.wait_for_function(complete)
+  assert requests.count('base')==prev+1
+  faults['base']=1000
+  ev("map.setView([22.327595,114.140501],18,{animate:false});true")
+  t.wait_for_function("!visibleSurvey&&activeTiles===0&&!$('mapHint').hidden&&!$('mapHint').disabled")
+  faults['base']=0
+  t.click('#mapHint')
+  t.wait_for_function(complete)
+  t.wait_for_timeout(250)
+  assert ev("""()=>{const el=document.querySelector('.leaflet-survey-pane img');return el.naturalWidth>0&&el.getBoundingClientRect().width>=255&&getComputedStyle(el).visibility==='visible'}""")
+  ev("chooseBase('simple')")
+  assert ev("!survey&&!activeTiles&&!tileJobs.size&&!visibleSurvey")
+  t.click('#mapHint')
+  t.wait_for_function(complete)
+  assert ev("modeMap==='auto'")
+  ev("for(let i=0;i<100;i++)map.setZoom(16+i%4,{animate:false});true")
+  t.wait_for_function(complete)
+  assert ev("activeTiles===0&&pendingTiles.length===0&&[...tileJobs].every(j=>!j.coords||j.coords.z===19)")
+  print('PASS 100 zoom changes',w)
+  ev("map.setZoom(11,{animate:false});true")
+  assert ev("!survey&&!activeTiles&&!tileJobs.size&&!visibleSurvey")
+  print('PASS terrain recovery, network, manual retry and cleanup',w)
   assert not errors,errors
   print('PASS browser',w)
   c.close()
