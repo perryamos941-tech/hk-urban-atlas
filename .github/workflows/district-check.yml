@@ -1,0 +1,30 @@
+name: District and recovery acceptance
+on:
+  push:
+    branches: [review/beta-2d12]
+permissions:
+  contents: read
+jobs:
+  test:
+    concurrency:
+      group: district-review-${{ matrix.suite }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [map_test, acceptance, deck_test, rail_test, district_test, area_test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt playwright
+      - run: node --check district.js && node --check district_worker.js && node --check deck.js && node --check site/works.js && node --check site/atlas.js
+      - if: matrix.suite == 'rail_test'
+        run: python -c 'import rail_sync;rail_sync.sync()' && node --check site/rail.js
+      - run: python rail_checks.py && python verify.py && python journal_test.py && python pack.py
+      - if: matrix.suite == 'deck_test'
+        run: python environment_test.py && python -u works_test.py
+      - run: python -u ${{ matrix.suite }}.py
