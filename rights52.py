@@ -14,6 +14,7 @@ EXTRA={
  'permits':('路政署','hk-hyd-xpmsteam-xpms-data'),
  'closures':('運輸署','hk-td-tis_22-traffic-notices'),
  'roadworks':('運輸署','hk-td-tis_18-roadworks-location'),
+ 'lot_reference':('地政總署','hk-landsd-openmap-landsd-lot'),
  'als':('數字政策辦公室','hk-dpo-als_01-als'),
  'zones':('民政事務總署','hk-had-json1-hong-kong-administrative-boundaries'),
  'cnp':('環境保護署','hk-epd-rngteam-issued-construction-noise-permit'),
@@ -24,7 +25,7 @@ def index():
  sources={k:{t:r[t]for t in ('provider','url','terms','scope')} for k,r in REG.items() if r['status']=='APPROVED'}
  assert len(sources)==len(REG)
  for k,(provider,slug)in EXTRA.items():
-  sources[k]=dict(provider=provider,url=BASE+slug,terms=[TERMS,CSDI]if k in ('permits','roadworks','cnp','eia')else [TERMS])
+  sources[k]=dict(provider=provider,url=BASE+slug,terms=[TERMS,CSDI]if k in ('permits','roadworks','cnp','eia','lot_reference')else [TERMS])
  for k,r in json.loads(Path('lands.json').read_bytes()).items():
   sources[k]=dict(provider='地政總署',url=r['dataset'],terms=[TERMS,CSDI])
  sources['rail-news']=dict(provider='政府新聞處',url='https://www.info.gov.hk/gia/rss/general_zh.xml',terms=[TERMS])

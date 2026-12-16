@@ -1,26 +1,28 @@
 """Verify packaged assets before upload and check immutable public release identity."""
 import hashlib,json,sys,time,subprocess,os
 from pathlib import Path
+from version53 import VERSION,verify_version
 def sha(b):return hashlib.sha256(b).hexdigest()
 def stamp():
  p=Path('dist')
  files={x.name:sha(x.read_bytes())for x in p.iterdir()if x.name!='release.json'}
  assert sum(x.stat().st_size for x in p.iterdir())<349000000
- assert all(n in files for n in ['poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','plan-points.json','lands.json','replay.json','start.json','index.html','rail-news.json'])
+ assert all(n in files for n in ['poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','evidence53.json','plan-points.json','lands.json','replay.json','start.json','index.html','rail-news.json'])
  html=(p/'index.html').read_text()
  assert 'offline5.js' in files
- assert 'V0.5.2'in html and all(files[n]in html for n in ['poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','plan-points.json','lands.json','replay.json','start.json'])
+ verify_version(html,(p/'atlas.js').read_text(),(p/'plus.js').read_text())
+ assert all(files[n]in html for n in ['poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','evidence53.json','plan-points.json','lands.json','replay.json','start.json'])
  meta=json.loads((p/'lands.json').read_bytes())['info']
  assert meta['housing']['counts']['res_pending']>0
- (p/'release.json').write_text(json.dumps(dict(version='V0.5.2',schema=4,files=files,source=meta,commit=os.getenv('GITHUB_SHA','local')),sort_keys=True))
+ (p/'release.json').write_text(json.dumps(dict(version=VERSION,schema=4,files=files,source=meta,commit=os.getenv('GITHUB_SHA','local')),sort_keys=True))
 def get(name):
  return subprocess.check_output(['curl','-fsS','--max-time','25','https://perryamos941-tech.github.io/hk-urban-atlas/'+name+'?check='+str(time.time_ns())])
 def live():
  for attempt in range(7):
   try:
    r=json.loads(get('release.json'))
-   assert r['commit']==os.environ['GITHUB_SHA'] and r['schema']==4
-   for n in ['index.html','start.json','lands.json','atlas.js','poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','plan-points.json','replay.json']:
+   assert r['commit']==os.environ['GITHUB_SHA'] and r['schema']==4 and r['version']==VERSION
+   for n in ['index.html','start.json','lands.json','atlas.js','plus.js','offline5.js','poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','evidence53.json','plan-points.json','replay.json']:
     assert sha(get(n))==r['files'][n],n
    print('PASS public RC',r['commit']);return
   except Exception:

@@ -1,6 +1,7 @@
 """Check the public deployment independently of local build state."""
 from rail_sync import *
 import os,time
+from version53 import VERSION,stamp_version
 base='https://perryamos941-tech.github.io/hk-urban-atlas/'
 def get(path):
  return subprocess.check_output(['curl','-fsS','--max-time','25','--retry','2',base+path])
@@ -17,7 +18,7 @@ def check_roads(permits,closures,clock):
  if age>=12:print('::warning::Closures last checked',stamp)
 def verify_live():
  html=get('?railcheck='+str(int(time.time()))).decode()
- check('V0.5.2' in html and 'rail-news' in html,'missing release')
+ check(VERSION in html and stamp_version(html)==html and 'rail-news' in html,'missing release')
  def asset(n):
   h=re.search('"'+n+r'"\s*:\s*"([0-9a-f]{64})"',html)[1]
   raw=get(n+'.json?v='+h)

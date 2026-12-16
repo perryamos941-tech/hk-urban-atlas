@@ -2,6 +2,7 @@ import json,gzip,hashlib,re
 from pathlib import Path
 from shapely.geometry import shape,mapping
 import shutil,rights52
+from version53 import stamp_version
 site=Path('dist')
 site.mkdir(exist_ok=True)
 if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
@@ -26,7 +27,9 @@ import environment,works,ledger
 ledger.pack(put)
 import planning,integrity5
 planning.package(put)
-shutil.copyfile('planning.js',site/'planning.js')
+import evidence53
+evidence53.package(put)
+(site/'planning.js').write_text(Path('evidence53.js').read_text()+'\n;'+Path('planning.js').read_text())
 v['planning_ui']=digest((site/'planning.js').read_bytes())
 import construction
 worksites=json.loads(construction.DB.read_bytes())
@@ -107,7 +110,7 @@ for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('V0.3 Beta 2D.12','V0.5.2').replace('Beta 2D.12','V0.5.2')
+s=stamp_version(f.read_text())
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))
@@ -122,7 +125,7 @@ shell={'index.html':digest(f.read_bytes())}
 for name in ['vendor','plus','location','environment','atlas','planning','search5','poster','lookup','district_worker']:
  h=v['planning_ui' if name=='planning' else name]
  shell[name+'.js?v='+h]=h
-for name in ['start','planning','localities5','plan-points','health5','sources52','names','landmarks','context']:
+for name in ['start','planning','evidence53','localities5','plan-points','health5','sources52','names','landmarks','context']:
  h=v[name];shell[name+'.json?v='+h]=h
 h=digest((site/'plus.css').read_bytes())
 shell['plus.css?v='+h]=h

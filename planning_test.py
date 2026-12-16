@@ -70,3 +70,9 @@ assert '分層／私人住宅' in p.tags('擬議分層住宅','16')
 assert '小型屋宇' in p.tags('新界豁免管制屋宇（小型屋宇）','16')
 assert '分層／私人住宅' not in p.tags('由私人住宅改劃為學校','12A')
 assert set(['小型屋宇','分層／私人住宅']) <= {x for r in by.values() for x in r[2]}
+
+# A planning prefix is not a council district boundary.
+assert p.district('I-MWI','馬灣')=='荃灣區'
+assert p.district('K22','九龍九龍灣')==p.district('K22','觀塘渡輪碼頭')=='觀塘區'
+assert p.district('K22','九龍九龍城啟德')=='九龍城區'
+assert p.district('K22','承啟道')==p.district('K9','紅磡紅樂道')=='待核實'

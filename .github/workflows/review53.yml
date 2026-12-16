@@ -1,0 +1,33 @@
+name: V0.5.3 verification
+on:
+  push:
+    branches: [review/v053-bc]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt playwright pillow zxing-cpp
+      - run: for f in *.js site/*.js; do node --check "$f" || exit 1; done
+      - run: python registry53_test.py && python lot53_test.py && python street53_test.py && python evidence53_test.py --unit
+      - run: python -u evidence53.py && python journal_test.py && python v04_test.py
+      - run: python verify.py && python pack.py && python release04.py
+      - run: python -u version53_test.py
+      - run: python planning_test.py && python rc_gate.py --reference-only && python evidence53_test.py --fresh && python audit04.py && python rights52_test.py && python catalogue52_test.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python -u browser53.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python -u planning_browser.py && python -u rc_browser.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python -u poster_test.py && python -u area_test.py
+        if: always() && hashFiles('dist/release.json') != ''
+      - run: python -u works_test.py && python occupancy_test.py && python environment_test.py
+        if: always() && hashFiles('dist/release.json') != ''

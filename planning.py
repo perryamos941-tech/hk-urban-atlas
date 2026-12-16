@@ -183,13 +183,19 @@ def refresh(raw,ok):
  if ok:
   try:links(public_db(db),raw)
   except Exception as e:print('::warning::Retained planning address history',type(e).__name__)
-DISTRICTS={'中西':'H1 H2 H3 H4 H11 H24','灣仔':'H5 H6 H7 H12 H14 H25','東':'H8 H9 H20 H21','南':'H10 H15 H17 H18 H19','油尖旺':'K1 K2 K3','深水埗':'K4 K5 K16 K20','九龍城':'K7 K9 K10 K18 K22','黃大仙':'K8 K11 K12','觀塘':'K13 K14 K14S K15','屯門':'TM','元朗':'YL TSW','北':'FSS FLN KTN NE-FTA NE-HLH NE-LYT NE-MKT NE-MUP NE-STK NE-TKL NE-TKLN NE-HT NE-LK NE-KTS NE-MTL NE-LCW NE-SLP NE-LMH NE-KP NE-PK NE-WKS','大埔':'TP NE-TK NE-LT NE-KLH NE-SSH NE-TT NE-SLT NE-TKP NE-YSO NE-YTT','荃灣':'TW TWW TWK','葵青':'KC TY','西貢':'SK TKO','沙田':'ST MOS','離島':'I SLC'}
+DISTRICTS={'中西':'H1 H2 H3 H4 H11 H24','灣仔':'H5 H6 H7 H12 H14 H25','東':'H8 H9 H20 H21','南':'H10 H15 H17 H18 H19','油尖旺':'K1 K2 K3','深水埗':'K4 K5 K16 K20','九龍城':'K7 K9 K10 K18 K22','黃大仙':'K8 K11 K12','觀塘':'K13 K14 K14S K15','屯門':'TM','元朗':'YL TSW','北':'FSS FLN KTN NE-FTA NE-HLH NE-LYT NE-MKT NE-MUP NE-STK NE-TKL NE-TKLN NE-HT NE-LK NE-KTS NE-MTL NE-LCW NE-SLP NE-LMH NE-KP NE-PK NE-WKS','大埔':'TP NE-TK NE-LT NE-KLH NE-SSH NE-TT NE-SLT NE-TKP NE-YSO NE-YTT','荃灣':'TW TWW TWK I-MWI','葵青':'KC TY','西貢':'SK TKO','沙田':'ST MOS','離島':'I SLC'}
 PREFIX={k:d+'區' for d,ps in DISTRICTS.items()for k in ps.split()}
 def district(code,a):
  if '元朗' in a and '屯門' not in a:return '元朗區'
  if '屯門' in a and '元朗' not in a:return '屯門區'
  if '西貢北' in a and '泥涌' in a:return '大埔區'
  if '安達臣道石礦場' in a:return '待核實'
+ # Planning areas can straddle council districts. Use locality cues for
+ # Kai Tak, and leave cross-boundary streets unassigned without a site.
+ if code=='K22':
+  if re.match(r'^(?:香港)?(?:九龍)?(?:九龍灣|觀塘渡輪碼頭|臨澤街)',a.replace(' ','')):return '觀塘區'
+  if re.search('承啟道|承啓道',a):return '待核實'
+ if code=='K9' and re.search('紅樂道|紅鸞道',a):return '待核實'
  if code=='HSK':return '待核實'
  if code in PREFIX:return PREFIX[code]
  if code.split('-')[0] in PREFIX:return PREFIX[code.split('-')[0]]
