@@ -57,3 +57,11 @@ main #side #future56 button[aria-checked=true]{background:var(--soft);color:var(
 @media(max-height:555px){
  #bar56 #quick56,main:has(#bar56:not([hidden])) #mapHint{display:none}
 }
+
+main #side #deck0.solo56 #cityGrid [aria-checked]{background:var(--bg)!important;border-color:var(--rim)!important;color:var(--muted)!important}
+#deck0.solo56 #future56+.hd30 strong:after{content:' · 暫藏';color:var(--muted);font-weight:400;font-size:13px}
+main:has(#deck0.solo56) #showAtlas:before{content:'未來規劃　·　'}
+@media(max-width:850px){
+ main:has(#map.detailed):has(#bar56:not([hidden])) #mapHint:not([hidden]){bottom:calc(183px + env(safe-area-inset-bottom))}
+ main:has(#map.detailed):has(#bar56:not([hidden]) #quick56:not([hidden])) #mapHint:not([hidden]){bottom:calc(233px + env(safe-area-inset-bottom))}
+}

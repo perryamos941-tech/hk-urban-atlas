@@ -6,7 +6,7 @@ def check_future(page):
         p.set_default_timeout(25000)
         p.goto(url,wait_until='domcontentloaded')
         p.wait_for_function("searchReady&&!document.querySelector('#boot')")
-        p.evaluate("chooseBase('simple');tab(0);true")
+        p.evaluate("chooseBase('simple');clearArea();home();tab(0);true")
         p.click('#toggle56')
         p.click('#showAtlas')
         p.wait_for_function("Future56.mask()===3 && document.querySelector('.area56')")

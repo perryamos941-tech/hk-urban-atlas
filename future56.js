@@ -23,7 +23,7 @@ window.Future56=(()=>{
  }
  let state=0,groups=null,task=null,revision=0,frame=0,visible=[],labels=[],failed=false
  const status=()=>state
- const other=rows=>!(state&4)?[]:state&1?rows.filter(r=>!ids.has(r.pid)):rows
+ const other=rows=>state&4?rows.filter(r=>!ids.has(r.pid)):[]
  const count=a=>new Set(a.flatMap(g=>g.rows.map(r=>r[0]))).size
  const title=r=>(r.phase==='plan'?'規劃／研究':'房屋預測')+(r.period?' · '+(r.category==='de'?'預計供地 ':'預計落成 ')+r.period:'')
  function list(rows,heading='項目位置'){
@@ -68,7 +68,7 @@ window.Future56=(()=>{
   $('deck0').querySelector('.modes5').insertAdjacentHTML('afterend',
    '<section id="future56"><button type="button" role="switch" id="toggle56" aria-checked="false"><b>未來規劃</b><span>項目及地名</span><i aria-hidden="true"></i></button>'+
    '<div id="options56" hidden><div><button type="button" id="positions56" role="checkbox">項目位置</button><button type="button" id="names56" role="checkbox">地名相關申請</button></div>'+
-   '<small>獨立顯示規劃與預測，不套用發展篩選。虛線地名只供查找，地盤待核。</small>'+
+   '<small>底欄顯示畫面內的項目和地名數目，不套用發展篩選。地名只供查找，地盤待核。</small>'+
    '<div><button type="button" id="mix56" role="checkbox">疊加其他發展</button><button type="button" id="browse56">十八區清單 ›</button></div>'+
    '</div></section>')
   $('toggle56').onclick=()=>set(state?0:3)
@@ -83,6 +83,7 @@ window.Future56=(()=>{
   $('options56').hidden=!state
   for(const [n,bit]of [['positions56',1],['names56',2],['mix56',4]])$(n).setAttribute('aria-checked',!!(state&bit))
   $('switch54').hidden=!!state
+  $('deck0').classList.toggle('solo56',!!state&&!(state&4))
  }
  const dock=document.createElement('div')
  dock.id='bar56';dock.hidden=true
@@ -116,13 +117,13 @@ window.Future56=(()=>{
   const a=$('viewProjects56'),b=$('viewNames56')
   a.hidden=!(state&1);b.hidden=!(state&2)
   a.disabled=!visible.length
-  a.textContent='畫面項目 '+visible.length
+  a.textContent='項目 '+visible.length
   b.disabled=!failed&&!labels.length
   b.textContent=failed?'重試地名':!groups?'讀取地名…':'地名 '+labels.length
   a.title='畫面內項目，按編號去重';b.title='畫面內的地名線索，非地盤位置'
  }
  function set(value,refresh=true){
-  const next=value&3?value&7:0
+  const next=(value&3)?(value&7):0
   if(!next&&!state)return
   state=next;revision++;cancelAnimationFrame(frame);layer.clearLayers();visible=[];labels=[]
   window.Near54?.schedule(0)
@@ -171,9 +172,11 @@ window.Future56=(()=>{
    // A zoom target is a district overview, never a site or an application pin.
    if(!centres.size)for(const n of Object.keys(base.zones))centres.set(n,L.geoJSON(base.zones[n]).getBounds().getCenter())
    const units=Object.keys(base.zones).map(n=>{
-    const rs=visible.filter(r=>r.districts.includes(n)),gs=labels.filter(g=>g.district===n)
+    const gs=labels.filter(g=>g.district===n),rs=visible.filter(r=>r.districts.length===1&&r.districts[0]===n||bounds.contains(centres.get(n))&&r.districts.includes(n))
     const center=centres.get(n)
-    return {ll:center,n,rs,gs}
+    const pt=pts.find(p=>p.r.districts.includes(n))
+    const ll=bounds.contains(center)?center:gs.length?L.latLng(gs[0].lat,gs[0].lng):pt?.ll||center
+    return {ll,n,rs,gs}
    }).filter(d=>(d.rs.length||d.gs.length)&&bounds.contains(d.ll))
    for(const c of cluster(units,86,45)){
     const name=c.items.length===1?c.items[0].n:c.items.length+' 區'
