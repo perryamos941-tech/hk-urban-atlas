@@ -132,6 +132,6 @@ def refresh(folder=None,xml=None,path=DB,force=False):
    def produce(k,apps):return build(k,apps,folder or work,archive,zones,today,local)
    result=update(db,visible,today,requested,inputs,produce)
   public(result,visible)
-  save(path,result)
+  save(path,dict(credit=CREDIT,source=LINKS,terms=[als.terms,registry53.TERMS],**{k:result[k] for k in KINDS}))
 
 if __name__=='__main__':refresh(force=os.getenv('GITHUB_EVENT_NAME')=='workflow_dispatch')

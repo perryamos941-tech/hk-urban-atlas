@@ -58,7 +58,11 @@ window.PlanEntry=(()=>{
    if(!host.isConnected)return
    const names5={als:'地址搜尋服務地標',bd:'屋宇署月報',tpb:'城規會季度決定',cnp:'施工噪音許可證',eia:'環評',permits:'挖掘許可證',closures:'臨時封路通告','rail-news':'鐵路發展',construction:'社群施工參考',los:'附屬休憩用地',north:'北部都會區',plan:'規劃',work:'工務工程'}
    const dt=t=>t?esc(String(t).slice(0,16).replace('T',' ')):'未列明'
-   host.innerHTML='<h3>'+d.visible+' 項預設顯示的發展 · '+d.total+' 宗規劃申請</h3><p>發展資料庫共 '+d.count+' 項，包含歷史及暫未顯示的紀錄。</p><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><p><a href="sources52.json" target="_blank" rel="noopener">查看來源、季度核對表及使用條款（JSON）</a></p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='partial'?'部分季度或補錄待核':a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
+   const info=d.evidence, lot=info.lot.counts, door=info.door.counts
+   const checked=k=>(info[k].state==='ok'?'核對於 ':'沿用上次資料 ')+dt(info[k].checked)
+   const bc='<article><b>規劃申請的地段和門牌</b><p>已配對地段 '+((lot.single||0)+(lot.multi||0))+' 宗，當中 '+(lot.multi||0)+' 宗涉及多個地段。<br>單一門牌參考 '+(door.exact||0)+' 宗。</p><small>地政總署 · '+checked('lot')+'<br>地址搜尋服務 · '+checked('door')+'<br>只供搜尋和比較，未確認地盤位置。</small><button id="references53" class="entry41">查閱規劃申請　›</button></article>'
+   host.innerHTML='<h3>'+d.visible+' 項預設顯示的發展 · '+d.total+' 宗規劃申請</h3>'+bc+'<p>發展資料庫共 '+d.count+' 項，包含歷史及暫未顯示的紀錄。</p><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><p><a href="sources52.json" target="_blank" rel="noopener">查看來源、季度核對表及使用條款（JSON）</a></p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='partial'?'部分季度或補錄待核':a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
+   $('references53').onclick=()=>go('open')
   }catch{host.textContent='暫時未能讀取，請稍後重試。'}
  }
  return {go,search,months,label,ageNote,health,follows,valid,restore}

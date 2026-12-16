@@ -27,7 +27,9 @@ import environment,works,ledger
 ledger.pack(put)
 import planning,integrity5
 planning.package(put)
-shutil.copyfile('planning.js',site/'planning.js')
+import evidence53
+evidence53.package(put)
+(site/'planning.js').write_text(Path('evidence53.js').read_text()+'\n;'+Path('planning.js').read_text())
 v['planning_ui']=digest((site/'planning.js').read_bytes())
 import construction
 worksites=json.loads(construction.DB.read_bytes())
@@ -123,7 +125,7 @@ shell={'index.html':digest(f.read_bytes())}
 for name in ['vendor','plus','location','environment','atlas','planning','search5','poster','lookup','district_worker']:
  h=v['planning_ui' if name=='planning' else name]
  shell[name+'.js?v='+h]=h
-for name in ['start','planning','localities5','plan-points','health5','sources52','names','landmarks','context']:
+for name in ['start','planning','evidence53','localities5','plan-points','health5','sources52','names','landmarks','context']:
  h=v[name];shell[name+'.json?v='+h]=h
 h=digest((site/'plus.css').read_bytes())
 shell['plus.css?v='+h]=h
