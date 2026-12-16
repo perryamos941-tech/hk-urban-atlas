@@ -65,6 +65,8 @@ def run():
     held('ambiguous','明月街2號(部分)')
     held('ambiguous','明月街2號及政府土地')
     held('ambiguous','明月街2號九龍內地段第123號')
+    held('ambiguous','明月街2號九龍內地段第123號','Kowloon Inland Lot 123, 2 Moon Street')
+    held('range','明月街2至12號九龍內地段第123號','Kowloon Inland Lot 123, 2-12 Moon Street')
     assert not read('明月街丈量約份第2約地段第15號','Lot 15 in D.D. 2, Moon Street')
     assert not read('丈量約份第2約地段第15號')
     assert not read('明月街2號九樓A室')

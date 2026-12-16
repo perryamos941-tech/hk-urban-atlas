@@ -41,7 +41,9 @@ window.Reference53=(()=>{
   for(const m of r[1].matchAll(/(丈量|測量)約份?\s*第?\s*([0-9]{1,3}[A-Z]?)\s*約/g))doc.add(token((m[1]==='丈量'?'dd':'sd')+m[2]))
   if(!entry)return [...doc].join('')
   for(const s of entry.lot?.aliases||[]){
-   if(!/^[A-Z]/.test(s))continue
+   // In Chinese, a list usually omits the district/series after the first lot.
+   // Include the complete name of every listed lot for text searches.
+   if(!/^[A-Z]/.test(s)){doc.add('|'+norm(s)+'|');continue}
    const main=s.split(/ S\.| RP/)[0]
    if(/^[A-Z]{1,5}L /.test(main))urban.add(main.split(' ')[0].toLowerCase())
    doc.add(token(main))

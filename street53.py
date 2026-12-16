@@ -136,9 +136,16 @@ class _Streets:
             return None
         def result(status):
             return dict(status=status,aliases=[])
+        # "Lot 123, 2 Moon Street" contains only one street number.
+        # With mixed references, only mark an explicit street range.
+        if _LOT.search(z+' '+e):
+            for m in _ROAD.finditer(z):
+                if any(_RANGE.match(z,i) for i in range(m.start(),m.end()) if z[i].isdigit()):
+                    return result('range')
+            return result('ambiguous')
         if _RANGE.search(z) or _RANGE.search(e):
             return result('range')
-        if len(zh)>1 or len(en)>1 or len(_DOOR.findall(z))>1 or _LOT.search(z+' '+e) or _PART.search(z+' '+e):
+        if len(zh)>1 or len(en)>1 or len(_DOOR.findall(z))>1 or _PART.search(z+' '+e):
             return result('ambiguous')
         if zh and en and zh != en:
             return result('conflict')

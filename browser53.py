@@ -65,6 +65,10 @@ dotted=short[0]+'.'+short[1]+'.'+short[2:]
 examples=[(label,lots[short])for label in (short,compact,dotted.lower())]
 examples.extend([(urban,lots[urban]),(urban.replace(' ','').lower(),lots[urban])])
 examples.extend((alias,{door_id})for alias in street)
+# A second or subsequent Chinese lot may have no prefix in the original text.
+next_id,next_lot=next((i,a)for i in sorted(filters['multi'])
+ for a in evidence[i]['lot']['aliases'][3::2] if a not in items[i][1])
+examples.append((next_lot,{next_id}))
 for kind in index:
  assert any(len(ids)>1 for ids in index[kind].values())
 print('Reference filters', {k:len(v)for k,v in filters.items()}, 'collision pairs',len(collisions))
