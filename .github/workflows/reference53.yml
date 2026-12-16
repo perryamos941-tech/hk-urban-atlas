@@ -1,0 +1,37 @@
+name: Verify LandsD open tables
+on:
+  push:
+    branches: [review/v053-bc]
+    paths: [registry53.py, .github/workflows/reference53.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python registry53_test.py
+      - run: |
+          python -u - <<'PY'
+          import tempfile
+          import registry53 as registry
+          import lot53, tpb53
+          from concurrent.futures import ThreadPoolExecutor
+          from collections import Counter
+          with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(2) as pool:
+           tab=pool.submit(registry.download,tmp)
+           visible=tpb53.snapshot()
+           apps=tpb53.pairs(visible)
+           print('Registry digest',tab.result()['digest'])
+           results=lot53.match({k:a[:2]for k,a in apps.items()},tmp)
+           counts=Counter(a['status']for a in results.values())
+           print('PASS actual lot tables',counts)
+           assert counts['single']+counts['multi']>400
+          PY

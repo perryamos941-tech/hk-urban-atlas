@@ -30,17 +30,60 @@ LAYERS = {
 }
 
 
-def _fetch(layer, path, deadline):
-    seconds = min(100, math.floor(deadline - time.monotonic()))
+def _get(layer, path, deadline, start=None, stop=None, validator=None):
+    seconds = math.floor(deadline - time.monotonic())
     if seconds < 1:
         raise TimeoutError('CSDI Lot download deadline')
-    subprocess.run([
-        'curl', '--disable', '--proto', '=https', '--proto-redir', '=https',
-        '--max-redirs', '3', '--connect-timeout', '12', '--max-time', str(seconds),
-        '--max-filesize', str(LAYERS[layer][1]), '--retry', '1', '--retry-delay', '2',
-        '--fail', '--silent', '--show-error', '--location', '--compressed',
-        '--output', str(path), BASE + layer,
-    ], check=True, timeout=max(1, deadline - time.monotonic()))
+    headers = path.with_suffix('.headers')
+    curl = ['curl', '--disable', '--proto', '=https', '--proto-redir', '=https',
+            '--max-redirs', '3', '--connect-timeout', '15', '--max-time', str(seconds),
+            '--speed-limit', '2048', '--speed-time', '50', '--max-filesize', str(LAYERS[layer][1]),
+            '--retry', '1', '--retry-delay', '3', '--fail', '--silent', '--show-error',
+            '--location', '--dump-header', str(headers), '--output', str(path)]
+    if start is not None:
+        curl.extend(['--range',str(start)+'-'+str(stop)])
+    if validator:
+        curl.extend(['--header','If-Range: '+validator])
+    subprocess.run(curl+[BASE+layer],check=True,timeout=max(1,deadline-time.monotonic()))
+    text=headers.read_text(encoding='latin1').strip().split('\n\n')[-1].splitlines()
+    fields={k.strip().lower():v.strip() for k,sep,v in (r.partition(':') for r in text[1:]) if sep}
+    return int(text[0].split()[1]), fields
+
+
+def _fetch(layer, path, deadline):
+    # Prefer one uninterrupted transfer. For large range-capable official files,
+    # join bounded parts only with an unchanged server validator and exact lengths.
+    size=8*1024**2
+    large=LAYERS[layer][0]>size
+    status,headers=_get(layer,path,deadline,0 if large else None,size-1)
+    if status==200:
+        print('CSDI single file',layer,path.stat().st_size,flush=True)
+        return
+    hdr=headers.get('content-range','')
+    match=re.fullmatch('bytes 0-'+str(size-1)+'/([0-9]+)',hdr)
+    if status!=206 or not large or not match or path.stat().st_size!=size:
+        raise ValueError('bad CSDI response '+layer)
+    total=int(match[1])
+    if not LAYERS[layer][0]<=total<=LAYERS[layer][1]:raise ValueError('length changed')
+    field='etag' if headers.get('etag','').startswith('"') else 'last-modified'
+    validator=headers.get(field)
+    if not validator or not validator.isascii() or len(validator)>150:
+        if _get(layer,path,deadline)[0]!=200:raise ValueError('no full download')
+        return
+    def part(start):
+        end=min(start+size,total)-1
+        dest=path.with_name(layer+'-'+str(start))
+        code,meta=_get(layer,dest,deadline,start,end,validator)
+        if (code!=206 or meta.get(field)!=validator or dest.stat().st_size!=end-start+1
+            or meta.get('content-range')!=f'bytes {start}-{end}/{total}'):
+            raise ValueError('inconsistent CSDI file '+layer)
+        return dest
+    import shutil
+    with ThreadPoolExecutor(2) as pool, path.open('ab') as out:
+        for dest in pool.map(part,range(size,total,size)):
+            with dest.open('rb') as fp:shutil.copyfileobj(fp,out)
+            dest.unlink()
+    print('CSDI validated ranges',layer,total,flush=True)
 
 
 def _inspect(layer, path):
@@ -80,7 +123,7 @@ def download(folder):
     out.mkdir(parents=True, exist_ok=True)
     if any(os.path.lexists(out / k) for k in LAYERS):
         raise FileExistsError('Use a fresh Lot staging directory')
-    deadline = time.monotonic() + 225
+    deadline = time.monotonic() + 1300
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         staging = Path(tmp)
         with ThreadPoolExecutor(max_workers=2) as pool:
