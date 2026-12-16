@@ -6,6 +6,7 @@ import json,hashlib,threading,shutil
 from playwright.sync_api import sync_playwright
 from version53 import VERSION,verify_version,check_panel,check_references
 from smoke54 import check_clues
+from smoke55 import check_offline_card
 root=Path('dist')
 release=json.loads((root/'release.json').read_bytes())
 assert release['version']==VERSION
@@ -62,6 +63,7 @@ with sync_playwright() as pw:
    check_panel(p)
    check_references(p)
    check_clues(p)
+   check_offline_card(p)
    print('PASS versioned offline snapshot, previous shell removed and local preferences preserved')
   assert not errors,errors
   print('PASS versions',w,VERSION)
