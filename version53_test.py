@@ -4,7 +4,7 @@ from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 import json,hashlib,threading,shutil
 from playwright.sync_api import sync_playwright
-from version53 import VERSION,verify_version,check_panel
+from version53 import VERSION,verify_version,check_panel,check_references
 root=Path('dist')
 release=json.loads((root/'release.json').read_bytes())
 assert release['version']==VERSION
@@ -39,6 +39,7 @@ with sync_playwright() as pw:
   p.goto(url);p.wait_for_function("searchReady&&!document.querySelector('#boot')")
   p.evaluate("chooseBase('simple');true")
   check_panel(p)
+  if w==320:check_references(p)
   if w==390:
    old='atlas5:'+url+'0'*64
    p.evaluate("""async k=>{
@@ -58,6 +59,7 @@ with sync_playwright() as pw:
    p.wait_for_function("searchReady&&!document.querySelector('#boot')")
    assert p.evaluate("localStorage.getItem('preserve-test')==='ok'")
    check_panel(p)
+   check_references(p)
    print('PASS versioned offline snapshot, previous shell removed and local preferences preserved')
   assert not errors,errors
   print('PASS versions',w,VERSION)

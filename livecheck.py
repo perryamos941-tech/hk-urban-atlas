@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 import json,time,shutil
-from version53 import VERSION,check_panel
+from version53 import VERSION,check_panel,check_references
 expected=json.load(open('site/manifest.json'))['checked']
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--no-sandbox'])
@@ -13,6 +13,7 @@ with sync_playwright() as pw:
    page.wait_for_function("searchReady",timeout=15000)
    assert page.evaluate("!!assets.lands && !!assets.replay && !!window.LandView")
    check_panel(page)
+   check_references(page)
    print('PASS public header, both menu versions and credits',VERSION)
    page.evaluate('LandView.open(false)')
    page.wait_for_selector('#rows04 .drow')

@@ -34,3 +34,28 @@ def check_panel(page):
  assert page.locator('#info').is_visible()
  assert page.locator('#info .row b').first.inner_text().split()==['HK','Urban','Atlas',VERSION]
  page.evaluate('info.close()')
+
+def check_references(page):
+ # Follow the visible coverage link. Compare what users see on both screens.
+ page.evaluate('moreMenu()')
+ page.get_by_role('button',name=re.compile('^資料日期及覆蓋')).click()
+ page.wait_for_selector('#references53')
+ article=page.locator('#health5 article').filter(has=page.locator('#references53')).inner_text()
+ targets=[('lot','已配對地段 '),('door','單一門牌參考 ')]
+ page.click('#references53')
+ page.wait_for_selector('#evidenceFilter53')
+ counts={}
+ for kind,prefix in targets+[('related',None)]:
+  page.select_option('#evidenceFilter53',kind)
+  n=int(page.inner_text('#data44 h3').split()[0].replace(',',''))
+  counts[kind]=n
+  if prefix:assert prefix+str(n)+' 宗' in article,(kind,n,article)
+  if n:
+   page.locator('#data44 [data-case]').first.click()
+   page.wait_for_selector('#evidenceDetail53')
+   if kind=='related':assert page.locator('button[data-related53]').count()>0
+   page.click('#back44')
+   assert page.input_value('#evidenceFilter53')==kind
+ assert page.evaluate('pop.scrollWidth<=pop.clientWidth+2')
+ page.evaluate('pop.close()')
+ print('PASS planning reference filters and linked records',counts)
