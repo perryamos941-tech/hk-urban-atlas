@@ -24,6 +24,22 @@
 #workspace .local54 #since54{min-height:45px;box-sizing:border-box}
 #workspace .local54 details{padding:0 3px;border-bottom:1px solid var(--rim)}
 #list54 h3{margin:14px 0 0}
+#workspace .local54 .notice56{margin:5px 0 9px}
+#workspace .local54 .notice56 b{color:var(--ink)}
+#workspace .local54 #zone54:disabled{appearance:none;opacity:1;font-weight:650;background:var(--soft);-webkit-text-fill-color:var(--ink)}
+#workspace #period56{display:grid;grid-template-columns:1fr 1.6fr 2.9fr;gap:4px;margin:8px 0 1px}
+#workspace .local54 #period56 button{min-height:44px;padding:6px 3px;font-size:14px;line-height:1.35;text-wrap:balance}
+#workspace .local54 #period56 button[aria-pressed=true]{background:#08685d;color:white}
+#workspace .local54 #period56 button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* The dark dialog resets span colours. Keep status text legible on every badge. */
+.dark :is(#workspace,#results) .st44{background:#395161;color:#f3f8fa}
+.dark :is(#workspace,#results) .st44.partial,.dark #workspace .p44 .age5{background:#594219;color:#fff0c8}
+.dark :is(#workspace,#results) .st44.pending{background:#493164;color:#f6eaff}
+.dark :is(#workspace,#results) .st44.permit{background:#21496c;color:#e5f0ff}
+.dark :is(#workspace,#results) .st44.ended{background:#663833;color:#ffebe5}
+@media(max-width:360px){
+ #workspace .local54 #period56 button{font-size:13px}
+}
 @media(max-width:850px){
  main #dock54{bottom:calc(98px + env(safe-area-inset-bottom))}
  main:has(#map.detailed) #dock54{bottom:calc(122px + env(safe-area-inset-bottom))}

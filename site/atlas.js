@@ -761,6 +761,7 @@ function nearbyLabels(box,z){
  for(let r of labelGrid.get(i*100000+j)||[])if(r[3]<=z&&box.contains([r[1],r[2]]))rows.push(r)
  return rows.sort((a,b)=>a[3]-b[3]||Number(b[4]==='estateLabel')-Number(a[4]==='estateLabel'))
 }
+function normal56(){return window.Future56?.mask()?Future56.other(shown):shown}
 function paint(){if(batch32)return;showSites();
  labels.clearLayers();markers.clearLayers();
  let taken=[],seen=new Set(),z=map.getZoom();
@@ -784,7 +785,7 @@ function paint(){if(batch32)return;showSites();
  placed++;taken.push([a,b,w,h]);seen.add(n);break
  }}};
  const groups=[],cells=new Map(),radius=z>=17?23:z>=15?27:z>=12?34:z>=10?47:55;
- const visible=map.getBounds().pad(.25);for(let r of shown)for(let g of r.g)if(g.type.includes('Point'))for(let xy of g.type==='Point'?[g.coordinates]:g.coordinates){
+ const visible=map.getBounds().pad(.25);for(let r of normal56())for(let g of r.g)if(g.type.includes('Point'))for(let xy of g.type==='Point'?[g.coordinates]:g.coordinates){
  let ll=L.latLng(xy[1],xy[0]);if(!visible.contains(ll))continue;let pt=map.project(ll),cx=Math.floor(pt.x/radius),cy=Math.floor(pt.y/radius),cl; for(let u=cx-1;u<=cx+1;u++)for(let v=cy-1;v<=cy+1;v++)for(let a of cells.get(u+","+v)||[])if((!cl||a.order<cl.order)&&a.pt.distanceTo(pt)<radius)cl=a;
  if(!cl){const key=cx+','+cy;if(!cells.has(key))cells.set(key,[]);groups.push(cl={pt,ll,rows:[],locs:[],order:groups.length});cells.get(key).push(cl)}cl.rows.push(r);cl.locs.push(ll)}
  for(let cl of groups){
@@ -899,7 +900,7 @@ const siteShapes=new WeakMap()
 function showSites(){
  siteLayer.clearLayers()
  if(!$('sites').checked||map.getZoom()<13)return
- for(const r of shown)if(r.site){
+ for(const r of normal56())if(r.site){
   if(!siteShapes.has(r.site))siteShapes.set(r.site,L.geoJSON(r.site).getBounds())
   if(!siteShapes.get(r.site).intersects(map.getBounds().pad(.12)))continue
   const layer=L.geoJSON(r.site,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.18},bubblingMouseEvents:false})
@@ -1063,8 +1064,8 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
  if(mode&&a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
  if(!typing5){
- lines.clearLayers();for(let r of shown)if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
- for(let r of shown)if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
+ lines.clearLayers();for(let r of normal56())if(r.category==='water')L.geoJSON(r.g,{renderer:projects,style:{color:tint(r),weight:2,fillOpacity:.12,dashArray:'4 3'},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines)
+ for(let r of normal56())if(r.category==='rd')L.geoJSON(r.g,{renderer:projects,style:{renderer:projects,color:tint(r),weight:5,dashArray:r.phase==='plan'?'9 6':null},bubblingMouseEvents:false}).on('click',()=>pick(r,false)).addTo(lines);paint();Env.update();window.Works?.update()
  }
  if(window.railEntry)railEntry.render(term)
  District.results(term,a);PlanEntry.search(term)
@@ -1073,7 +1074,7 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
   btn.textContent=$('worksList').textContent;btn.onclick=()=>Works.list();$('results').prepend(btn)
  }
 }
-function flip(k){enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
+function flip(k){window.Future56?.mix();enabled.has(k)?enabled.delete(k):enabled.add(k);closeD();render();$('layers').children[keys.indexOf(k)].focus()}
 $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(keys);closeD();render()};
 q.oninput=()=>{placeLimit=4;limit=80;typing5=mode===1&&!rail&&!reviewOnly&&!near;try{tab(1)}finally{typing5=false}$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const top=$('results').querySelector('.railSearch button,.placeItem,.listitem,.drow');if(top){e.preventDefault();top.click()}}};phase.onchange=()=>{closeD();render()};
 function extraInfo(r){

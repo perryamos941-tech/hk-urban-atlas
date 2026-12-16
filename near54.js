@@ -10,7 +10,7 @@ window.Near54=(()=>{
  dock.innerHTML='<button type="button" id="expand54" hidden>地名規劃提示　⌃</button><section id="clues54" aria-label="附近地名相關規劃" hidden></section>'
  main.append(dock)
  const box=$('clues54'),mini=$('expand54')
- const canShow=()=>ready&&enabled&&map.getZoom()>=minZoom
+ const canShow=()=>ready&&enabled&&!window.Future56?.mask()&&map.getZoom()>=minZoom
  function sync(){
   const button=$('switch54')
   if(button)button.setAttribute('aria-checked',String(enabled))
@@ -63,5 +63,5 @@ window.Near54=(()=>{
   window.addEventListener('pageshow',()=>schedule())
   sync();schedule(400)
  }
- return {toggle,sync,start}
+ return {toggle,sync,start,schedule}
 })()

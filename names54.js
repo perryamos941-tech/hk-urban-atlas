@@ -57,7 +57,12 @@ window.Names54=(()=>{
    }
    return results.sort((a,b)=>a.distance-b.distance||(a.name<b.name?-1:a.name>b.name?1:0))
   }
-  return {around}
+  // These coordinates belong only to the dictionary entry. Do not attach
+  // them to an application, which can occur under several different names.
+  function groups56(){
+   return groups.map(g=>({name:g.name,lat:g.y,lng:g.x,district:g.area,rows:g.rows.slice()}))
+  }
+  return {around,groups56}
  }
  async function chunks(rows,visit){
   let start=performance.now()
@@ -106,7 +111,7 @@ window.Names54=(()=>{
    }
   })
   const groups=[]
-  for(const g of byName.values())if(g.rows.size)groups.push({name:g.name,y:g.y,x:g.x,rows:[...g.rows.values()]})
+  for(const g of byName.values())if(g.rows.size)groups.push({name:g.name,y:g.y,x:g.x,area:g.area,rows:[...g.rows.values()]})
   return lookup(groups)
  }
  return {build}

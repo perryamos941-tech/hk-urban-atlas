@@ -19,7 +19,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
  const req=e.request,u=req.url
  if(req.method!=='GET'||!u.startsWith(self.registration.scope))return
- const name=u.slice(self.registration.scope.length),page=req.mode==='navigate'&&['','index.html'].includes(name.split('?')[0])
+ const name=u.slice(self.registration.scope.length),page=req.mode==='navigate'&&['','index.html'].includes(name.split(/[?#]/)[0])
  if(!page&&!Object.hasOwn(manifest,name))return
  e.respondWith((async()=>{
   if(!page){const hit=await (await caches.open(version)).match(req);if(hit)return hit}

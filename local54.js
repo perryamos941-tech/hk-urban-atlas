@@ -1,7 +1,8 @@
-// Locality results never populate a project, radius counter, map pin or share card.
+// Labels identify localities. Never use their coordinates as application locations.
 window.Local54=(()=>{
- let task
+ let task,hooks56
  const byTime=(a,b)=>b[4].at(-1)[0].localeCompare(a[4].at(-1)[0])||a[0].localeCompare(b[0])
+ const distinct=groups=>[...new Map(groups.flatMap(g=>g.rows.map(r=>[r[0],r]))).values()].sort(byTime)
  const select=(group,use)=>group.rows.filter(r=>!use||r[2].includes(use))
  function suggestions(groups){
   const output=[]
@@ -22,13 +23,27 @@ window.Local54=(()=>{
   }
   return output
  }
- async function nearby(db,points,y,x,m=1000){
+ function index(db,points){
   if(!task)task=Names54.build(db.items,points,base.zones).catch(e=>{task=null;throw e})
-  return (await task).around(y,x,m)
+  return task
+ }
+ async function nearby(db,points,y,x,m=1000){
+  return (await index(db,points)).around(y,x,m)
+ }
+ async function index56(db,points,hooks){
+  const groups=(await index(db,points)).groups56()
+  hooks56=hooks
+  return groups
+ }
+ function open56(selection,use=''){
+  if(!hooks56||!selection.length)return
+  const groups=[...new Map(selection.map(g=>[g.name,g])).values()].sort((a,b)=>a.name.localeCompare(b.name,'zh-HK'))
+  const name=groups.length===1?groups[0].name:''
+  list(groups,distinct(groups),hooks56,{name,use,since:'',state:'',exclude:false,limit:35,period:'all',hideEnded:false})
  }
  async function prepare(db,points,hooks,y,x){
   const groups=await nearby(db,points,y,x)
-  const rows=[...new Map(groups.flatMap(g=>g.rows.map(r=>[r[0],r]))).values()].sort(byTime)
+  const rows=distinct(groups)
   const choices=suggestions(groups)
   const open=(name='',use='')=>list(groups,rows,hooks,{name,use,since:'',state:'',exclude:false,limit:35})
   return function display(strip,all){
@@ -54,23 +69,41 @@ window.Local54=(()=>{
   const opts=(a,first)=>'<option value="">'+first+'</option>'+a.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('')
   const uses=[...new Set(rows.flatMap(r=>r[2]))].sort()
   const decisions=Object.keys(h.verdict).map(d=>'<option value="'+d+'">'+esc(h.verdict[d])+'</option>').join('')
-  panel('地名相關規劃','<div class="p44 local54"><div class="bar54"><strong>已審議 · 截至 '+esc(h.through)+'</strong><button type="button" id="global54">全港清單 ›</button></div>'+
-   '<small>按地圖中心 1 公里內的地名及街名查找同區申請。地名相符不代表地盤在圈內，不計入附近項目。包括歷史及延期紀錄，部分季度待核。</small>'+
-   '<div class="pair44"><select id="zone54" aria-label="地名或街名">'+opts(groups.map(g=>g.name),'全部地名')+'</select><select id="use54" aria-label="申請用途">'+opts(uses,'全部用途')+'</select></div>'+
+  const future=!!q.period,one=future&&groups.length===1
+  const intro=future?'<small class="notice56"><b>地盤位置待核</b>　按'+(one?esc(groups[0].district):'所選 '+groups.length+' 個地名')+'及地址比對，按編號去重。不計入附近項目或距離。包括歷史及延期紀錄，部分季度待核。</small>':
+   '<small>按地圖中心 1 公里內的地名及街名查找同區申請。地名相符不代表地盤在圈內，不計入附近項目。包括歷史及延期紀錄，部分季度待核。</small>'
+  const dates=future?'<div id="period56" role="group" aria-label="末次審議日期"><button type="button" id="allDates56" data-period="all">全部</button><button type="button" id="recent56" data-period="recent">近 730 日</button><button type="button" id="early56" data-period="early">早期紀錄 · 效力待核</button></div>':''
+  panel(future?'未來規劃 · 地名相關申請':'地名相關規劃','<div class="p44 local54"><div class="bar54"><strong>已審議 · 截至 '+esc(h.through)+'</strong><button type="button" id="global54">全港清單 ›</button></div>'+
+   intro+'<div class="pair44"><select id="zone54" aria-label="地名或街名"'+(one?' disabled':'')+'>'+opts(groups.map(g=>g.name),'全部地名')+'</select><select id="use54" aria-label="申請用途">'+opts(uses,'全部用途')+'</select></div>'+dates+
    '<details id="refine54"'+(q.refine?' open':'')+'><summary>決定、日期及小型屋宇篩選</summary><label>末次審議結果<select id="state54"><option value="">全部結果</option>'+decisions+'</select></label><label>末次審議日期由<input id="since54" type="date"></label>'+
+   (future?'<label class="skip54"><input type="checkbox" id="hideEnded56">隱藏已拒絕、撤回或失效的紀錄</label>':'')+
    '<label class="skip54"><input type="checkbox" id="exclude54">隱藏小型屋宇</label></details>'+
    '<div id="list54"></div>'+h.credit()+'</div>')
   $('global54').onclick=()=>PlanEntry.go()
   const place=$('zone54'),kind=$('use54'),since=$('since54'),state=$('state54'),skip=$('exclude54')
   place.value=q.name;kind.value=q.use;since.value=q.since;state.value=q.state;skip.checked=q.exclude
+  const buttons=future?$('period56').querySelectorAll('button'):[]
+  if(future){
+   const hide=$('hideEnded56')
+   hide.checked=q.hideEnded
+   hide.onchange=()=>{q.hideEnded=hide.checked;render(true)}
+   for(const b of buttons)b.onclick=()=>{q.period=b.dataset.period;render(true)}
+  }
   function render(reset){
    if(reset)q.limit=35
    Object.assign(q,{name:place.value,use:kind.value,state:state.value,since:since.value,exclude:skip.checked})
-   const a=(q.name?groups.find(g=>g.name===q.name).rows.slice().sort(byTime):rows).filter(r=>
-    (!q.use||r[2].includes(q.use))&&(!q.exclude||!r[2].includes('小型屋宇'))&&(!q.state||r[4].at(-1)[2]===q.state)&&(!q.since||r[4].at(-1)[0]>=q.since))
+   for(const b of buttons)b.setAttribute('aria-pressed',String(q.period===b.dataset.period))
+   // Date is one filter only. A recent entry may still be deferred or closed.
+   const cutoff=future?new Date(Date.parse(currentHK())-730*86400000).toISOString().slice(0,10):''
+   const a=(q.name?groups.find(g=>g.name===q.name).rows.slice().sort(byTime):rows).filter(r=>{
+    const [day,,decision]=r[4].at(-1)
+    return (!q.use||r[2].includes(q.use))&&(!q.exclude||!r[2].includes('小型屋宇'))&&(!q.state||decision===q.state)&&(!q.since||day>=q.since)&&
+     (!q.hideEnded||!['expired','no','withdraw'].includes(decision))&&
+     (q.period!=='recent'||day>=cutoff)&&(q.period!=='early'||day<cutoff)
+   })
    const box=$('list54')
    box.innerHTML='<h3 aria-live="polite">'+a.length+' 宗申請</h3>'+
-    (a.length?a.slice(0,q.limit).map(h.row).join(''):'<p>沒有符合篩選的地名紀錄。其他申請可能只列地段編號。</p>')+
+    (a.length?a.slice(0,q.limit).map(h.row).join(''):future&&q.period==='recent'?'<p>未找到近期紀錄，可按「早期紀錄」查看較早的決定。</p>':'<p>沒有符合篩選的地名紀錄。其他申請可能只列地段編號。</p>')+
     (a.length>q.limit?'<button id="more54">再顯示 35 宗</button>':'')
    for(const b of box.querySelectorAll('[data-case]'))b.onclick=()=>{
     const top=pop.scrollTop
@@ -82,5 +115,5 @@ window.Local54=(()=>{
   for(const el of [place,kind,state,since,skip])el.onchange=()=>render(true)
   render(false);pop.scrollTop=scroll
  }
- return {prepare,nearby}
+ return {prepare,nearby,index56,open56,suggestions}
 })()

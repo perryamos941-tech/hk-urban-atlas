@@ -10,7 +10,7 @@ window.PlanEntry=(()=>{
    document.body.append(s)
   }).catch(e=>{task=null;throw e})
   return task.then(m=>m[fn](...args)).catch(err=>{
-   if(fn==='local54')throw err
+   if(fn==='local54'||fn==='index56')throw err
    if(fn==='hint'&&args[0].isConnected)args[0].textContent='規劃參考 · 載入失敗，按此重試'
    if(!['preview','hint','count','updates'].includes(fn))alertText('規劃資料暫時未能載入，請重試')
   })
@@ -63,7 +63,7 @@ window.PlanEntry=(()=>{
    const checked=k=>(info[k].state==='ok'?'核對於 ':'沿用上次資料 ')+dt(info[k].checked)
    const bc='<article><b>規劃申請的地段和門牌</b><p>已配對地段 '+((lot.single||0)+(lot.multi||0))+' 宗，當中 '+(lot.multi||0)+' 宗涉及多個地段。<br>單一門牌參考 '+(door.exact||0)+' 宗。</p><small>地政總署 · '+checked('lot')+'<br>地址搜尋服務 · '+checked('door')+'<br>只供搜尋和比較，未確認地盤位置。</small><button id="references53" class="entry41">查閱規劃申請　›</button></article>'
    const gis=d.planningGIS
-   const status=gis?.geometry===false?'<article id="rights54"><b>地名提示及申請地界</b><p>放大地圖後，按附近地名和街名找同區規劃申請。地名只供查找，不代表地盤位置。可在「圖層」關閉提示。</p><small>城規會 GIS · 專用條款待核實，暫不展示地界或推算距離。</small><p><a href="'+esc(gis.terms)+'" target="_blank" rel="noopener">官方使用條款提示 ↗</a>　<a href="'+esc(gis.search)+'" target="_blank" rel="noopener">查閱申請 ↗</a></p></article>':''
+   const status=gis?.geometry===false?'<article id="rights54"><b>地名提示及申請地界</b><p>在「圖層」開啟「未來規劃」，按虛線地名查看同區申請。藍色標記為有來源位置的項目。地名只供查找，不代表地盤位置。可在「圖層」關閉提示。</p><small>城規會 GIS · 專用條款待核實，暫不展示地界或推算距離。</small><p><a href="'+esc(gis.terms)+'" target="_blank" rel="noopener">官方使用條款提示 ↗</a>　<a href="'+esc(gis.search)+'" target="_blank" rel="noopener">查閱申請 ↗</a></p></article>':''
    host.innerHTML='<h3>'+d.visible+' 項預設顯示的發展 · '+d.total+' 宗規劃申請</h3>'+status+bc+'<p>發展資料庫共 '+d.count+' 項，包含歷史及暫未顯示的紀錄。</p><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><p><a href="sources52.json" target="_blank" rel="noopener">查看來源、季度核對表及使用條款（JSON）</a></p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='partial'?'部分季度或補錄待核':a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
    $('references53').onclick=()=>go('open')
   }catch{host.textContent='暫時未能讀取，請稍後重試。'}
