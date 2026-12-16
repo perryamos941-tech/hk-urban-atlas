@@ -73,7 +73,7 @@ def test():
         urls.append(url)
         return payload[url]
     with contextlib.redirect_stdout(io.StringIO()):
-        assert s.probe(get) and sorted(urls) == sorted(payload)
+        assert s.probe(get, s.catalogue(payload[s.CKAN])) and sorted(urls) == sorted(payload)
     # CKAN changes never alter the upstream allow-list or the public manifest.
     ckan = payload[s.CKAN]
     s.catalogue(ckan)
@@ -105,7 +105,8 @@ def test():
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         assert not s.probe(offline)
-        assert not s.probe(lambda u: wrong if u == s.metadata_url(53) else payload[u])
+        assert not s.probe(lambda u: payload[u], "changed")
+        assert not s.probe(lambda u: wrong if u == s.metadata_url(53) else payload[u], s.catalogue(payload[s.CKAN]))
     assert 'PRIVATE_CANARY' not in out.getvalue() and s.public() == policy
     with TemporaryDirectory() as folder:
         root = Path(folder)

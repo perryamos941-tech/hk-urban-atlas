@@ -317,7 +317,7 @@ async function finishPlus(){
  if(restoreLayers||location.hash||$('side').classList.contains('open'))window.Deck??=initDeck()
  const mount=()=>{window.Deck??=initDeck()}
  addEventListener('hashchange',mount,{once:true})
- updateBadge(true);$('boot').remove();performance.mark('atlas-ready')
+ updateBadge(true);$('boot').remove();performance.mark('atlas-ready');window.Near54?.start()
 }
 function updateBadge(show=false){
  const updates=data.filter(r=>eventsFor(r).length&&((model.stars[r.pid]&&newFor({},r).length)||model.areas.some(a=>watchMatch(a,r)&&newFor(a,r).length))).length

@@ -10,6 +10,8 @@ import json
 import re
 import subprocess
 
+# Fingerprint of the catalogue notice only. The bundled licence is separate.
+EXPECTED_NOTICE = '606b0cbaffa7763bcf5e5dc75464b95dd8ebe093e2a4a2fd40ea6d900a67749f'
 SLUG = 'tpd-tpb1-planning-applications-under-12a-16-17-17b'
 CATALOGUE = 'https://data.gov.hk/tc-data/dataset/' + SLUG
 NOTICE = CATALOGUE + '/resource/ef42083d-903e-4018-8937-140238d2a4c1'
@@ -137,14 +139,15 @@ def validate_layer(name, layer_id, doc):
     _check(len(seen) == len(doc['fields']) and seen == fields(name), 'field schema changed')
 
 
-def probe(get=fetch):
+def probe(get=fetch, expected_notice=EXPECTED_NOTICE):
     # Independent checks. A catalogue outage should not be mistaken for schema drift.
     failures = []
     def failure(label, err):
         failures.append(label)
-        print('::warning::TPB metadata unverified', label, type(err).__name__)
+        print('::warning::TPB metadata unverified', label, type(err).__name__, str(err) if isinstance(err, ValueError) else '')
     try:
         digest = catalogue(get(CKAN))
+        _check(digest == expected_notice, "special-use notice changed")
         print('TPB catalogue and special-use notice present, notice SHA-256', digest)
     except Exception as err:
         failure('catalogue', err)
