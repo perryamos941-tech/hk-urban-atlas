@@ -49,7 +49,10 @@ def report(p,put):
  als=load('landmarks')
  out.append(dict(id='als',status='ok' if als.get('checked') else 'snapshot',fetch=als.get('checked'),ok=als.get('checked'),since=als.get('content_since'),count=len(als['places']),content=digest(als['places'])[:16]))
  visible=sum(not r.get('missing') and r['phase'] not in ('stale','done','withdrawn','rejected','revoked') and not any((r.get('application') or {}).get(k)for k in ('temp','minor'))for r in rows)
- put('health5',dict(evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
+ import sources54
+ policy=sources54.public()
+ sources54.guard(policy)
+ put('health5',dict(planningGIS=policy,evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
 def clues(snap,put):
  # Keep the OSM name dictionary separate. Locality centres do not identify parcels.
  from collections import defaultdict

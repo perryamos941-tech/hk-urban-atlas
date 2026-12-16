@@ -25,6 +25,7 @@ function initDeck(){
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
  <div id="railMenu"></div>
  <div id="plan44"><button type="button" id="planBrowse44" onclick="PlanEntry.go()">規劃申請及改劃　›</button><button type="button" id="planOn44" role="switch" aria-checked="false" onclick="PlanEntry.go('toggle')">參考地標</button></div>
+ <button type="button" id="switch54" role="switch" aria-checked="true" onclick="Near54.toggle()">放大地圖時顯示地名規劃提示</button>
  <button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button>
  <details id="sub30"><summary>個別發展類別</summary></details>
  <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
@@ -79,6 +80,7 @@ function initDeck(){
   try{localStorage.setItem(key,JSON.stringify(Object.fromEntries([...choices,...Object.keys(extras)].map(k=>[k,extras[k]?$(k).checked:$(k).value]))))}catch{}
  }
  function sync(){
+  window.Near54?.sync()
   let on=0
   for(const el of a.querySelectorAll('[data-deck]')){
    const k=el.dataset.deck,group=city[k]?.[1],count=group?.filter(id=>enabled.has(id)).length

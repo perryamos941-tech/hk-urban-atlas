@@ -92,33 +92,12 @@ window.Plan44=(()=>{
  }
  async function clues(box,y,x,m,exclude){
   if(!dictionary)dictionary=(await asset('localities5')).points
-  const names=Object.entries(dictionary).filter(([k,p])=>map.distance([y,x],p)<=m).sort((a,b)=>map.distance([y,x],a[1])-map.distance([y,x],b[1]))
-  // Prefix tree for nearby names. Count each match once per address.
-  const root=new Map(),counts=new Map()
-  for(const [name] of names){
-   let node=root
-   for(const c of name){
-    if(!node.has(c))node.set(c,new Map())
-    node=node.get(c)
-   }
-   node.set('',name)
-  }
-  if(names.length)for(const r of db.items){
-   if(exclude.includes(r)||point(r))continue
-   const hits=new Set(),s=r[1]
-   for(let i=0;i<s.length;i++){
-    let node=root.get(s[i])
-    for(let j=i+1;node;j++){
-     if(node.has(''))hits.add(node.get(''))
-     node=node.get(s[j])
-    }
-   }
-   for(const name of hits)counts.set(name,(counts.get(name)||0)+1)
-  }
-  const groups=names.filter(([k])=>counts.has(k)).map(([k])=>[k,counts.get(k)])
+  const skip=new Set(exclude)
+  const found=new Map((await Local54.nearby(db,dictionary,y,x,m)).map(g=>[g.name,g.rows.filter(r=>!skip.has(r)&&!point(r))]))
+  const groups=[...found].filter(([,rows])=>rows.length).map(([name,rows])=>[name,rows.length])
   if(!box.isConnected)return
-  box.innerHTML='<h3>附近地名相關申請</h3><small>按附近地名和路名搜尋全港歷史地址。道路可能跨區，同名或重疊也可能誤配。未核實申請位置，不計入半徑統計。</small><div class="pair44">'+groups.map(([k,n])=>'<button data-name="'+esc(k)+'">'+esc(k)+' · '+n+'</button>').join('')+'</div>'+(!groups.length?'<p>未找到相符地名，仍可能有地段編號申請。</p>':'')+'<small><a download href="localities5.json">地名索引 · © OpenStreetMap contributors · ODbL 1.0</a></small>'
-  for(const b of box.querySelectorAll('[data-name]'))b.onclick=async()=>{await open(b.dataset.name);if($('data44')){let k=b.dataset.name;let rows=db.items.filter(r=>!point(r)&&r[1].includes(k));$('data44').innerHTML='<h3>'+esc(k)+' · '+rows.length+' 宗未定位申請</h3><small>限地址原文相符，改動篩選即恢復全港搜尋。</small>'+rows.map(row).join('');bind($('data44'))}}
+  box.innerHTML='<h3>附近地名相關申請</h3><small>按附近地名和路名搜尋同區歷史地址。道路可能跨區，同名或重疊也可能誤配。未核實申請位置，不計入半徑統計。</small><div class="pair44">'+groups.map(([k,n])=>'<button data-name="'+esc(k)+'">'+esc(k)+' · '+n+'</button>').join('')+'</div>'+(!groups.length?'<p>未找到相符地名，仍可能有地段編號申請。</p>':'')+'<small><a download href="localities5.json">地名索引 · © OpenStreetMap contributors · ODbL 1.0</a></small>'
+  for(const b of box.querySelectorAll('[data-name]'))b.onclick=async()=>{await open(b.dataset.name);if($('data44')){let k=b.dataset.name;let rows=found.get(k);$('data44').innerHTML='<h3>'+esc(k)+' · '+rows.length+' 宗未定位申請</h3><small>限地址原文相符，改動篩選即恢復全港搜尋。</small>'+rows.map(row).join('');bind($('data44'))}}
  }
  async function saved(){await open();if($('phase44')){phase='stars';$('phase44').value=phase;fill()}}
  function restore(v){stars=v}
@@ -150,7 +129,7 @@ window.Plan44=(()=>{
   for(const el of box.querySelectorAll('[data-case]'))el.onclick=()=>{filter=t;district=cat=phase=chosen53='';plans=false;detail(el.dataset.case)}
 
  }
- function detail(id){
+ function detail(id,back=list){
   const r=db.byID.get(id);if(!r)return
   const [day]=last(r)
   const official=r[4].slice().reverse().map(([date,section,decision,q])=>{
@@ -161,8 +140,8 @@ window.Plan44=(()=>{
    '<div class="pair44">'+(refName(r)?'<button id="pin44">查看參考地標</button>':'')+'<button id="follow44"></button></div>'+
    '<small class="age5">'+esc(reason(r))+' 不計入附近發展總數及分享圖。</small>'+
    refs.detail(r)+'<h3>審議紀錄</h3><ol>'+official+'</ol>'+addr+credit()+'</div>')
-  $('back44').onclick=list
-  for(const b of pop.querySelectorAll('[data-related53]'))b.onclick=()=>detail(b.dataset.related53)
+  $('back44').onclick=back
+  for(const b of pop.querySelectorAll('[data-related53]'))b.onclick=()=>detail(b.dataset.related53,back)
   for(const b of pop.querySelectorAll('[data-refquery53]'))b.onclick=()=>open(b.dataset.refquery53)
   const msg=$('msg51')
   $('copy51').onclick=async()=>{
@@ -272,5 +251,11 @@ window.Plan44=(()=>{
   const a=db.items.filter(r=>stars[r[0]]&&last(r)[0]>stars[r[0]])
   if(button.isConnected&&a.length)button.textContent='規劃關注 · '+a.length+' 宗有新決定 ›'
  }
- return {updates,saved,restore,hint,count,nearby,open,toggle,clear,chip,preview,active:()=>enabled}
+ async function local54(y,x){
+  await load()
+  if(!dictionary)dictionary=(await asset('localities5')).points
+  if(!Object.keys(dictionary).length)throw Error('empty place index')
+  return Local54.prepare(db,dictionary,{row,detail,credit,verdict,through:quarter(db.through[0])},y,x)
+ }
+ return {local54,updates,saved,restore,hint,count,nearby,open,toggle,clear,chip,preview,active:()=>enabled}
 })()

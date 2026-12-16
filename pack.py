@@ -8,7 +8,7 @@ site.mkdir(exist_ok=True)
 if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
 for f in Path('site').iterdir():shutil.copyfile(f,site/f.name)
 # Bundle the controller into the versioned core, avoiding another startup request.
-with (site/'atlas.js').open('a') as dest:dest.write('\n;'+Path('deck.js').read_text())
+with (site/'atlas.js').open('a') as dest:dest.write('\n;'+Path('deck.js').read_text()+'\n;'+Path('near54.js').read_text())
 with (site/'plus.css').open('a') as dest:dest.write('\n'+Path('deck.css').read_text())
 def read(n):return json.loads((site/(n+'.json')).read_bytes())
 def enc(o):return json.dumps(o,ensure_ascii=False,separators=(',',':')).encode()
@@ -29,7 +29,7 @@ import planning,integrity5
 planning.package(put)
 import evidence53
 evidence53.package(put)
-(site/'planning.js').write_text(Path('evidence53.js').read_text()+'\n;'+Path('planning.js').read_text())
+(site/'planning.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('evidence53','names54','local54','planning')))
 v['planning_ui']=digest((site/'planning.js').read_bytes())
 import construction
 worksites=json.loads(construction.DB.read_bytes())
@@ -102,7 +102,7 @@ shutil.copyfile('search5.js',site/'search5.js')
 v['search5']=digest((site/'search5.js').read_bytes())
 core=site/'atlas.js'
 core.write_text(Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
-with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text())
+with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text()+'\n'+Path('local54.css').read_text())
 shutil.copyfile('poster.js',site/'poster.js')
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('poster.css').read_text())
 shutil.copyfile('district_worker.js',site/'district_worker.js')

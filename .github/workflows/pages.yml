@@ -34,6 +34,7 @@ jobs:
         run: |
           python build.py
           python -u evidence53.py
+          python -u sources54.py --probe
       - name: Verify residential, sale and land notice observations
         if: github.event_name != 'schedule' || github.event.schedule == '37 22 * * *' || hashFiles('observations.json') == ''
         run: python lands.py
@@ -61,7 +62,7 @@ jobs:
               echo "::warning::OSM update unavailable, retaining last verified road network"
             fi
           fi
-      - run: python pack.py && python planning_test.py && python rc_gate.py --reference-only && python audit04.py && python catalogue52_test.py && python rights52_test.py && python evidence53_test.py && python release04.py
+      - run: python pack.py && python planning_test.py && python rc_gate.py --reference-only && python audit04.py && python catalogue52_test.py && python rights52_test.py && python evidence53_test.py && python names54_test.py dist && python sources54_test.py --dist dist && python release04.py
         if: steps.release.outputs.publish == 'true'
       - run: |
           if [ -s mobility.json ]; then git add mobility.json construction.json; fi

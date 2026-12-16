@@ -5,6 +5,7 @@ from pathlib import Path
 import json,hashlib,threading,shutil
 from playwright.sync_api import sync_playwright
 from version53 import VERSION,verify_version,check_panel,check_references
+from smoke54 import check_clues
 root=Path('dist')
 release=json.loads((root/'release.json').read_bytes())
 assert release['version']==VERSION
@@ -60,6 +61,7 @@ with sync_playwright() as pw:
    assert p.evaluate("localStorage.getItem('preserve-test')==='ok'")
    check_panel(p)
    check_references(p)
+   check_clues(p)
    print('PASS versioned offline snapshot, previous shell removed and local preferences preserved')
   assert not errors,errors
   print('PASS versions',w,VERSION)

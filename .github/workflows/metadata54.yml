@@ -1,0 +1,21 @@
+name: Planning source checks
+on:
+  push:
+    branches: [review/v054-ab-c]
+    paths: [sources54.py, sources54_test.py, trial54.py, trial54_test.py, .github/workflows/metadata54.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python sources54_test.py && python trial54_test.py
+      - run: python -u sources54.py --strict
