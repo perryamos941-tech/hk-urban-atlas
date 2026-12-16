@@ -2,6 +2,7 @@ import json,gzip,hashlib,re
 from pathlib import Path
 from shapely.geometry import shape,mapping
 import shutil,rights52
+from version53 import stamp_version
 site=Path('dist')
 site.mkdir(exist_ok=True)
 if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
@@ -107,7 +108,7 @@ for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas
  f=site/(n+('.json' if n=='landmarks' else '.js'))
  if f.exists():v[n]=digest(f.read_bytes())
 f=site/'index.html'
-s=f.read_text().replace('V0.3 Beta 2D.12','V0.5.2').replace('Beta 2D.12','V0.5.2')
+s=stamp_version(f.read_text())
 if OUT.exists():
  s=s.replace('下載本站使用的 OSM 衍生地圖及地名資料庫</a>','下載全港概覽</a> · <a href="mobility.json" download>下載街道及地名資料庫（ODbL 1.0）</a>')
 s=s.replace('/*ASSETS*/{}',json.dumps(v))
