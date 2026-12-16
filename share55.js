@@ -49,7 +49,7 @@ window.Share55=(()=>{
  }
  function stamp(d){
   // Change notification, not an integrity check. Assets already pass the release hash check.
-  const s=JSON.stringify([d.sources,d.legend,d.detail.map(r=>[r.name,r.sub])])
+  const s=JSON.stringify([d.sources,d.legend,d.stats,d.detail.map(r=>[r.name,r.sub]),d.records.map(r=>[r.name,r.g])])
   let h=2166136261
   for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
   return (h>>>0).toString(36)
@@ -59,7 +59,7 @@ window.Share55=(()=>{
   const q=flags.reduce((v,k,i)=>v+(o[k]?1<<i:0),0)
   const custom=!o.dev&&o.time==='custom',dev=o.dev?1:0
   const opts=[1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,dev?0:times.indexOf(o.time),
-   d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),stamp(d),Math.max(0,kinds.indexOf(k))]
+   d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),d.signature||stamp(d),Math.max(0,kinds.indexOf(k))]
   if(dev)opts.push(ctx.selection||[],ctx.mapFilters||{})
   const bytes=new TextEncoder().encode(JSON.stringify({a:[name,y,x],r:ctx.m,s55:opts}))
   return location.href.split(/[?#]/)[0]+'#atlas='+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')

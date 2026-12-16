@@ -124,7 +124,7 @@ window.Poster41=(()=>{
   const {center,m,impact,saved}=ctx
   let asOf=saved?.day||currentHK(),dev=!impact,seq=0,file,network,page=saved?.page||0,outputURL,url,latestUrl
   const check=(id,title,yes=true)=>'<label><input type="checkbox" id="'+id+'41" '+(yes?'checked':'')+'>'+title+'</label>'
-  panel('一圖分享','<div id="post41"><div class="head55"><b>'+esc(center[0])+' · '+fmt(m)+'</b><button type="button" id="change55">換地點</button></div>'+
+  panel('一圖分享','<div id="post41"><div class="head55"><b>'+esc(center[0])+' · '+fmt(m)+'</b><button type="button" id="quick55" disabled>全螢幕</button><button type="button" id="change55">換地點</button></div>'+
    (ctx.privateArea?'<p class="warn55">圖中會顯示所選位置，連結會包含坐標。可改用附近公共地標再計算。</p>':'')+
    '<div class="grid41"><button id="dev41">未來發展圖</button><button id="work41">工程影響圖</button></div>'+
    '<div id="dates41"><select id="time41" aria-label="工程日期">'+['now','7','30','90','end','custom'].map(k=>opt(k,modes[k])).join('')+'</select>'+
@@ -133,13 +133,13 @@ window.Poster41=(()=>{
    '<div class="grid41" id="project41">'+check('units','住宅伙數')+check('fac','設施摘要')+check('timeline','落成年期表')+check('rail','鐵路示意',false)+'</div>'+
    '<div class="grid41" id="layers41">'+check('permits','道路挖掘')+check('cnp','施工噪音')+check('eia','環評紀錄')+'</div>'+check('qr','加入 QR Code 及分享文字連結',!ctx.privateArea)+
    '<small>日期包括首尾兩天。環評另列，不套用有效期。圖片及連結不含私人備註。連結包含中心坐標，關閉 QR 仍可從圖中辨認位置。</small></details>'+
-   '<p id="restore55" class="warn55" hidden></p><p id="msg41" role="status"></p><button id="retry41" hidden>重新載入</button>'+
+   '<p id="restore55" class="warn55" hidden></p><button type="button" id="today55" hidden>用今日資料重算</button><p id="msg41" role="status"></p><button id="retry41" hidden>重新載入</button>'+
    '<div id="output41" hidden><div id="pages41" hidden><button id="prev41" aria-label="上一組">‹</button><strong id="page55"></strong><button id="next41" aria-label="下一組">›</button></div>'+
    '<button id="zoom41" aria-label="全螢幕查看分享圖" aria-expanded="false"><img id="img41" alt="分享圖預覽"></button>'+
    '<div id="commands55"><div class="grid41"><button id="send41">分享圖片</button><a id="save41">下載 PNG</a></div><p id="shareStatus41" role="status"></p></div>'+
    '<details id="links55"><summary>分享文字及地圖連結</summary><textarea readonly id="caption41" aria-label="摘要文字"></textarea><button id="copy41">複製本組文字</button>'+
    '<div id="linkOptions55"><div class="grid41"><button id="url41">複製相同篩選</button><button id="latest55">複製最新情況</button></div>'+
-   '<small>相同篩選保留基準日及組別。最新情況由開啟當日重算，從第一組開始，自訂日期改用當日有效。資料更新後結果可能不同，原圖保留發送時內容。</small></div>'+
+   '<small>連結含中心坐標。相同篩選保留基準日及組別。最新情況由開啟當日重算，從第一組開始，自訂日期改用當日有效。資料更新後結果可能不同，原圖保留發送時內容。</small></div>'+
    '<textarea readonly hidden id="link41" aria-label="地圖連結"></textarea></details>'+
    '<details><summary>核對圖中資料</summary><div id="list41"></div></details></div><button id="back41">‹ 返回地區摘要</button></div>')
   const root=$('post41'),get=k=>root.querySelector('#'+k+'41')
@@ -172,9 +172,12 @@ window.Poster41=(()=>{
    const o={...values(),dev,wide:get('size').value==='w',page,asOf,qrLabel:'掃碼看相同篩選'}
    if(restricted)o.qr=false
    get('dates').hidden=dev||(!o.permits&&!o.cnp)
+   if(get('dates').hidden)o.time='now'
+   $('quick55').disabled=true;$('today55').hidden=true
    try{
     const [d,net]=await Promise.all([collect(ctx,o),network??=roads(ctx.center,m).catch(()=>{network=null;return []}),document.fonts.ready])
     if(!live()||id!==seq)return
+    d.signature=Share55.stamp(d)
     const pg=Render55.paginate(ctx,o,d)
     const tag='第 '+(pg.page+1)+' / '+pg.pages+' 組'
     page=o.page=pg.page
@@ -190,19 +193,19 @@ window.Poster41=(()=>{
     if(outputURL)URL.revokeObjectURL(outputURL)
     outputURL=URL.createObjectURL(blob)
     get('img').src=outputURL;get('save').href=outputURL;get('save').download=filename
-    get('img').alt=center[0]+' '+fmt(m)+' '+d.title+' '+d.metric+' '+tag
+    get('zoom').setAttribute('aria-label','全螢幕查看 '+center[0]+' '+d.title+' '+d.metric+' '+tag);get('img').alt=center[0]+' '+fmt(m)+' '+d.title+' '+d.metric+' '+tag
     if(typeof File==='function')file=new File([blob],filename,{type:'image/png'})
     get('pages').hidden=pg.pages<=1
     get('prev').disabled=page===0;get('next').disabled=page>=pg.pages-1
     $('page55').textContent=tag
     get('link').hidden=true;$('linkOptions55').hidden=restricted
-    const original=saved&&!reset&&dev===saved.dev
+    const original=saved&&!reset&&dev===saved.dev&&o.time===saved.o.time&&asOf===saved.day&&(!saved.custom||saved.latest||o.a===saved.o.a&&o.b===saved.o.b)
     const messages=[]
     if(original){
-     const changed=saved.signature!==Share55.stamp(d)||parseInt(d.metric)!==saved.count
+     const changed=saved.signature!==d.signature||parseInt(d.metric)!==saved.count
      messages.push(saved.latest?'按開啟當日重算'+(saved.custom?'，原自訂日期已改用目前有效。':'。'):'沿用原篩選 · 基準日 '+saved.original+'。')
      if(changed)messages.push('資料或結果已變，原為 '+saved.count+'，現為 '+d.metric+'。以原圖為準。')
-     if(saved.page>page)messages.push('原組別已不存在，顯示最後一組。')
+     if(!saved.latest&&saved.page>=pg.pages)messages.push('原組別已不存在，顯示最後一組。')
     }
     if(restricted)messages.push('私人或個人化篩選只提供圖片及文字，未加入地圖連結。')
     if(noCode)messages.push('連結過長，圖片不含 QR，請另複製連結。')
@@ -214,23 +217,27 @@ window.Poster41=(()=>{
     get('msg').textContent=d.metric+' · '+(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
     if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
+    $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
+    $('quick55').disabled=false
     get('output').hidden=false
    }catch(err){
     if(id!==seq||!live())return
-    get('msg').textContent=/^請/.test(err.message)?err.message:'資料或圖片未能完整載入，請重試。'
+    get('msg').textContent=/^請/.test(err.message)?err.message:!navigator.onLine?'此圖層需要連線，請上網後重試。':'資料或圖片未能完整載入，請檢查連線並重試。'
     get('retry').hidden=false
    }
   }
   get('dev').onclick=()=>{dev=true;build()}
   get('work').onclick=()=>{dev=false;build()}
   get('back').onclick=ctx.back
-  $('change55').onclick=()=>{pop.close();clearArea();render();$('findAtlas').click()}
+  $('change55').onclick=()=>{pop.close();clearArea();if(privateView)home();render();$('findAtlas').click()}
+  $('quick55').onclick=()=>get('zoom').click()
+  $('today55').onclick=()=>{if(latestUrl)location.hash=latestUrl.split('#')[1]}
   get('prev').onclick=()=>{page--;build(false)}
   get('next').onclick=()=>{page++;build(false)}
   get('retry').onclick=()=>build(false)
   root.onchange=e=>{if(['time41','a41','b41'].includes(e.target.id))asOf=currentHK();build()}
   get('zoom').onclick=()=>{
-   if(!file&& !outputURL)return
+   if(!outputURL||get('output').hidden)return
    preview=document.createElement('dialog');preview.id='full55'
    preview.innerHTML='<div><button id="fit55">顯示全圖</button><button id="close55">關閉 ×</button></div><section><img alt="放大分享圖"></section>'
    document.body.append(preview)
@@ -245,7 +252,7 @@ window.Poster41=(()=>{
    img.onload=size;img.src=outputURL
    $('fit55').onclick=img.onclick=()=>{fit=!fit;size()}
    $('close55').onclick=()=>preview.close()
-   preview.onclose=()=>{preview.remove();get('zoom').setAttribute('aria-expanded','false')}
+   preview.onclose=e=>{e.target.remove();get('zoom').setAttribute('aria-expanded','false')}
    get('zoom').setAttribute('aria-expanded','true');preview.showModal()
   }
   for(const k of ['copy','url','latest'])(k==='latest'?$('latest55'):get(k)).onclick=async()=>{

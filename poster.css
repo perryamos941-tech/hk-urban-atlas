@@ -43,3 +43,13 @@
 #full55 button{background:#fff;color:#123d42;font-weight:bold;padding:8px 14px;min-height:44px;border:0;border-radius:10px}
 #full55 section{overflow:auto;height:calc(100dvh - 58px);overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
 #full55 img{max-width:none;display:block;margin:auto}
+#post41 .head55 b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0;flex:1}
+#post41 .head55 #quick55{display:none}
+#workspace #post41 #today55{width:100%;background:var(--soft);border-color:var(--rim);font-weight:bold}
+@media(max-height:780px) and (orientation:portrait){
+ #post41 #zoom41 img{max-height:min(55dvh,max(190px,calc(94dvh - 395px)))}
+}
+@media(max-height:540px){
+ #post41 .head55 #quick55{display:inline-block}
+ #post41 #commands55{position:static}
+}

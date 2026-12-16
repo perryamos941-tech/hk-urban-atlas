@@ -5,7 +5,7 @@ from smoke54 import check_clues
 expected=json.load(open('site/manifest.json'))['checked']
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=shutil.which('google-chrome'),args=['--no-sandbox'])
- page=b.new_page(viewport=dict(width=390,height=844))
+ page=b.new_context(viewport=dict(width=390,height=844)).new_page()
  page.on('pageerror',lambda e:print('Error',e))
  for i in range(6):
   page.goto('https://perryamos941-tech.github.io/hk-urban-atlas/',wait_until='domcontentloaded')
@@ -36,6 +36,8 @@ with sync_playwright() as pw:
    page.click('#work41')
    page.wait_for_selector('#save41',timeout=45000)
    assert '工程影響圖' in page.input_value('#caption41')
+   from smoke55 import check_recipient
+   check_recipient(page)
    page.click('#back41')
    page.wait_for_selector('#district32')
    print('PASS public post cards')

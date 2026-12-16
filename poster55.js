@@ -147,6 +147,7 @@ window.Render55=(()=>{
    return x>=4&&x+w<=mw-4&&y>=top+4&&y+h<=top+mh-4&&!busy.some(r=>overlaps(rect,r))&&
     (!points||!spots.some(({pos:[a,b]})=>overlaps(rect,[a-marker,b-marker,2*marker,2*marker])))
   }
+  const pins=[]
   function tag(a,b,num,rec){
    const r=24,pad=r+6
    for(let step=0;step<6;step++){
@@ -155,7 +156,7 @@ window.Render55=(()=>{
      const rect=[l-pad,j-pad,pad*2,pad*2]
      if(!free(rect,step===1))continue
      if(step){line(a,b,l,j,6,white);line(a,b,l,j,3,rec.c)}
-     badge(l,j,r,rec.c,rec.k,num);busy.push(rect)
+     pins.push([l,j,r,rec.c,rec.k,num]);busy.push(rect)
      return
     }
    }
@@ -189,6 +190,7 @@ window.Render55=(()=>{
     busy.push(rect);break
    }
   }
+  for(const args of pins)badge(...args)
   // Draw only legible names from visible OSM streets, avoiding project labels.
   let labels=0
   for(const [street,row]of [...roads].sort((a,b)=>b[1].len-a[1].len)){

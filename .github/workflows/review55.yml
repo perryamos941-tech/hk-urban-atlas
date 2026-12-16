@@ -30,6 +30,7 @@ jobs:
         run: |
           python -u render55_test.py
           python -u poster_test.py
+          python -u share55_test.py
       - if: matrix.suite == 'integration'
         run: |
           python -u version53_test.py
