@@ -12,7 +12,7 @@ function colour(b){byStage=b;$('kind').setAttribute('aria-pressed',!b);$('stage'
 let enabled=new Set(keys),mode=0,rail=false,shown=[],matches=[],near=null,focusId=null;
 const map=L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:1,minZoom:8,maxZoom:20,attributionControl:false,maxBounds:[[21.89,113.43],[22.85,114.84]],preferCanvas:true});
 function home(){if(privateView){clearArea();privateView=false;render()}closeD();map.fitBounds([[22.17,113.84],[22.56,114.405]],{paddingTopLeft:[12,58],paddingBottomRight:[12,mob()?92:32],animate:false})}
-L.control.attribution({prefix:false}).addTo(map).addAttribution('香港特區政府 · CSDI · DATA.GOV.HK · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>');
+L.control.attribution({prefix:false}).addTo(map).addAttribution('香港特區政府 · DATA.GOV.HK · <a href="https://portal.csdi.gov.hk/csdi-webpage/doc/TNC" target="_blank" rel="noopener noreferrer">Common Spatial Data Infrastructure (CSDI) Portal</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>');
 L.control.scale({imperial:false}).addTo(map);
 const labels=L.layerGroup().addTo(map),markers=L.layerGroup().addTo(map),lines=L.layerGroup().addTo(map),hilite=L.layerGroup().addTo(map);
 home();if(mob())map.setView([22.36,114.123],10.25,{animate:false});

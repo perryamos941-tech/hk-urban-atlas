@@ -114,5 +114,5 @@ window.Names54=(()=>{
   for(const g of byName.values())if(g.rows.size)groups.push({name:g.name,y:g.y,x:g.x,area:g.area,rows:[...g.rows.values()]})
   return lookup(groups)
  }
- return {build}
+ return {build,districts}
 })()

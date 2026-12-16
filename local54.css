@@ -67,3 +67,13 @@
 @media(max-height:520px) and (max-width:699px){
  main:has(#dock54:not([hidden]),#nearby:not([hidden])):has(#areaSearch:not([hidden])) #mapHint{display:none}
 }
+#workspace .local54 #search57,#workspace .local54 #source57{min-height:44px;margin:5px 0;padding:9px}
+#workspace .local54 .bar54 button{margin:0 0 0 auto;min-height:44px;padding:8px 10px;flex:none}
+#workspace .local54 #list54 #found57{display:inline-block;font-size:13px;font-weight:500;margin:0 0 0 6px}
+#workspace .local54 .clue57{display:block;width:fit-content;max-width:100%;font-weight:600;color:var(--accent);background:var(--soft);border-radius:6px;padding:3px 7px;overflow-wrap:anywhere}
+#workspace .local54 #sources57{font-size:12px;line-height:1.6}
+#workspace .local54 #sources57 a{display:inline-block}
+@media(max-width:360px){
+ #workspace .local54 .bar54 strong{font-size:13px}
+ #workspace .local54 .bar54 button{padding:7px;font-size:13px}
+}

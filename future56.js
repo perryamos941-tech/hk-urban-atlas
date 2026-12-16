@@ -33,12 +33,24 @@ window.Future56=(()=>{
  }
  function districts(subset=null){
   const places=state&2&&groups?groups:[],rs=state&1?records:[]
+  const clues=state&2&&groups?window.Clues57?.current?.():null
+  const rows=clues?.rows||[],totals=new Map()
+  for(const r of rows)totals.set(r[3],(totals.get(r[3])||0)+1)
+  const hits=clues?rows.filter(r=>Local54.hasClue57(clues.byID.get(r[0]))).length:0
   const areas=(subset||Object.keys(base.zones)).sort((a,b)=>a.localeCompare(b,'zh-HK'))
   const entries=areas.map(n=>({n,rs:rs.filter(r=>r.districts.includes(n)),gs:places.filter(g=>g.district===n)}))
-  panel(subset?'選擇行政區':'未來規劃 · 十八區','<div id="areas56"><b>全港　'+[state&1?rs.length+' 筆項目紀錄':'',state&2&&groups?places.length+' 個地名 · '+count(places)+' 宗申請':''].filter(Boolean).join('　')+'</b>'+
-   '<p>選區名放大地圖，按數字查看清單。跨區項目或同時提及多個地名，總數按編號去重。地名只供查找，申請地盤待核。</p>'+
+  panel(subset?'選擇行政區':'未來規劃 · 十八區','<div id="areas56"><b>全港　'+[state&1?rs.length+' 筆項目紀錄':'',state&2&&groups?(clues?rows.length:count(places))+' 宗申請':''].filter(Boolean).join('　')+'</b>'+
+   (clues?'<button type="button" class="primary" id="allClues57">搜尋全港申請　›</button>'+
+    '<small>'+hits+' 宗有地名、屋苑、地段或門牌線索。'+(totals.has('待核實')?totals.get('待核實')+' 宗分區待核，只列於全港。':'')+'線索只供查找，不計入附近項目或距離。</small>'+
+    (clues.partial?'<small class="age5">部分索引未能載入，仍可查覽已收錄的申請。</small>':''):'')+
+   '<p>按區名放大地圖，按數字看清單。跨區項目可在多區出現，全港按編號去重。</p>'+
    (state&2&&!groups?'<button id="retry56">'+(failed?'地名未能載入，按此重試':'正在核對地名…')+'</button>':'')+
-   entries.map(({n,rs,gs},i)=>'<div><button data-zone56="'+i+'">'+esc(n)+' ›</button>'+(state&1?'<button data-project56="'+i+'" '+(!rs.length?'disabled':'')+'>'+rs.length+' 筆</button>':'')+(state&2?'<button data-names56="'+i+'" '+(!gs.length?'disabled':'')+'>'+(groups?count(gs)+' 宗':'…')+'</button>':'')+'</div>').join('')+
+   entries.map(({n,rs,gs},i)=>{
+    const total=clues?(totals.get(n)||0):count(gs)
+    return '<div><button data-zone56="'+i+'">'+esc(n)+' ›</button>'+
+     (state&1?'<button data-project56="'+i+'" aria-label="'+esc(n)+'項目 '+rs.length+' 筆" '+(!rs.length?'disabled':'')+'>'+rs.length+' 筆</button>':'')+
+     (state&2?'<button data-names56="'+i+'" aria-label="'+esc(n)+'申請 '+total+' 宗" '+(!total?'disabled':'')+'>'+(groups?total+' 宗':'…')+'</button>':'')+'</div>'
+   }).join('')+
    '<p>本站只收錄已審議紀錄，部分季度待核。<a href="https://www.tpb.gov.hk/tc/plan_application/application_comment.html" target="_blank" rel="noopener">城規會公布的申請 ↗</a></p></div>')
   const host=$('areas56')
   host.onclick=e=>{
@@ -48,11 +60,15 @@ window.Future56=(()=>{
     map.fitBounds(L.geoJSON(base.zones[n]).getBounds(),{padding:[22,102],animate:false});render()
    }
    if(d.project56!==undefined)list(entries[d.project56].rs,areas[d.project56]+' · 項目')
-   if(d.names56!==undefined)Local54.open56(entries[d.names56].gs)
+   if(e.target.id==='allClues57')Local54.explore57()
+   if(d.names56!==undefined){
+    if(clues)Local54.explore57(areas[d.names56])
+    else Local54.open56(entries[d.names56].gs)
+   }
   }
   if($('retry56')){
-   $('retry56').onclick=()=>{failed=false;districts();schedule()}
-   if(!failed)ready().then(()=>{if(pop.open&&host.isConnected)districts()}).catch(()=>{if(pop.open&&host.isConnected)districts()})
+   $('retry56').onclick=()=>{failed=false;districts(subset);schedule()}
+   if(!failed)ready().then(()=>{if(pop.open&&host.isConnected)districts(subset)}).catch(()=>{if(pop.open&&host.isConnected)districts(subset)})
   }
  }
  function ready(){
@@ -68,7 +84,7 @@ window.Future56=(()=>{
   $('deck0').querySelector('.modes5').insertAdjacentHTML('afterend',
    '<section id="future56"><button type="button" role="switch" id="toggle56" aria-checked="false"><b>未來規劃</b><span>項目及地名</span><i aria-hidden="true"></i></button>'+
    '<div id="options56" hidden><div><button type="button" id="positions56" role="checkbox">項目位置</button><button type="button" id="names56" role="checkbox">地名相關申請</button></div>'+
-   '<small>底欄顯示畫面內的項目和地名數目，不套用發展篩選。地名只供查找，地盤待核。</small>'+
+   '<small>虛線地名及屋苑只供查找，地盤待核。地段和門牌見十八區清單。這個圖層不套用發展篩選。</small>'+
    '<div><button type="button" id="mix56" role="checkbox">疊加其他發展</button><button type="button" id="browse56">十八區清單 ›</button></div>'+
    '</div></section>')
   $('toggle56').onclick=()=>set(state?0:3)
@@ -98,7 +114,10 @@ window.Future56=(()=>{
   host.replaceChildren();host.hidden=true
   if(!labels.length||map.getZoom()<13)return []
   const centre=map.getCenter()
-  const local=labels.map(g=>({g,d:centre.distanceTo([g.lat,g.lng])})).filter(v=>v.d<=1000).sort((a,b)=>a.d-b.d).map(v=>v.g)
+  // A broad place or estate is a lookup label, never a 1 km suggestion.
+  const evidence=window.Clues57?.current?.()?.byID
+  const local=labels.filter(g=>!g.kind||g.kind==='name').map(g=>({g,d:centre.distanceTo([g.lat,g.lng])})).filter(v=>v.d<=1000).sort((a,b)=>a.d-b.d)
+   .map(({g})=>evidence?{...g,rows:g.rows.filter(r=>evidence.get(r[0])?.kind==='name')}:g)
   const picks=Local54.suggestions(local).filter(e=>e.use).slice(0,3)
   for(const {name,use,n} of picks){
    const b=document.createElement('button')

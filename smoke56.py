@@ -39,6 +39,8 @@ def check_future(page):
         p.goto(link,wait_until='domcontentloaded')
         p.wait_for_selector('#shareCase56')
         assert num in p.inner_text('#workspace h3')
+        from smoke57 import check_explore
+        check_explore(p)
         print('PASS future layer, 18 districts, both named cases and recipient',num)
     finally:
         p.close()

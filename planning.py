@@ -4,6 +4,7 @@ from collections import defaultdict
 import datetime as dt, json, hashlib, re, subprocess, unicodedata, xml.etree.ElementTree as ET
 DB=Path('planning.json')
 LINKS=Path('planning-bd.json')
+LEGACY_16=('20212','20213')
 import catalogue52 as catalog
 CREDIT='資料來源及知識產權歸屬：香港特別行政區政府、城市規劃委員會、屋宇署及相關機構 · DATA.GOV.HK。用途及地區由本站推算。'
 def require(ok,msg):
@@ -44,9 +45,12 @@ def case(num,sec,z,en,use,date,status):
  require(not re.search(r'[<>@]|\d{8}|https?://|PRIVATE_CANARY',z or en,re.I),'unsafe address')
  require(date and status and (z or en),'empty application')
  return [k,sec,date,decision(status),text(z or en),tags(use,sec),street(en or '')]
-def apps(blob,q,excel=None):
+def apps(blob,q,excel=None,*,published_sections=False):
  r=ET.fromstring(blob);require(r.tag=='Planning_Applications','wrong feed');events=[]
+ partial=published_sections and q in LEGACY_16
  for sec in ['16','12A','17']:
+  # The legacy S16 supplement is not an approved XML observation.
+  if partial and sec=='16':continue
   items=r.findall('S'+sec+'/Application')
   if excel is not None and sec=='16' and not items:
    import xlrd
@@ -56,11 +60,11 @@ def apps(blob,q,excel=None):
     row=sheet.row_values(i)
     events.append(case(row[0],sec,row[4],row[5],row[2],xlrd.xldate_as_datetime(row[7],book.datemode).date().isoformat(),row[9]))
    continue
-  require(r.find('S'+sec) is not None,'missing section')
+  require(len(r.findall('S'+sec))==1,'missing or repeated section')
   for i in items:
    f=i.findtext
    events.append(case(f('ApplicationNo'),sec,f('Address_Land_Lot_CHT'),f('Address_Land_Lot_ENG'),f('Applied_Use_Description_CHT')or f('Rezoning_Amendment_To_Restriction_CHT')or '',iso(f('Decision_Date')),f('Decision_ENG')or f('Decision')))
- require(len(events)>=80 and any(r[1]=='16' for r in events),'short applications')
+ require(bool(events) if partial else len(events)>=80 and any(r[1]=='16' for r in events),'short applications')
  for r in events:
   require(r[2][:4]==q[:4] and (int(r[2][5:7])-1)//3+1==int(q[-1]),'decision outside quarter '+q+' '+r[2])
  return sorted(events)
@@ -101,31 +105,66 @@ def seed(folder):
  validate(db);save(DB,db)
  print(len(group(db)),sum(map(len,db['apps'].values())),sum(map(len,db['plans'].values())))
 def pull(kind,q):
- return subprocess.check_output(['curl','--proto','=https','-fsS','--max-time','25','--retry','1','--max-filesize','8000000',catalog.endpoint(kind,q)])
+ return subprocess.check_output(['curl','--disable','--proto','=https','-fsS','--connect-timeout','6','--max-time','25','--retry','1','--max-filesize','8000000',catalog.endpoint(kind,q)],timeout=55)
 def nextq(q):return str(int(q)+1 if q[-1]!='4'else int(q)+7)
+def verified_quarter(kind,q,raw,prev):
+ # Replace a complete quarter only. Repeated outcomes on different dates
+ # are distinct events. A changed outcome for the same hearing is a revision.
+ if kind=='apps':
+  rows=apps(raw,q,published_sections=True)
+  if q in LEGACY_16:
+   rows=sorted(rows+[x for x in prev if x[1]=='16'])
+  require(all((x[1]=='12A')==x[0].startswith('Y/') for x in rows),'case and section mismatch')
+  require(len({(x[0],x[2])for x in rows})==len(rows),'conflicting or duplicate hearing')
+ else:
+  rows=plans(raw)
+  require(all(x[1][:4]==q[:4] and int(q[4])==(int(x[1][5:7])-1)//3+1 for x in rows),'wrong plan quarter')
+  require(all(not re.search(r'[<>@]|https?://|PRIVATE_CANARY',x[0]+x[3],re.I)for x in rows),'unsafe plan')
+ keys={tuple(x[:3])for x in rows}
+ require(len(keys)==len(rows) and len(rows)>=len(prev),'duplicate or truncated quarter')
+ require(all(tuple(x[:3])in keys for x in prev),'quarter lost data')
+ return rows
+
+def historical_checks(quarters,failed,day):
+ # A scheduled run never replays the entire archive because of one outage.
+ # Keep a rotating slot even while previously failed quarters are outstanding.
+ if not quarters:return []
+ n=day.toordinal()
+ first=quarters[n%len(quarters)]
+ retry=[q for q in quarters if q in failed and q!=first]
+ return [first]+([retry[n%len(retry)]]if retry else [])
+
 def sync(db,today,fetch,prior=None):
  import copy
- result=copy.deepcopy(db);issues=[]
+ result=copy.deepcopy(db)
+ issues={s for s in db.get('issues',[]) if re.fullmatch(r'(apps|plans)20[0-9]{2}[1-4]',s)}
  last=str(today.year*10+(today.month-1)//3+1)
  for kind in ['apps','plans']:
-  q=max(db[kind]);start=q
-  failed=[i[len(kind):] for i in db.get('issues',[]) if i.startswith(kind) and i[len(kind):] in db[kind]]
-  if failed:q=min(q,min(failed))
-  while q<last:
+  start=max(db[kind])
+  def check(q):
    try:
-    raw=fetch(kind,q)
-    rows=apps(raw,q) if kind=='apps' else plans(raw)
     prev=(prior or db)[kind].get(q,[])
-    require({tuple(x[:3])for x in prev}<={tuple(x[:3])for x in rows},'quarter lost data')
-    require(len(rows)>=len(prev),'quarter shrank')
-    if kind=='plans':require(all(x[1][:4]==q[:4] and int(q[4])==(int(x[1][5:7])-1)//3+1 for x in rows),'wrong plan quarter')
-    result[kind][q]=rows;result['checked'][kind]=today.isoformat()
+    rows=verified_quarter(kind,q,fetch(kind,q),prev)
    except Exception as exc:
     print('::warning::Retained previous planning data',kind,q,type(exc).__name__)
-    issues.append(kind+q)
-    if q>start:break
+    issues.add(kind+q)
+    return False
+   if rows!=prev:print('TPB revised',kind,q,len(prev),'->',len(rows))
+   result[kind][q]=rows
+   issues.discard(kind+q)
+   if q>=start:result['checked'][kind]=today.isoformat()
+   return True
+  if start>=last:continue
+  check(start)
+  # Catch up at most two completed quarters per run. Never jump a gap.
+  q=nextq(start)
+  for _ in range(2):
+   if q>=last or not check(q):break
    q=nextq(q)
- result['issues']=issues
+  if q<last:issues.add(kind+q)
+  failed={i[len(kind):] for i in issues if i.startswith(kind)}
+  for q in historical_checks(sorted(db[kind])[:-1],failed,today):check(q)
+ result['issues']=sorted(issues)
  validate(result)
  return result
 def links(db,raw):
@@ -147,7 +186,7 @@ def public_db(db):
  issues=list(db.get('issues',[]))
  for k in catalog.DATASETS:
   for q in sorted(set(db[k])-set(d[k])):issues.append('withheld:'+k+q)
- for q in ('20212','20213'):
+ for q in LEGACY_16:
   old=d['apps'][q]
   d['apps'][q]=[r for r in old if r[1]!='16']
   if len(old)!=len(d['apps'][q]):issues.append('legacy16:'+q)
@@ -155,16 +194,17 @@ def public_db(db):
  return d
 def update(db,today,lookup=catalog.refresh,download=pull):
  old=catalog.read()
- try:allowed=lookup(); offline=False
+ try:
+  allowed=lookup()
+  require(all(allowed[k].get(q)==uid for k in old for q,uid in old[k].items()),'catalogue changed')
  except Exception as e:
-  print('::warning::TPB catalogue unavailable or changed, no new quarters',type(e).__name__)
-  allowed=old;offline=True
+  print('::warning::TPB catalogue unavailable or changed, retaining verified snapshot',type(e).__name__)
+  return dict(db,issues=sorted(set(db.get('issues',[]))|{'catalogue'})),old
  def checked(k,q):
   require(q in allowed[k],'not an open catalogue resource')
   return download(k,q)
  active=listed(db,old)
  new=sync(active,today,checked,db)
- if offline:new['issues'].append('catalogue')
  # Retain pre-existing unverified observations separately. Never promote them
  # just because an endpoint appeared: require a successful fresh fetch first.
  accepted={k:{q:allowed[k][q] for q in new[k]} for k in catalog.DATASETS}
@@ -226,7 +266,7 @@ def package(put):
   name=reference(a,osm['points'])
   if name:refs[name]=osm['points'][name]
   extra=subtypes.get(k+'|'+date+'|'+s,[]) if q<='20263' else []
-  if extra and not any(x in t for x in ('小型屋宇','分層／私人住宅')):
+  if extra and '住宅' in t and not any(x in t for x in ('小型屋宇','分層／私人住宅')):
    t=[x for x in t if x!='其他']+extra
   items.append([k,a,t,district(k.split('/')[1],a),[x[:4] for x in events],name,side.get(h,[])])
  items.sort(key=lambda x:x[4][-1][0],reverse=True)
