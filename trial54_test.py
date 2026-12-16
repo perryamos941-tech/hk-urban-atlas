@@ -84,6 +84,8 @@ def run():
         write(c/'amend.zip', 'AMEND_CRT', amend)
         file = c/'perm.zip'
         write(file, 'APP_CRT', dict(app, CASE_NO='A/TEST/2'))
+        pinned = t.inventory(p, c)
+        assert set(pinned) == set(t.LAYERS)
         report = t.audit(data, p, c)
         assert report['combined']['all']['matched'] == 2
         assert report['historical']['new']['missing'] == 1
@@ -96,6 +98,8 @@ def run():
         for layer, record, terms in [('APP_CRT', app, b''), ('APP_CRT', app, b'changed'),
                                      ('APP_PAST', app, b'\xfe'), ('APP_CRT', {}, b'\xfe')]:
             write(file, layer, record, terms)
+            if terms and layer == 'APP_CRT':
+                assert t.inventory(p, c) != pinned
             rejects(lambda: t.audit(data, p, c))
     print('PASS trial54 offline identity, deferred/later decisions, overlapping layers, moves, rights, privacy and quarter replay')
 

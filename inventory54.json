@@ -1,0 +1,43 @@
+{
+  "release": "V0.5.4",
+  "catalogue": "https://data.gov.hk/tc-data/dataset/tpd-tpb1-planning-applications-under-12a-16-17-17b",
+  "service": "https://www.ozp.tpb.gov.hk/arcgis2/rest/services/DATA/APP_AMEND_CSDI/FeatureServer",
+  "noticeSha256": "606b0cbaffa7763bcf5e5dc75464b95dd8ebe093e2a4a2fd40ea6d900a67749f",
+  "planningSha256": "4a2ca2bce819d3b092466d44eb0a3a90c235ca155594a5e2ec19e6f4c874b424",
+  "operations": {
+    "display": "unverified",
+    "transform": "unverified",
+    "tiles": "unverified",
+    "point": "unverified",
+    "distance": "unverified",
+    "export": "unverified",
+    "offline": "unverified",
+    "share": "unverified"
+  },
+  "layers": {
+    "APP_PAST": {
+      "archiveSha256": "000493bae0b19caeac4e7008afad980e9eb388eeb902785a379762f58297b044",
+      "member": "Application GIS Data GeoJSON/APP_PAST.json",
+      "memberDate": "2026-09-30",
+      "noticeCRC32": "b2c6d5a6"
+    },
+    "AMEND_PAST": {
+      "archiveSha256": "96452d7822c8ffd4907dd158bd0fbc7fefeaafa0ee9e5cdaa8bd3fe83094bbd7",
+      "member": "Amendment GIS Data GeoJSON/AMEND_PAST.json",
+      "memberDate": "2026-09-30",
+      "noticeCRC32": "b2c6d5a6"
+    },
+    "APP_CRT": {
+      "archiveSha256": "705f510bc3427700b1bc47380ca0f0a1b6759d5f105160c3274253711b2bc31f",
+      "member": "Application GIS Data GeoJSON/APP_CRT.json",
+      "memberDate": "2026-12-10",
+      "noticeCRC32": "b2c6d5a6"
+    },
+    "AMEND_CRT": {
+      "archiveSha256": "ecb63dc434b3beb5207aa922701cfc02d9c7866da62d026c4fe97dede996824b",
+      "member": "Amendment GIS Data GeoJSON/AMEND_CRT.json",
+      "memberDate": "2026-12-10",
+      "noticeCRC32": "b2c6d5a6"
+    }
+  }
+}

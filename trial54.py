@@ -10,6 +10,7 @@ An attribute match does not verify location, current validity or reuse rights.
 import argparse
 import collections
 import datetime
+import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -207,6 +208,27 @@ def replay(rows, known, latest):
                 repeatStable=True)
 
 
+def sources(past, current):
+    files = [past/'perm2.zip', past/'amend.zip', current/'perm.zip', current/'amend.zip']
+    return zip(LAYERS, files, strict=True)
+
+
+def inventory(past, current):
+    # Reproducibility only. A file fingerprint conveys no display rights.
+    out = {}
+    for layer, path in sources(past, current):
+        with path.open('rb') as f:
+            digest = hashlib.file_digest(f, 'sha256').hexdigest()
+        with zipfile.ZipFile(path) as z:
+            record, = [m for m in z.infolist() if PurePosixPath(m.filename).name == layer+'.json']
+            terms, = [m for m in z.infolist() if PurePosixPath(m.filename).name == TERMS]
+            check(terms.file_size > 0)
+            out[layer] = dict(archiveSha256=digest, member=record.filename,
+                              memberDate='%04d-%02d-%02d' % record.date_time[:3],
+                              noticeCRC32='%08x' % terms.CRC)
+    return out
+
+
 def audit(data, past, current):
     rows = read_items(data)
     latest = max(events[-1][-1] for _, events in rows.values())
@@ -214,8 +236,7 @@ def audit(data, past, current):
     counts = {}
     terms = set()
     report = {'scope': 'local decision comparison only', 'publicUse': False, 'layers': counts}
-    paths = [past/'perm2.zip', past/'amend.zip', current/'perm.zip', current/'amend.zip']
-    for layer, filename in zip(LAYERS, paths, strict=True):
+    for layer, filename in sources(past, current):
         count, crc = archive(filename, layer, rows, known)
         counts[layer] = count
         terms.add(crc)
@@ -231,8 +252,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('planning', 'past', 'current'):
         parser.add_argument('--'+name, required=True, type=Path)
+    parser.add_argument('--baseline', action='store_true', help='Require the archived V0.5.4 input fingerprints')
     args = parser.parse_args()
     try:
+        if args.baseline:
+            pinned = json.loads(Path(__file__).with_name('inventory54.json').read_bytes(), object_pairs_hook=pairs)
+            check(inventory(args.past, args.current) == pinned['layers'])
+            check(hashlib.sha256(args.planning.read_bytes()).hexdigest() == pinned['planningSha256'])
         report = audit(json.loads(args.planning.read_bytes()), args.past, args.current)
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
             zipfile.BadZipFile, RuntimeError):

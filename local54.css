@@ -45,7 +45,7 @@
 @media(max-height:520px) and (max-width:850px){
  main:has(#dock54:not([hidden]),#nearby:not([hidden])) #mapHint:not([hidden]),
  main:has(#dock54:not([hidden]) #expand54:not([hidden])) #mapHint:not([hidden]){
-  left:auto;right:14px;bottom:calc(104px + env(safe-area-inset-bottom));max-width:130px
+  left:auto;right:14px;bottom:calc(104px + env(safe-area-inset-bottom));max-width:141px;padding-inline:7px
  }
 }
 @media(max-height:520px) and (max-width:699px){

@@ -25,7 +25,7 @@ def release(root):
     # rc_gate.py checks the planning data schema. Also block stray raw archives,
     # GIS layer exports, research scripts and direct calls to the TPB feature service.
     for file in root.rglob('*'):
-        s._check(not re.search(r'^(?:app|amend)_(?:past|crt)\b|^trial54|^sources54\.py|'
+        s._check(not re.search(r'^(?:app|amend)_(?:past|crt)\b|^inventory54|^trial54|^sources54\.py|'
                                r'\.(?:geojson|gdb|shp|gpkg|kml|zip)$', file.name, re.I),
                  'unexpected research or spatial asset')
         if file.suffix.lower() in ('.html', '.js'):
@@ -49,6 +49,14 @@ def metadata():
 
 
 def test():
+    inventory = json.loads(Path(__file__).with_name('inventory54.json').read_bytes(), object_pairs_hook=s._pairs)
+    assert inventory['catalogue'] == s.CATALOGUE and inventory['service'] == s.SERVICE
+    assert inventory['noticeSha256'] == s.EXPECTED_NOTICE
+    assert inventory['operations'] == {use:'unverified' for use in s.OPERATIONS}
+    assert set(inventory['layers']) == set(s.LAYERS)
+    for name, layer in inventory['layers'].items():
+        assert Path(layer['member']).name == name+'.json'
+        assert re.fullmatch(r'[0-9a-f]{64}',layer['archiveSha256'])
     policy = s.public()
     s.guard(policy)
     for change in [dict(geometry=True), dict(geometry=0), dict(status='verified'),
