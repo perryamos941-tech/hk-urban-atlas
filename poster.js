@@ -50,8 +50,9 @@ window.Poster41=(()=>{
    if(o.cnp||o.eia)providers.add('環境保護署')
   }
   return [
-   '資料來源　香港特別行政區政府 · DATA.GOV.HK · CSDI　｜　知識產權屬政府、香港房屋協會（HKHS）及相關機構',
-   '非官方整理'+(providers.size?'　｜　資料提供機構　'+[...providers].join('、'):''),
+   '非官方整理'+(providers.size?' · '+[...providers].join('、'):''),
+   '資料來源及知識產權　香港特別行政區政府、香港房屋協會（HKHS）及相關機構（如適用） · DATA.GOV.HK',
+   'Common Spatial Data Infrastructure (CSDI) Portal · 條款 https://portal.csdi.gov.hk/csdi-webpage/doc/TNC',
    '© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright'
   ]
  }
@@ -80,7 +81,7 @@ window.Poster41=(()=>{
    }
    if(!detail.length)detail=records.slice()
    sources.push('發展 '+meta.checked.slice(0,10))
-   note='不含規劃地標及未定位申請。年期為預測，鐵路另列。'
+   note='年期為預測，鐵路另列。不計規劃申請線索。位置僅供參考。'
   }else{
    title='工程影響圖'
    subtitle=o.permits||o.cnp?modes[o.time]+'　·　'+period.x+(period.y===period.x?'':' 至 '+period.y):'環評登記紀錄 · 包括歷史資料'
@@ -104,7 +105,7 @@ window.Poster41=(()=>{
    metric=records.length+' 筆'
    stats=['工期或有效期符合 '+permits+' 筆'+(o.eia?'　環評另列 '+(records.length-permits)+' 筆':''),'按證號去重，列最早到期分段。基準日 '+t]
    detail=records.slice()
-   note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。'
+   note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。位置僅供參考。'
   }
   if(o.dev&&o.rail){
    const [g,n]=await Promise.all([load('rail-osm'),load('rail-news')])
@@ -212,7 +213,7 @@ window.Poster41=(()=>{
     if(!dev&&asOf!==currentHK())messages.push('日期按原基準日計。重新選日期可按今日計算。')
     $('restore55').textContent=messages.join(' ');$('restore55').hidden=!messages.length
     const details=pg.focus.map((r,i)=>(i+1)+'. '+r.name+' · '+r.sub)
-    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · '+d.t,...d.credits,o.qr?url:'']
+    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
     get('msg').textContent=d.metric+' · '+(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
     if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'

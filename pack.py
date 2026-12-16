@@ -29,7 +29,7 @@ import planning,integrity5
 planning.package(put)
 import evidence53
 evidence53.package(put)
-(site/'planning.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('evidence53','names54','local54','card56','planning')))
+(site/'planning.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('evidence53','names54','clues57','local54','card56','planning')))
 v['planning_ui']=digest((site/'planning.js').read_bytes())
 import construction
 worksites=json.loads(construction.DB.read_bytes())

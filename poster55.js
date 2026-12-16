@@ -47,7 +47,8 @@ window.Render55=(()=>{
   }
   const pg=paginate(ctx,o,d),{focus}=pg
   const pageName=pg.pages>1?'第 '+(pg.page+1)+' / '+pg.pages+' 組':''
-  const top=184,foot=H-177
+  // Reserve a line for publishers above the three stand-alone licence lines.
+  const top=184,foot=H-177-(d.credits.length-3)*28
   const mw=wide?(map?1260:analysis?960:1050):W
   const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?82:112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
@@ -293,11 +294,11 @@ window.Render55=(()=>{
    }
   }
   box(0,foot,W,H-foot,'#f0f5f4')
-  const caveat=dev?'年期為預測。規劃地標及未定位申請不計，鐵路另列。':'許可紀錄未必代表現場施工。環評另列，不設有效期。'
-  text(caveat+'點位可重疊。',40,foot+42,34,ink,700,W-80,'left',true)
+  const caveat=dev?'年期為預測，鐵路另列。不計規劃申請線索。':'許可紀錄未必代表施工。環評另列，不設有效期。'
+  text(caveat+'位置僅供參考，點位可重疊。',40,foot+42,32,ink,700,W-80,'left',true)
   text('資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
-  d.credits.forEach((s,i)=>c.fillText(s,40,H-75+i*28,W-80))
+  d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))
   return canvas
  }
  return {draw,paginate}

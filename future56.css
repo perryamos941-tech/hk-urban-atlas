@@ -65,3 +65,7 @@ main:has(#deck0.solo56) #showAtlas:before{content:'未來規劃　·　'}
  main:has(#map.detailed):has(#bar56:not([hidden])) #mapHint:not([hidden]){bottom:calc(183px + env(safe-area-inset-bottom))}
  main:has(#map.detailed):has(#bar56:not([hidden]) #quick56:not([hidden])) #mapHint:not([hidden]){bottom:calc(233px + env(safe-area-inset-bottom))}
 }
+#workspace #areas56 #allClues57{display:block;width:100%;margin:10px 0 6px;background:#08685d;color:white;font-size:15px}
+#workspace #areas56>small{line-height:1.55;display:block;margin-bottom:8px}
+#workspace #areas56>p{font-size:14px;line-height:1.55}
+#workspace #areas56 button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

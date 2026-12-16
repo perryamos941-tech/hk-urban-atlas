@@ -42,7 +42,7 @@ def report(p,put):
  d=load('planning');items=d['items']
  stats=Counter(review(r,meta['latest'])for r in rows if r['category']=='bd')
  refs=sum(bool(r[5]) for r in items)
- out.append(dict(id='tpb',fetch=max(d['checked'].values(),default=None),ok=None,period=d['through'][0][:4]+' Q'+d['through'][0][-1],status='partial' if d['issues'] else 'ok',count=len(items),content=digest(items)[:16]))
+ out.append(dict(id='tpb',fetch=d['checked'].get('apps'),ok=d['checked'].get('apps'),period=d['through'][0][:4]+' Q'+d['through'][0][-1],status='partial' if d['issues'] else 'ok',count=len(items),content=digest(items)[:16]))
  for k in ['cnp','eia','permits','closures','rail-news','construction']:
   x=load(k)
   out.append(dict(id=k,status=x.get('status','snapshot'),fetch=x.get('checked'),ok=x.get('ok'),period=x.get('through',x.get('date')),count=x.get('total',len(x.get('features',x.get('rows',[])))),content=digest(x.get('rows',x))[:16]))
@@ -52,7 +52,7 @@ def report(p,put):
  import sources54
  policy=sources54.public()
  sources54.guard(policy)
- put('health5',dict(planningGIS=policy,evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
+ put('health5',dict(planningGIS=policy,quarters=dict(through=d['through'],checked=d['checked']),evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
 def clues(snap,put):
  # Keep the OSM name dictionary separate. Locality centres do not identify parcels.
  from collections import defaultdict

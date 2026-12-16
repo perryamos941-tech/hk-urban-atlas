@@ -40,3 +40,9 @@
 #workspace .p44 #evidenceDetail53 .other53{display:block;width:100%;margin-top:8px}
 #workspace .p44 #evidenceDetail53 .other53 small{margin-top:2px;color:inherit}
 #evidenceDetail53 summary{color:var(--accent);cursor:pointer;padding:9px 0}
+#workspace .p44 #portal57{display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff;background:#006b61;font-weight:650;border-radius:11px;padding:10px;min-height:46px;margin:14px 0 6px}
+#workspace .p44 #portal57:focus-visible{outline:3px solid #b37b13;outline-offset:2px}
+#workspace .p44 #route57,#workspace .p44 #review57,#workspace .p44 #match57{display:block;margin:6px 0;line-height:1.55}
+#workspace .p44 #msg51:empty{display:none}
+#map .leaflet-control-attribution{max-width:min(100%,100vw);white-space:normal;text-align:right;overflow-wrap:anywhere;line-height:1.25;background:#ffffffe8;color:#31474c}
+#map .leaflet-control-attribution a{color:#125b60}

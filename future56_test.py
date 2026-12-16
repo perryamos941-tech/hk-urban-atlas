@@ -26,7 +26,9 @@ def run(p,url,width):
     ev('pop.close();hide();true')
     summary=ev("""async()=>{
        const groups=await Future56.ready(),points=(await asset('localities5')).points
-       if(groups.some(g=>!Object.hasOwn(base.zones,g.district)||g.lat!==points[g.name][0]||g.lng!==points[g.name][1]||!g.rows.every(r=>r[3]===g.district)))throw Error('wrong locality')
+       const keys=rs=>new Set(rs.map(r=>JSON.stringify(r.slice(0,3))))
+       const valid={name:keys(Object.entries(points).map(([name,p])=>[name,...p])),place:keys(locs.filter(r=>r[3]==='地名')),estate:keys(estates)}
+       if(groups.some(g=>!Object.hasOwn(base.zones,g.district)||!valid[g.kind]?.has(JSON.stringify([g.name,g.lat,g.lng]))||!g.rows.every(r=>r[3]===g.district)))throw Error('wrong locality')
        const ids=new Set(groups.flatMap(g=>g.rows.map(r=>r[0])))
        Local54.open56(groups)
        return [groups.length,new Set(groups.map(g=>g.district)).size,ids.size]
