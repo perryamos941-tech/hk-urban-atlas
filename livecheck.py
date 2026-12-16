@@ -16,6 +16,8 @@ with sync_playwright() as pw:
    check_panel(page)
    check_references(page)
    check_clues(page)
+   from smoke56 import check_future
+   check_future(page)
    print('PASS public header, both menu versions and credits',VERSION)
    page.evaluate('LandView.open(false)')
    page.wait_for_selector('#rows04 .drow')

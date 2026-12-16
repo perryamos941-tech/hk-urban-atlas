@@ -153,13 +153,13 @@ function share(kind='map',id=''){
  if(privateView&&kind!=='project'&&!confirm('此連結會包含地圖位置或定位座標。確定分享？'))return
  const c=map.getCenter(),a=anchor&&[anchor[3]==='關注地區'?'自訂位置':anchor[0].slice(0,100),anchor[1],anchor[2],anchor[3],'']
  let v=kind==='project'?{id}:kind==='point'?{a}:{a,z:map.getZoom(),c:[+c.lat.toFixed(6),+c.lng.toFixed(6)],r:radiusM,l:[...enabled],d:zone.value,p:phase.value,f:scopeMode==='amenity'?ft.value:null,b:modeMap,e:edge,s:byStage,n:north.checked?region.value:null,t:$('days').value,k:$('eventType').value,u:$('from').value,w:$('to').value,v:viewBox?[viewBox.getSouthWest(),viewBox.getNorthEast()].map(p=>[p.lat,p.lng]):null}
- if(kind==='map'){v.env=Env.shareFilters();if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value}
+ if(kind==='map'){if(window.Future56?.mask())v.f56=Future56.mask();v.env=Env.shareFilters();if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value}
  if(v.t==='last'){v.t='range';v.u=lastVisit.slice(0,10);v.w=currentHK()}
  sharedUrl=location.href.split('#')[0]+'#atlas='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replaceAll('+','-').replaceAll('/','_')
  const desc=kind==='project'?idx.get(id).title:kind==='point'?a[0]:(a?a[0]+' · '+(v.r?fmt(v.r):'不限距離'):'地圖中心 '+v.c.join(', '))+'　包含地圖視野、圖層及篩選條件。'
  panel('分享'+({map:'地圖',point:'地點',project:'工程'})[kind],'<p>'+esc(desc)+'</p><small>連結不含收藏清單、搜尋紀錄或私人備註。位置名稱及座標會隨連結分享。未讀篩選按日期分享，不含個人已讀狀態。</small><input id="linkText" readonly aria-label="分享連結"><div class="actions"><button class="primary" id="copyBtn">複製連結</button>'+(navigator.share?'<button id="sendBtn">系統分享</button>':'')+'<a target="_blank" rel="noopener noreferrer" href="https://wa.me/?text='+encodeURIComponent(sharedUrl)+'">WhatsApp</a></div><div id="qr"></div>')
  if(kind==='map'){
-  pop.querySelector('section').insertAdjacentHTML('afterbegin','<button class="entry41" id="make41">一圖分享　›</button>')
+  pop.querySelector('section').insertAdjacentHTML('afterbegin','<button class="entry41" id="make41">一圖分享 · 發展及工程　›</button>')
   $('make41').onclick=()=>District.poster(shown,'目前地圖篩選')
  }
  $('linkText').value=sharedUrl
@@ -168,6 +168,7 @@ function share(kind='map',id=''){
  const code=qrcode(0,'M');code.addData(sharedUrl);code.make();$('qr').innerHTML=code.createSvgTag(4,16)
 }
 function readLink(){
+ if(location.hash.startsWith('#case56=')){PlanEntry.go('case56',location.hash);return true}
  if(!location.hash.startsWith('#atlas='))return false
  try{
   let h=location.hash.slice(7);if(h.length>4000)throw Error()
@@ -202,6 +203,7 @@ function readLink(){
    $('dates').hidden=v.t!=='range'
    if(Array.isArray(v.v)&&v.v.length===2&&v.v.every(point))viewBox=L.latLngBounds(v.v)
    if(v.env)Env.applyFilters(v.env);if(typeof v.query==='string'&&v.query.length<=64)q.value=v.query
+   if(Number.isInteger(v.f56)&&[1,2,3,5,6,7].includes(v.f56))window.Future56?.set(v.f56)
    updateArea();map.setView(v.c,v.z,{animate:false});colour(!!v.s);updateBase()
   }
   return true

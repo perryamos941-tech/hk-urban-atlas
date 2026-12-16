@@ -42,9 +42,11 @@ window.Plan44=(()=>{
   return d==='wait'?'pending':d==='partial'?'partial':'permit'
  }
  const historical=r=>['expired','ended'].includes(r.state)
- const reason=r=>refName(r)?'參考地標 · '+refName(r)+'，只供辨認附近位置。':
-  /多個地段|部分|政府土地|政府用地/.test(r[1])?'涉及多個地段、部分用地或政府土地，未核實申請範圍。':
-  /地段|丈量約份/.test(r[1])?'地段編號未有可公開核實的對應位置。':'未能從地址確認唯一參考地標。'
+ function reason(r){
+  const ref=refName(r)?'參考地標 · '+refName(r)+'，只供辨認附近位置。':''
+  if(/政府土地|政府用地|部[份分]|多個地段/.test(r[1]))return ref+'地址涉及部分用地、多個地段或政府土地，不能單憑一幅地段確認範圍。'
+  return ref||(/地段|丈量約份/.test(r[1])?'地段編號未有可公開核實的對應位置。':'未能從地址確認唯一參考地標。')
+ }
  const group51=r=>historical(r)?'已結束／失效紀錄':r.state==='review'?'歷史或效力待核':'最近決定 · 非施工狀態'
  function index(r){
   r.text=[r[0],r[1],r[3],districtNames[r[3]],refName(r),...r[2],...r[2].map(t=>uses[t])].filter(Boolean).map(clean).join('|')+'|'+refs.index(r)
@@ -129,18 +131,20 @@ window.Plan44=(()=>{
   for(const el of box.querySelectorAll('[data-case]'))el.onclick=()=>{filter=t;district=cat=phase=chosen53='';plans=false;detail(el.dataset.case)}
 
  }
- function detail(id,back=list){
+ function detail(id,back=list,notice=''){
   const r=db.byID.get(id);if(!r)return
-  const [day]=last(r)
+  const [day,,result]=last(r)
   const official=r[4].slice().reverse().map(([date,section,decision,q])=>{
    return '<li><strong>'+date+'　'+verdict[decision]+'</strong><br>第 '+section+' 條 · '+link(url(q),quarter(q)+' XML')+'</li>'
   }).join('')
   const addr=r[6].length?'<details><summary>同門牌屋宇署紀錄 · '+r[6].length+'</summary><p>可能屬其他單位或不同工程，不用作判定本案進度。</p>'+r[6].map(([date,n])=>date+'　'+bd[n]).join('<br>')+'<p>'+link('https://data.gov.hk/tc-data/dataset/hk-bd-opendata-monthly-digests','屋宇署月報')+'</p></details>':''
-  panel('規劃紀錄','<div class="p44"><button id="back44">‹ 返回清單</button><h3>'+esc(title(r))+'</h3><span class="st44 '+r.state+'">'+labels[r.state]+'</span>'+esc(id)+'<div class="pair44 verify51"><button id="copy51">複製申請編號</button>'+link('https://www.tpb.gov.hk/tc/application-search.html','城規會查詢')+'</div><small id="msg51" role="status">在城規會網站貼上編號查閱個案。</small><p>'+esc(r[1])+'</p><p>'+esc(r[2].join(' · '))+'</p><small>地區及用途由本站推算。'+(r.state==='review'?'現時效力未核實。':'')+'截至 '+quarter(db.through[0])+' 的已核實紀錄。規劃決定不等同施工或落成，未有後續紀錄也不代表許可已失效。</small>'+
+  panel('規劃紀錄','<div class="p44"><button id="back44">‹ 返回清單</button>'+(notice?'<small class="age5" id="change56">'+esc(notice)+'</small>':'')+'<h3>'+esc(title(r))+'</h3><span class="st44 '+r.state+'">'+verdict[result]+'</span><b>末次審議 '+day+'</b><div class="pair44 verify51"><button id="copy51">複製申請編號</button>'+link('https://www.tpb.gov.hk/tc/application-search.html','城規會查詢')+'</div><small id="msg51" role="status">在城規會網站貼上編號查閱個案。</small><p>'+esc(r[1])+'</p><small>地區及用途由本站推算。'+(r.state==='review'?'現時效力未核實。':'')+'截至 '+quarter(db.through[0])+' 的已核實紀錄。規劃決定不等同施工或落成，未有後續紀錄也不代表許可已失效。</small>'+
+   '<button type="button" id="shareCase56">分享規劃申請卡　›</button>'+
    '<div class="pair44">'+(refName(r)?'<button id="pin44">查看參考地標</button>':'')+'<button id="follow44"></button></div>'+
-   '<small class="age5">'+esc(reason(r))+' 不計入附近發展總數及分享圖。</small>'+
+   '<small class="age5">地盤位置待核。'+esc(reason(r))+' 不計入附近發展總數及工程影響圖。</small>'+
    refs.detail(r)+'<h3>審議紀錄</h3><ol>'+official+'</ol>'+addr+credit()+'</div>')
   $('back44').onclick=back
+  $('shareCase56').onclick=()=>Card56.show(r,verdict,quarter(db.through[0]),db.credit,()=>detail(id,back,notice))
   for(const b of pop.querySelectorAll('[data-related53]'))b.onclick=()=>detail(b.dataset.related53,back)
   for(const b of pop.querySelectorAll('[data-refquery53]'))b.onclick=()=>open(b.dataset.refquery53)
   const msg=$('msg51')
@@ -251,11 +255,47 @@ window.Plan44=(()=>{
   const a=db.items.filter(r=>stars[r[0]]&&last(r)[0]>stars[r[0]])
   if(button.isConnected&&a.length)button.textContent='規劃關注 · '+a.length+' 宗有新決定 ›'
  }
+ async function index56(){
+  await load()
+  if(!dictionary)dictionary=(await asset('localities5')).points
+  if(!Object.keys(dictionary).length)throw Error('empty place index')
+  return Local54.index56(db,dictionary,{row,detail,credit,verdict,through:quarter(db.through[0])})
+ }
+ // Resolve solely by the public application number. A place name cannot be substituted.
+ async function detail56(id,back,shared){
+  if(shared&&shared.hash!==location.hash)return
+  panel('規劃紀錄','<p id="wait56">正在核對申請編號…</p>')
+  const host=$('wait56')
+  const live=()=>host.isConnected&&pop.open&&(!shared||shared.hash===location.hash)
+  try{await load()}catch{
+   if(live()){
+    host.innerHTML='規劃紀錄未能載入。<button id="retryCase56">重新載入</button>'
+    $('retryCase56').onclick=()=>detail56(id,back,shared)
+   }
+   return
+  }
+  if(!live())return
+  const r=db.byID.get(id)
+  if(!r){
+   host.innerHTML='此版本未收錄這宗申請。<button id="findCase56">查看全港申請</button>'
+   $('findCase56').onclick=()=>open()
+   return
+  }
+  const [date,,result]=last(r)
+  const changed=shared?.day&&(shared.day!==date||shared.result&&shared.result!==result)
+  detail(id,back||(()=>open(id)),changed?'目前紀錄與分享時的審議日期或結果不同，請核對下方審議紀錄。':'')
+ }
+ function case56(hash){
+  if(hash!==location.hash)return
+  const ref=Card56.parse(hash,verdict)
+  if(!ref){alertText('規劃申請連結無效');return}
+  return detail56(ref.id,null,ref)
+ }
  async function local54(y,x){
   await load()
   if(!dictionary)dictionary=(await asset('localities5')).points
   if(!Object.keys(dictionary).length)throw Error('empty place index')
   return Local54.prepare(db,dictionary,{row,detail,credit,verdict,through:quarter(db.through[0])},y,x)
  }
- return {local54,updates,saved,restore,hint,count,nearby,open,toggle,clear,chip,preview,active:()=>enabled}
+ return {case56,detail56,index56,local54,updates,saved,restore,hint,count,nearby,open,toggle,clear,chip,preview,active:()=>enabled}
 })()

@@ -1,0 +1,12 @@
+#workspace .p44 #shareCase56,#workspace .p44 #sendCase56{background:#006c60;color:white;min-height:44px}
+#workspace .p44 #shareCase56{width:100%;margin:10px 0 3px}
+#workspace #card56 button{margin:0;min-height:44px}
+#workspace #card56 #backCase56{background:none;padding:2px 6px;margin:0 0 6px}
+#card56 #image56{display:block;box-sizing:border-box;width:100%;height:auto;border:1px solid var(--rim);border-radius:10px}
+#card56 [hidden]{display:none!important}
+#card56 #saveCase56{display:flex;align-items:center;justify-content:center;text-decoration:none;border-radius:10px;background:var(--soft);font-size:14px;font-weight:620}
+#card56 details{margin:9px 0}
+#card56 summary{cursor:pointer;padding:9px 0;color:var(--accent)}
+#card56 #statusCase56:empty{display:none}
+#card56 #captionCase56{font-size:14px;white-space:pre-wrap}
+#workspace section:has(#card56){padding:6px 12px 18px}

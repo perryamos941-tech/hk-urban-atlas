@@ -42,7 +42,7 @@ function initDeck(){
  <label>工程填色濃度<input type="range" min="5" max="80" value="26" id="opacity30"></label>
  <label>繪圖效能<select id="quality30"><option value="auto">自動</option><option value="fast">流暢</option><option value="fine">高畫質</option></select></label>
  <small>實線為准許期內，虛線為未到准許期，灰色為已過期。紅色為主要道路封線。</small></section>`)
- railEntry.menu();Footprints.mount()
+ railEntry.menu();Footprints.mount();window.Future56?.mount()
  const panels=levels.map((_,i)=>$('deck'+i)),[a,b,c]=panels
  const move=(parent,...ids)=>ids.forEach(id=>parent.append(typeof id==='string'?$(id):id))
  const row=$('toggle').parentNode
@@ -74,7 +74,7 @@ function initDeck(){
  $('study5').onclick=()=>PlanEntry.go()
  $('workFilters').onclick=()=>{page(1);if(!$('time30').hidden)form.scrollTop=$('time30').getBoundingClientRect().top-form.getBoundingClientRect().top}
  $('direct30').onclick=()=> $('worksList').click()
- $('all30').onclick=()=>$('toggle').click()
+ $('all30').onclick=()=>{window.Future56?.mix();$('toggle').click()}
  const choices=['label30','opacity30','quality30'],key='atlas.layers.30'
  function save(){
   try{localStorage.setItem(key,JSON.stringify(Object.fromEntries([...choices,...Object.keys(extras)].map(k=>[k,extras[k]?$(k).checked:$(k).value]))))}catch{}
@@ -89,7 +89,7 @@ function initDeck(){
    el.setAttribute('aria-checked',v);el.lastElementChild.textContent=v==='mixed'?'−':v?'✓':''
   }
   $('all30').textContent=enabled.size===keys.length?'全部關閉':'全部開啟'
-  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())+Number(!!window.Plan44?.active())
+  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())+Number(!!window.Plan44?.active())+Number(!!window.Future56?.mask())
   const roads=$('xpOn').checked||$('tdOn').checked
   $('time30').hidden=$('direct30').hidden=!roads
   $('xpFrom').max=$('xpTo').value;$('xpTo').min=$('xpFrom').value
@@ -100,7 +100,7 @@ function initDeck(){
   $('auto30').setAttribute('aria-pressed',modeMap==='auto')
   $('appearance30').value=pref
   $('chips30').innerHTML=Object.keys(extras).filter(k=>$(k).checked).map(k=>'<button data-off="'+k+'">'+extras[k]+' ×</button>').join('')+(roads&&$('xpTime').selectedIndex>0?'<button data-off="time">'+esc($('xpTime').selectedOptions[0].text)+' ×</button>':'')
-  railEntry.chip();Footprints.sync();window.Plan44?.chip();status()
+  railEntry.chip();Footprints.sync();window.Plan44?.chip();window.Future56?.sync();status()
  }
  function status(){
   $('direct30').textContent=window.Works?.enabled()?$('worksList').textContent+' ›':'載入工程…'
@@ -112,6 +112,7 @@ function initDeck(){
   const k=el.dataset.deck||el.dataset.off
   if(k==='time'){$('xpTime').selectedIndex=0;$('xpTime').dispatchEvent(new Event('change',{bubbles:true}));return}
   if(extras[k]){$(k).click();return}
+  window.Future56?.mix()
   const ids=city[k][1],all=ids.every(x=>enabled.has(x))
   for(const x of ids)if(all)enabled.delete(x);else enabled.add(x)
   if(!city[2][1].some(x=>enabled.has(x)))$('epHome').value=''
@@ -137,7 +138,7 @@ function initDeck(){
  areas[0].onclick=()=>{clearArea();zone.value='';boundary();home();render()}
  areas[1].onclick=()=>{clearArea();viewBox=map.getBounds();zone.value='';boundary();updateArea();render()}
  areas[2].onclick=()=>{hide();$('gps').click()}
- function reset(){window.Plan44?.clear();Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;save();page(0)}
+ function reset(){window.Future56?.set(0,false);window.Plan44?.clear();Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;save();page(0)}
  function clear(){for(const k of choices)$(k).value={label30:'normal',opacity30:'26',quality30:'auto'}[k];economical=lightDevice;reset()}
  try{
   const v=JSON.parse(localStorage.getItem(key))||{}
