@@ -172,12 +172,24 @@ function readLink(){
  try{
   let h=location.hash.slice(7);if(h.length>4000)throw Error()
   let v=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))))
-  if(v.id){let r=idx.get(v.id);if(!r)throw Error();openProject(r.idx);return true}
+  if(v.id&&!v.s55){let r=idx.get(v.id);if(!r)throw Error();openProject(r.idx);return true}
   const point=a=>Array.isArray(a)&&a.length===2&&validPoint(...a)
   if(v.a&&(!Array.isArray(v.a)||typeof v.a[0]!=='string'||v.a[0].length>100||!validPoint(v.a[1],v.a[2])))throw Error()
   if(!v.a&&!point(v.c))throw Error()
   if(v.c&&(!point(v.c)||!Array.isArray(v.l)||!Number.isFinite(v.z)||v.z<8||v.z>20))throw Error()
+  const post=v.s55!==undefined?Share55.decode(v):null
   const batch=!!v.c&&!v.a;batch32=batch;try{reset();hide()}finally{batch32=false}
+  if(post){
+   const hash=location.hash
+   anchor=[v.a[0],v.a[1],v.a[2],post.kind,'']
+   if(post.dev)Share55.apply(post.mapFilters)
+   around(v.r)
+   const current=anchor
+   setTimeout(()=>{
+    if(location.hash===hash&&anchor===current&&radiusM===v.r)District.reopen(post)
+   },0)
+   return true
+  }
   if(v.a){anchor=[v.a[0],v.a[1],v.a[2],['行政區','地名','屋苑／地標','建築','屋苑'].includes(v.a[3])?v.a[3]:'分享位置',''];around(radii.includes(v.r)?v.r:0)}
   if(v.c){
    if(['simple','auto','survey','vector','hybrid'].includes(v.b)){modeMap=v.b;detachSurvey();roads()}

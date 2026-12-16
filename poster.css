@@ -20,3 +20,26 @@
 #post41 #zoom41[aria-expanded=true]{overflow:auto;max-height:62vh}
 #post41 #zoom41[aria-expanded=true] img{width:760px;max-height:none;max-width:none}
 #workspace #post41 :is(button,select,input,a){margin:0} #post41 #zoom41{display:block} #post41 #list41{overflow-wrap:anywhere}
+#workspace:has(#post41){max-height:94dvh}
+#workspace section:has(>#post41){padding:9px 13px 12px}
+#post41 .head55,#post41 #pages41,#full55>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#workspace #post41 #change55{background:transparent;color:var(--accent);border:none;min-width:65px;font-size:14px;padding:5px}
+#post41 #settings55 summary{min-height:38px}
+#post41 #msg41{margin:2px auto 4px;font-weight:600;color:var(--muted)}
+#post41 #pages41{gap:8px;margin:0 0 5px}
+#workspace #pages41 button{width:24%;font-size:24px;padding:0;min-height:44px;line-height:1;background:var(--soft);border:none}
+#post41 #page55{font-size:15px;font-variant-numeric:tabular-nums}
+#post41 #zoom41 img{width:100%;object-fit:contain;max-height:min(55dvh,540px)}
+#post41 #commands55{position:sticky;bottom:0;padding:4px 0 max(2px,env(safe-area-inset-bottom));z-index:1;background:var(--bg);border-top:1px solid var(--rim)}
+#post41 #commands55 .grid41{margin:3px 0}
+#workspace #commands55 #send41{background:#006b60!important;color:white!important;border:none;font-weight:700}
+#workspace #post41 .grid41 button[aria-pressed=true]{background:#006b60!important;color:white!important}
+#workspace #post41 .warn55{background:var(--soft);border-left:3px solid #b26a10;padding:6px 10px;margin:5px 0}
+#post41 #shareStatus41:empty{display:none}
+#post41 select{height:44px}
+#post41 #linkOptions55 small{display:block;margin-bottom:14px}
+#full55{margin:auto;width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0;background:#0a2e34;color:white;overflow:hidden}
+#full55>div{height:58px;padding:6px 14px}
+#full55 button{background:#fff;color:#123d42;font-weight:bold;padding:8px 14px;min-height:44px;border:0;border-radius:10px}
+#full55 section{overflow:auto;height:calc(100dvh - 58px);overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
+#full55 img{max-width:none;display:block;margin:auto}

@@ -1,0 +1,90 @@
+// v1 positional format keeps QR codes compact. Never serialize a UI model or free-text search.
+window.Share55=(()=>{
+ 'use strict'
+ const layouts=['all','map','analysis'],times=['now','7','30','90','end','custom']
+ const flags=['permits','cnp','eia','units','fac','timeline','rail','qr']
+ const kinds=['分享位置','行政區','地名','屋苑／地標','建築','屋苑','工廠地標']
+ const dates=['','1','3','5','10','known','unknown','7d','30d','90d','eta','land']
+ const ids=['timing','precision','duration','days','eventType','from','to','epYear','epFrom','epTo','epHome']
+ const ok=b=>{if(!b)throw Error('分享設定無效')}
+ function date(t){
+  return typeof t==='string'&&/^20\d\d-\d\d-\d\d$/.test(t)&&Number.isFinite(Date.parse(t))&&new Date(t).toISOString().slice(0,10)===t
+ }
+ // Store only enumerated public selection fields. Private watch/search filters are not shareable.
+ function filters(){
+  const out={}
+  if(enabled.size!==keys.length)out.l=keys.filter(k=>enabled.has(k))
+  if(phase.value!=='active')out.p=phase.value
+  if(zone.value)out.z=zone.value
+  if(scopeMode!=='all')out.f=scopeMode==='planning'?'*':ft.value
+  for(const [i,k] of ids.entries()){
+   const v=$(k).value
+   if(!v||(k==='duration'&&v==='regular')||(['from','to'].includes(k)&&$('days').value!=='range')||
+     (['epFrom','epTo'].includes(k)&&$('epYear').value!=='custom'))continue
+   out[i]=v
+  }
+  return out
+ }
+ function checkMap(o){
+  ok(o&&typeof o==='object'&&!Array.isArray(o))
+  for(const [k,v] of Object.entries(o)){
+   if(k==='l'){ok(Array.isArray(v)&&v.length<=keys.length&&v.every(e=>keys.includes(e)));continue}
+   ok(typeof v==='string'&&v.length<=48)
+   if(k==='z'){ok(Object.hasOwn(base.zones,v));continue}
+   if(k==='f'&&v==='*')continue
+   ok(k==='f'||k==='p'||(/^(?:[0-9]|10)$/.test(k)))
+   const id=k==='p'?'phase':k==='f'?'ft':ids[Number(k)],el=k==='p'?phase:k==='f'?ft:$(id)
+   if(el.tagName==='SELECT')ok(Array.from(el.options).some(e=>e.value===v)&&v!=='last')
+   else ok(el.type==='date'?date(v):/^(?:20\d\d|2100)$/.test(v))
+  }
+ }
+ function apply(o){
+  if(o.l)enabled=new Set(o.l)
+  if(o.p)phase.value=o.p
+  if(o.z){zone.value=o.z;boundary()}
+  if(o.f!==undefined){scopeMode=o.f==='*'?'planning':'amenity';ft.value=o.f==='*'?'':o.f}
+  for(const [i,k] of ids.entries())if(o[i]!==undefined)$(k).value=o[i]
+  $('dates').hidden=$('days').value!=='range'
+  $('yearRange').hidden=$('epYear').value!=='custom'
+ }
+ function stamp(d){
+  // Change notification, not an integrity check. Assets already pass the release hash check.
+  const s=JSON.stringify([d.sources,d.legend,d.detail.map(r=>[r.name,r.sub])])
+  let h=2166136261
+  for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
+  return (h>>>0).toString(36)
+ }
+ function encode(ctx,o,d,latest){
+  const [n,y,x,k]=ctx.center,name=Array.from(n).slice(0,38).join('')
+  const q=flags.reduce((v,k,i)=>v+(o[k]?1<<i:0),0)
+  const custom=!o.dev&&o.time==='custom',dev=o.dev?1:0
+  const opts=[1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,dev?0:times.indexOf(o.time),
+   d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),stamp(d),Math.max(0,kinds.indexOf(k))]
+  if(dev)opts.push(ctx.selection||[],ctx.mapFilters||{})
+  const bytes=new TextEncoder().encode(JSON.stringify({a:[name,y,x],r:ctx.m,s55:opts}))
+  return location.href.split(/[?#]/)[0]+'#atlas='+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
+ }
+ function decode(v){
+  const a=v.s55
+  ok(!v.c&&!v.id&&Array.isArray(v.a)&&v.a.length===3&&radii.includes(v.r)&&Array.isArray(a))
+  const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind,selection=[],mapFilters={}]=a
+  const int=(n,up)=>Number.isSafeInteger(n)&&n>=0&&n<=up
+  ok(version===1&&a.length===(dev?16:14)&&[dev,wide,latest].every(n=>int(n,1))&&int(layout,2)&&int(q,255)&&
+   int(page,100000)&&int(time,5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
+  ok((dev||(q&7))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
+  if(dev){
+   ok(Array.isArray(selection)&&(selection.length===0||selection.length===4))
+   if(selection.length){
+    const [category,when,horizon,year]=selection
+    ok(typeof category==='string'&&category.length<=12&&dates.includes(when)&&['','year','until'].includes(horizon)&&int(year,2100)&&year>=2000)
+   }
+   checkMap(mapFilters)
+  }
+  const o={time:times[time],layout:layouts[layout],size:wide?'w':'p'}
+  flags.forEach((k,i)=>o[k]=!!(q&(1<<i)))
+  if(time===5){o.a=x;o.b=y}
+  if(latest&&time===5)o.time='now'
+  return {dev:!!dev,latest:!!latest,day:latest?currentHK():t,original:t,count,signature,page:latest?0:page,o,kind:kinds[kind],selection,mapFilters,custom:time===5}
+ }
+ return {encode,decode,apply,filters,stamp}
+})()

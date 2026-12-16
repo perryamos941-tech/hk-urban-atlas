@@ -25,7 +25,7 @@ def release(root):
     # rc_gate.py checks the planning data schema. Also block stray raw archives,
     # GIS layer exports, research scripts and direct calls to the TPB feature service.
     for file in root.rglob('*'):
-        s._check(not re.search(r'^(?:app|amend)_(?:past|crt)\b|^inventory54|^trial54|^sources54\.py|'
+        s._check(not re.search(r'^(?:app|amend)_(?:past|crt)\b|^(?:boundary55|readiness55|viewport55|render55_test)|^inventory54|^trial54|^sources54\.py|'
                                r'\.(?:geojson|gdb|shp|gpkg|kml|zip)$', file.name, re.I),
                  'unexpected research or spatial asset')
         if file.suffix.lower() in ('.html', '.js'):
