@@ -263,7 +263,7 @@ function moreMenu(){
   }catch{alert('無法匯入，請檢查備份檔。')}
  }
 }
-function placeRows(term){
+function placeRows(term,visibleRows=matches){
  lookupGroups=[];choices=[]
  if(!term)return model.recent.length?'<div class="subhead">最近搜尋</div>'+model.recent.map((x,i)=>'<button class="chip" onclick="searchFor(model.recent['+i+'])">'+esc(x)+'</button>').join(''):''
  let items=searchPlaces(term),groups=new Map()
@@ -283,6 +283,8 @@ function placeRows(term){
   let center=rows.length>1?[r[0],avg(1),avg(2),r[3],rows.length+' 個地址']:r
   if(rows.some(p=>L.latLng(p[1],p[2]).distanceTo([center[1],center[2]])>1300))center=r
   const position=choices.length;html+=button(center)
+  const housing=housingRows.get(center)
+  if(housing&&!visibleRows.includes(housing))html+='<button class="entry41 housingBeyond" onclick="pick(data['+housing.idx+'],true)">目前篩選以外 · 查看'+esc(housing.title)+'詳情 ›</button>'
   const count=data.filter(p=>enabled.has(p.category)&&eligible32(p,true)&&!territoryPlan(p)&&District.inside(p,center[1],center[2],1000)).length
   html+='<button class="nearCount" onclick="District.preview('+position+')">1 km 內 '+count+' 項發展 · 查看摘要 ›</button>'
   if(rows.length>1||r[5]?.length)html+='<details class="blocks"><summary>地址及座別</summary>'+rows.map(v=>(rows.length>1?button(v):'')+(v[5]||[]).map(([n,y,x])=>button([v[0]+' '+n,y,x,'建築',v[4]],true)).join('')).join('')+'</details>'

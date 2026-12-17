@@ -106,12 +106,9 @@ window.Export58=(()=>{
      const url=o.qr?Share55.encode(ctx,o,d,false):''
      if(url.length>460)o.qr=false
      const cover=async()=>{
-      const canvas=Render55.draw(ctx,o,d,current.net,url)
-      try{
-       const blob=await new Promise(ok=>canvas.toBlob(ok,'image/png'))
-       if(!blob)throw Error('PNG')
-       return new Uint8Array(await blob.arrayBuffer())
-      }finally{canvas.width=canvas.height=0}
+      progress('核對'+(o.dev?'發展':'工程')+'總覽圖…')
+      const blob=await Render55.checkedPNG(()=>Render55.draw(ctx,o,d,current.net,url),alive)
+      return new Uint8Array(await blob.arrayBuffer())
      }
      parts.push({ctx,o,d,url:o.qr?url:'',cover,brief})
     }

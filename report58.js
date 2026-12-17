@@ -5,7 +5,7 @@ window.Report58=(()=>{
  const W=595.28,H=841.89,L=32,R=W-L,A=R-L
  const ink='103942',teal='006D64',muted='466267',rose='A0254B',orange='A94612',plum='723D80'
  const phases={study:'研究中',plan:'規劃及設計',approved:'已批准',build:'建設中'}
- const categories={ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築'}
+ const categories={ho:'房委會',ha:'房協',bd:'樓宇',de:'供地',ac:'公共建築',ce:'基建',rd:'道路',walk:'行人設施',noise:'隔音屏障',water:'供水工程'}
  const site='https://perryamos941-tech.github.io/hk-urban-atlas/'
  const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\u00ad/g,'').replace(/[\ue000-\uf8ff]/g,'[原文缺字]').replace(/\s+/gu,' ').trim()
  const label=({ctx})=>[ctx.privateArea?'所選位置':clean(ctx.center[0]),ctx.m>=1000?ctx.m/1000+' km':ctx.m+' m'].join('  /  ')
@@ -174,51 +174,151 @@ window.Report58=(()=>{
    if(o.pdfCover)txt(caveat,L,y+3,9.2,muted)
    await pause()
   }
-  // Rows of any length flow onto the next page. Keep regular records together
-  // and repeat the heading, date scope and column titles after each break.
-  function grid({name,count,caption,color,xs,headers,compact=false,following=false,breakdown='',note=''}){
+  // Keep document navigation separate from the two cover links and stable
+  // public map URLs. Native PDF bookmarks work offline and do not contain
+  // the centre, user data or a URL. Resolve their targets after pagination.
+  const toc=[]
+  function bookmark(parent,title,top=y){
+   const item={title,page,top,children:[]}
+   ;(parent?parent.children:toc).push(item)
+   return item
+  }
+  function writeOutline(){
+   if(pdf.getPageCount()<2)return
+   const {PDFName}=window.PDFLib
+   const db=pdf.context,root=db.nextRef()
+   function children(parent,items){
+    const refs=items.map(()=>db.nextRef())
+    let count=items.length
+    items.forEach((entry,i)=>{
+     const item={Parent:parent,Title:PDFHexString.fromText(clean(entry.title)),
+      Dest:[entry.page.ref,'XYZ',0,H-Math.max(0,entry.top-12),null]}
+     if(i)item.Prev=refs[i-1]
+     if(i+1<refs.length)item.Next=refs[i+1]
+     if(entry.children.length){
+      const sub=children(refs[i],entry.children)
+      Object.assign(item,sub)
+      count+=sub.Count
+     }
+     db.assign(refs[i],db.obj(item))
+    })
+    return {First:refs[0],Last:refs.at(-1),Count:count}
+   }
+   db.assign(root,db.obj({Type:'Outlines',...children(root,toc)}))
+   pdf.catalog.set(PDFName.of('Outlines'),root)
+  }
+  // Reorder the view only. E.g. X04 still points to its original certificate
+  // even when the water group is printed before X01. Multi-trade permits
+  // keep all their tags, but are assigned to one group only.
+  function buckets(rows,key,order=[]){
+   const sets=new Map()
+   for(const [i,r] of rows.entries()){
+    const name=key(r,i)||'其他'
+    if(!sets.has(name))sets.set(name,{name,rows:[]})
+    sets.get(name).rows.push({r,i})
+   }
+   const rank=a=>order.includes(a.name)?order.indexOf(a.name):order.length
+   return [...sets.values()].sort((a,b)=>rank(a)-rank(b)||b.rows.length-a.rows.length)
+  }
+  function trade(row,mask){
+   const schema=window.Work59
+   const ids=row.tags||[]
+   const id=ids.find(k=>schema?.keys.some((key,i)=>k===key&&(mask&(1<<i))))||ids[0]
+   return schema?.names[id]||row.kind||'其他挖掘'
+  }
+  // One noise class can contain hundreds of certificates. Divide it into
+  // non-overlapping distance bands and retain expiry order within each.
+  function bands(group){
+   if(group.rows.length<30)return [group]
+   const labels=['500 米內','超過 500 米至 1 公里','超過 1 至 2 公里','超過 2 至 3 公里','超過 3 公里','距離待核']
+   const slices=labels.map(band=>({name:group.name,band,rows:[],parent:group}))
+   for(const item of group.rows){
+    const d=item.r.distance
+    slices[!Number.isFinite(d)?5:d<=500?0:d<=1000?1:d<=2000?2:d<=3000?3:4].rows.push(item)
+   }
+   const nonempty=slices.filter(g=>g.rows.length)
+   return nonempty.length>1?nonempty:[group]
+  }
+  // Repeat the headings and the active category on every page. Keep the
+  // section title and group banner with their first record, even when a
+  // second section shares the previous one's last page.
+  function grid({name,count,caption,color,xs,headers,compact=false,following=false,groups=[],note='',tip=''}){
    const cols=xs.map((x,i)=>(xs[i+1]??A)-x-8)
-   const z=compact?9.4:10,lead=compact?11.6:13,base=compact?6:7
-   function start(continued=false){
-    const inline=following&&!continued&&y+142<=bottom
+   const z=compact?9.5:10,lead=compact?12:13,base=compact?7:8
+   const captionLines=wrap(caption,A,9.8)
+   const notes=wrap(note,A,9.4)
+   const index=groups.length>=2&&groups.length<=18&&count>=20
+   const indexCols=groups.some(g=>g.name.length>6)?3:4
+   const indexH=index?Math.ceil(groups.length/indexCols)*19+6:0
+   const tips=wrap(tip,A,9.5)
+   const titleH=36+captionLines.length*13+notes.length*13
+   const bannerH=24
+   let section,active,filled=false
+   function start(continued,firstH){
+    const inline=!continued&&following&&y+titleH+24+indexH+tips.length*13+firstH<=bottom
     if(!inline)add(part.o.dev?'發展明細':'工程明細')
-    const head=name+'   /   '+count+' 筆'+(continued?'（續）':'')
-    txt(head,L,y+(inline?25:20),inline?15:21,color)
-    const captionLines=wrap(caption,A,9.8)
-    captionLines.forEach((s,i)=>txt(s,L,y+(inline?42:43)+i*13,9.8,muted))
-    y+=(inline?51:56)+Math.max(0,captionLines.length-1)*13
-    if(note){txt(note,L,y+8,9.3,muted);y+=14}
-    if(breakdown&&!continued){
-     // Keep each work type and its count on the same line.
-     const lines=[]
-     let line=''
-     for(const tag of breakdown.split('、')){
-      const candidate=line?line+'、'+tag:tag
-      if(line&&font.widthOfTextAtSize(safe(candidate),10)>A){
-       lines.push(line)
-       line=tag
-      }else line=candidate
+    const head=name+'   /   '+count+' 筆'
+    if(!continued)section=bookmark(null,head)
+    txt(head+(continued?'（續）':''),L,y+(inline?23:19),inline?16:20,color)
+    if(!continued&&groups.length>1)txt('可用 PDF 書籤跳到各類',R,y+19,9.4,muted,132,false,true)
+    y+=36
+    for(const s of captionLines){txt(s,L,y,9.8,muted);y+=13}
+    for(const s of notes){txt(s,L,y,9.4,muted);y+=13}
+    if(!continued){
+     for(const s of tips){txt(s,L,y,9.5,color);y+=13}
+     if(index){
+      // A small page locator for print and viewers without bookmark UI.
+      // Fill in the page numbers as each group reaches its final position.
+      const step=A/indexCols
+      groups.forEach((g,i)=>{
+       const x=L+i%indexCols*step,t=y+19*Math.floor(i/indexCols)
+       rect(x,t,step-3,17,'EDF4F2')
+       txt(g.name+' '+g.rows.length,x+5,t+12,9.6,ink,step-49)
+       g.locator={page,x:x+step-8,top:t+12}
+      })
+      y+=indexH
      }
-     if(line)lines.push(line)
-     for(const line of lines){
-      txt(line,L,y+8,10,color)
-      y+=14
-     }
-     y+=5
     }
     rect(L,y,A,24,ink)
     headers.forEach((s,i)=>txt(s,L+xs[i],y+16,9.8,'FFFFFF',cols[i]))
     y+=24
+    filled=false
+    active=null
    }
-   start()
-   return (index,fields,{href='',target=2,highlight=false,piling=false,code='',project=''}={})=>{
+   function banner(group){
+    const parent=group.parent||group
+    const title=parent.name+' · '+parent.rows.length+' 筆'
+    const band=group.band&&group.band+' · '+group.rows.length+' 筆'
+    const cont=!!group.mark
+    if(!parent.mark){
+     parent.mark=bookmark(section,title)
+     if(parent.locator){
+      const loc=parent.locator,here=page,n=pdf.getPageCount()
+      page=loc.page
+      txt('頁 '+n,loc.x,loc.top,9.2,color,35,false,true)
+      page=here
+     }
+    }
+    if(band&&!cont)group.mark=bookmark(parent.mark,band)
+    rect(L,y,A,bannerH,'E3EFED')
+    rect(L,y,4,bannerH,color)
+    txt(title+(cont?'（續）':''),L+10,y+16,11.7,color,band?301:A-20)
+    if(band)txt(band,R-8,y+16,10.5,ink,202,false,true)
+    else if(group.overlap)txt(group.overlap,R-8,y+16,9.8,muted,292,false,true)
+    y+=bannerH
+    active=group
+   }
+   return (index,fields,{href='',target=2,highlight=false,piling=false,code='',project='',group}={})=>{
     const blocks=fields.map((v,j)=>(Array.isArray(v)?v:[v]).flatMap(s=>wrap(s,cols[j],z)))
     const lines=Math.max(1,...blocks.map(b=>b.length))
-    if(y+base+lead*lines>bottom&&y>150)start(true)
+    const firstH=base+lead*lines+(group?bannerH:0)
+    if(!section)start(false,firstH)
+    if(filled&&y+base+lead*lines+(group&&active!==group?bannerH:0)>bottom)start(true)
     for(let offset=0;offset<lines;){
-     let n=Math.min(lines-offset,Math.floor((bottom-y-base)/lead))
-     if(n<1){start(true);continue}
-     let h=base+lead*n
+     if(group&&active!==group)banner(group)
+     const n=Math.min(lines-offset,Math.floor((bottom-y-base)/lead))
+     if(n<1)throw Error('報告欄首超出可列印範圍')
+     const h=base+lead*n
      if(!offset&&code)targets.set(code,{page,top:y})
      if(highlight||piling||!(index%2))rect(L,y,A,h,highlight?'D6F3E9':piling?'FFF1D9':'F2F6F5')
      if(piling){
@@ -231,7 +331,8 @@ window.Report58=(()=>{
       if(j===0&&project&&!offset)link(x,y,cols[j],h,project)
       if(j===target&&href&&offset<rows.length)link(x,y,cols[j],h,href)
      })
-     y+=h;offset+=n
+     if(offset&&blocks[0].length<=offset)txt(blocks[0][0]+' 續',L+xs[0],y+base/2+lead*.78,z,color,cols[0])
+     y+=h;offset+=n;filled=true
      if(offset<lines)start(true)
     }
    }
@@ -255,17 +356,28 @@ window.Report58=(()=>{
      [asOf,d.subtitle,soon?'淺綠底為 '+interval(d.t,end)+' 到期。':''].filter(Boolean).join('   ·   ')
     const note=eia?d.summary?.eiaLabel:noise?'距離按許可證代表點計算，地址為簡稱。橙色標示撞擊式打樁，許可期內未必每日施工。':
       '* 街名屬推算。距離按最近申報範圍計算。同證分段依結束日排列，工期內未必每日施工。'
-    const tags=d.summary?.types?.[kind]||[]
-    const filter=kind==='permits'&&o.workMask&&window.Work59?'挖掘篩選 · '+Work59.text(o.workMask)+' ｜ ':''
-    const breakdown=filter+(tags.length?(noise?'噪音類別　':'挖掘工種（同證可重疊）　')+
-     tags.map(t=>t.name+' '+t.count).join('、'):'')
-    const row=grid({name,count:rows.length,caption,note,breakdown,color:eia?teal:noise?plum:orange,following:eia&&had,
-     compact:!eia,xs:eia?[8,47,162,382]:noise?[6,42,130,205,316,393]:[6,42,108,197,316,393],
+    const filter=kind==='permits'&&o.workMask&&window.Work59?'挖掘篩選 · '+Work59.text(o.workMask)+'。':''
+    const year=Number(d.t.slice(0,4))
+    const ages=[(year-4)+'–'+year+' 年登記',(year-9)+'–'+(year-5)+' 年登記',(year-10)+' 年及以前登記','年份待核']
+    const when=r=>ages[!r.regYear?3:r.regYear>year-5?0:r.regYear>year-10?1:2]
+    const groups=eia?buckets(rows,when,ages):noise?buckets(rows,r=>r.kind,['撞擊式打樁工程']):
+     buckets(rows,r=>trade(r,o.workMask),d.summary?.types?.permits?.map(t=>t.name))
+    if(eia)for(const g of groups)g.rows.sort((a,b)=>b.r.regYear-a.r.regYear)
+    if(kind==='permits')for(const g of groups){
+     const total=d.summary?.types?.permits?.find(t=>t.name===g.name)?.count
+     if(total>g.rows.length)g.overlap='涉及'+g.name+'共 '+total+' 筆，其中 '+(total-g.rows.length)+' 筆列於其他工種'
+    }
+    const cuts=noise?groups.flatMap(bands):groups
+    const tip=eia?'':noise?(cuts.length>groups.length?'大類再按距離分組，各組按到期日排列。':'各類按到期日排列。'):
+     filter+'同證只列一次，按首個工種分類，已選工種優先。總覽可重複計入不同工種。'
+    const row=grid({name,count:rows.length,caption,note,groups,tip,color:eia?teal:noise?plum:orange,following:eia&&had,
+     compact:true,xs:eia?[8,47,143,345]:noise?[6,42,130,205,316,393]:[6,42,108,197,316,393],
      headers:eia?['編號','登記編號','項目名稱','登記及狀態']:['編號','證號','工程類別',noise?'地點簡稱':'位置參考','方向及直線距離',noise?'有效期（生效至到期）':'工期（開始至結束）']})
-    for(const [i,item]of rows.entries()){
-     await report(i,rows.length)
+    let printed=0
+    for(const group of cuts)for(const {i,r:item}of group.rows){
+     await report(printed++,rows.length)
      const [token,...words]=String(item.name).split('　')
-     if(eia){row(i,[item.code||'E'+seq(i),token,words.join(' '),item.sub]);continue}
+     if(eia){row(printed,[item.code||'E'+seq(i),token,words.join(' '),item.sub],{group});continue}
      // Keep a start/end pair on the same line, also when a permit's sections
      // differ only by their work period. Never infer a single combined range.
      const sections=(item.sections||[]).slice().sort((a,b)=>a.end.localeCompare(b.end)||a.start.localeCompare(b.start))
@@ -273,8 +385,8 @@ window.Report58=(()=>{
      const code=item.code||(noise?'N':'X')+seq(i)
      const where=item.where||'距離待核'
      const kindName=item.kind||words.join(' ')
-     row(i,[code,item.id||token,kindName,[item.location||'未列街名',sections.length>1?sections.length+' 個分段':''],where,dates],
-      {code,piling:noise&&kindName.includes('撞擊式打樁'),highlight:soon&&item.order>=d.t&&item.order<=end})
+     row(printed,[code,item.id||token,kindName,[item.location||'未列街名',sections.length>1?sections.length+' 個分段':''],where,dates],
+      {group,code,piling:noise&&kindName.includes('撞擊式打樁'),highlight:soon&&item.order>=d.t&&item.order<=end})
     }
     had=true
    }
@@ -285,12 +397,14 @@ window.Report58=(()=>{
    const rail=d.rail
    if(rows.length){
     const canLink=returnURL(part)&&!ctx.privateArea
-    const row=grid({name:'發展紀錄',count:rows.length,color:teal,compact:true,xs:[6,47,110,357],
+    const list=window.Dev510?.grouped?Dev510.grouped(rows):rows
+    const groups=buckets(list,(r,i)=>categories[ctx.rows[r.dev510?.sourceIndex??i]?.category]||'其他',Object.values(categories))
+    const row=grid({name:'發展紀錄',count:rows.length,groups,color:teal,compact:true,xs:[6,47,110,357],
      caption:d.subtitle+'   ·   同名紀錄可屬不同工程。'+(canLink?'按編號開啟地圖，':'')+'按綠色名稱查閱來源。年期屬預測。',
      headers:['編號','類別','地點或合約名稱','進度及日期']})
-    const list=window.Dev510?.grouped?Dev510.grouped(rows):rows
-    for(const [i,r]of list.entries()){
-     await report(i,list.length)
+    let printed=0
+    for(const group of groups)for(const {i,r}of group.rows){
+     await report(printed++,list.length)
      const view=r.dev510||{}
      const meta=ctx.rows[view.sourceIndex??i]||{}
      const units=o.units&&['ho','ha'].includes(meta.origin)&&Number.isInteger(meta.flats)&&meta.flats>0?'約 '+meta.flats+' 伙':''
@@ -298,8 +412,8 @@ window.Report58=(()=>{
      const selected=ctx.mapFilters?.f
      const tags=selected?.startsWith('f511-')&&window.Fac511?.tags?Fac511.tags(meta,selected):[]
      const kind=[categories[meta.category]||'其他',...tags]
-     row(i,[view.code||'D'+seq(i),kind,[view.name||r.name,view.group],[...dates,units]],
-      {href:source(meta.url),project:projectURL(part,meta.pid)})
+     row(printed,[view.code||'D'+seq(i),kind,[view.name||r.name,view.group],[...dates,units]],
+      {group,href:source(meta.url),project:projectURL(part,meta.pid)})
     }
    }
    if(!o.rail||!rail||rail.status==='off')return
@@ -332,22 +446,25 @@ window.Report58=(()=>{
    const name=dev?'土地與預售另列':'政府斜坡加固另列'
    const note=dev?'地點按代表點或簡化公告範圍。簽契、收地或預售都不代表動工。':
     '按斜坡編號列出，同一合約可包括多個斜坡。完成時間表可變，並非即時危險評估。'
-   const caption=[extra.label,extra.note,'按直線距離排列。按綠色類別查閱來源。'].filter(Boolean).join(' · ')
-   const row=grid({name,count:rows.length,color:'205B78',compact:true,
+   const groups=buckets(rows,r=>dev?r.label:r.contract?'合約 '+r.contract:'合約待核')
+   const caption=[extra.label,extra.note,'各組按直線距離排列。按綠色類別查閱來源。'].filter(Boolean).join(' · ')
+   const row=grid({name,count:rows.length,groups,color:'205B78',compact:true,
     xs:[6,44,119,317,393],headers:['編號','類別',dev?'地點、地段及用途':'斜坡、地點及合約','方向及距離',dev?'紀錄日期及年期':'工程時間表及核對日'],
     caption,note})
-   for(const [i,r]of rows.entries()){
-    await report(i,rows.length)
+   let printed=0
+   for(const group of groups)for(const {r}of group.rows){
+    await report(printed++,rows.length)
     const lot=r.lot&&!r.location?.includes(r.lot)?r.lot:''
     const place=[...new Set([r.title,r.location,lot,r.use,r.contract&&'合約 '+r.contract].map(clean).filter(Boolean))]
     const dates=[r.dates||'日期待核',r.asOf&&(r.stale?'沿用 ':'核對 ')+r.asOf]
-    row(i,[r.code,r.label,place,r.where||metre(r.distance),dates],
-     {code:r.code,target:1,href:source(r.url)})
+    row(printed,[r.code,r.label,place,r.where||metre(r.distance),dates],
+     {group,code:r.code,target:1,href:source(r.url)})
    }
   }
   for(part of parts){
    progress(part.o.dev?'正在製作未來發展圖':'正在製作工程影響圖')
    await cover()
+   bookmark(null,part.o.dev?'未來發展總覽':'工程影響總覽',0)
    if(!part.brief){
     await(part.o.dev?projects():works())
     await supplements()
@@ -360,6 +477,7 @@ window.Report58=(()=>{
     Dest:[target.page.ref,'XYZ',0,H-target.top+16,null]})
    jump.page.node.addAnnot(pdf.context.register(annotation))
   }
+  writeOutline()
   const pages=pdf.getPages()
   for(const [i,p]of pages.entries()){
    page=p

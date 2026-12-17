@@ -57,6 +57,9 @@ def verify(folder):
         def render(parts, brief=False):
             encoded = p.evaluate("""async ([parts,brief])=>{
                 const c=document.createElement('canvas');c.width=120;c.height=150
+                const ctx=c.getContext('2d')
+                ctx.fillStyle='#fff';ctx.fillRect(0,0,120,150)
+                ctx.fillStyle='#0b3940';ctx.fillRect(0,0,120,20)
                 for(const part of parts){
                     part.brief=brief
                     part.cover=()=>c.toDataURL()
