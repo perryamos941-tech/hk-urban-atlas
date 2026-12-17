@@ -148,7 +148,8 @@ def public_gaps(issues,raw):
  # Only an explicit allow-list of codes is exposed. In particular, never
  # report the contents of an XML parser exception or unverified observations.
  gaps={}
- reasons=raw.get('quarterReasons',{})
+ # A previous lookup cannot explain today's catalogue failure.
+ reasons={} if 'catalogue' in issues else raw.get('quarterReasons',{})
  for key in sorted(issues):
   if key=='catalogue':
    gaps['catalogue']=dict(kind='catalogue',q='',reason='catalogue')
@@ -266,7 +267,7 @@ def update(db,today,lookup=catalog.refresh,download=pull):
   require(all(allowed[k].get(q)==uid for k in old for q,uid in old[k].items()),'catalogue changed')
  except Exception as e:
   print('::warning::TPB catalogue unavailable or changed, retaining verified snapshot',type(e).__name__)
-  return dict(db,issues=sorted(set(db.get('issues',[]))|{'catalogue'}),catalogueAttempt=today.isoformat(),quarterReasons={}),old
+  return dict(db,issues=sorted(set(db.get('issues',[]))|{'catalogue'})),old
  def checked(k,q):
   if q not in allowed[k]:raise Unlisted('not an open catalogue resource')
   return download(k,q)
