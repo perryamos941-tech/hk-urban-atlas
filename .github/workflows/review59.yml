@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [share, integration, planning, research, future, discovery, export, mobile, layers]
+        suite: [share, integration, planning, research, future, discovery, export, mobile, layers, map, acceptance]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -90,3 +90,7 @@ jobs:
           python -u works_test.py
           python -u deck_test.py
           python -u rail_test.py
+      - if: matrix.suite == 'map'
+        run: python -u map_test.py
+      - if: matrix.suite == 'acceptance'
+        run: python -u acceptance.py

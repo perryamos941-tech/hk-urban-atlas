@@ -36,5 +36,8 @@ assert.equal(summary.types.permits[0].id,'water')
 assert.deepEqual(Object.fromEntries(summary.types.permits.map(t=>[t.id,t.count])),{water:1,drain:2,cable:2,utility:1})
 assert.equal(summary.types.cnp[0].count,1)
 assert.ok(Snapshot58.lines({summary},{layout:'summary'}).some(s=>s.includes('水管 1')))
+const focused=Snapshot58.works([rows[4],rows[0]],{x:'2026-12-17'},{permits:true,cnp:true,workMask:1})
+assert.deepEqual(focused.highlights,[rows[0]])
+assert.equal(focused.total,2)
 window.Work59=schema
 console.log('PASS one image, independent EIA, inclusive dates, month/year rollover, rail changes')

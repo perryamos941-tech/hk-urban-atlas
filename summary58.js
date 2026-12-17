@@ -151,7 +151,7 @@ window.Summary58=(()=>{
   }
   const title=s.headline||'符合篩選的許可紀錄 '+s.total+' 筆'
   say(d.subtitle,top+30,30,muted,580)
-  say(title,top+(wide?94:78),wide?45:41,ink,750)
+  say((o.permits&&o.workMask&&o.cnp&&hasDates?'全部許可 · ':'')+title,top+(wide?94:78),wide?45:41,ink,750)
   let y=top+(wide?119:88)
   const noteHeight=s.note?(wide?61:41):0
   if(hasDates){

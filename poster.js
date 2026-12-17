@@ -278,12 +278,13 @@ window.Poster41=(()=>{
     const details=pg.focus.map((r,i)=>(i+1)+'. '+r.name+' · '+r.sub)
     const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
-    get('msg').textContent=d.metric+' · '+(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
+    const info=(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
+    get('msg').textContent=d.metric+' · '+info
     if(!dev&&o.permits&&o.workMask){
      const labels=[maskLabel(o.workMask)+' '+d.records.filter(r=>r.k==='permits').length+' 張']
      if(o.cnp)labels.push('另列噪音 '+d.records.filter(r=>r.k==='cnp').length+' 張')
      if(o.eia)labels.push('環評 '+d.summary.eia+' 筆')
-     get('msg').textContent=labels.join(' · ')+'　'+get('msg').textContent
+     get('msg').textContent=labels.join(' · ')+' · '+info
     }
     if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'

@@ -36,7 +36,10 @@ window.Snapshot58=(()=>{
  const list=rows=>rows.map(r=>r.name+' '+r.count).join('、')
  function works(records,period,o){
   const all=records.filter(r=>r.k!=='eia'),total=all.length,eia=records.length-total
-  const highlights=(total?all:records).slice(0,2)
+  // With a selected trade, call out that trade rather than unrelated noise
+  // permits. The expiry chart still includes both enabled permit sources.
+  const focus=o.permits&&o.workMask?all.filter(r=>r.k==='permits'):total?all:records
+  const highlights=focus.slice(0,2)
   const result={total,eia,highlights,buckets:[],headline:'',note:'',types:categories(records,o)}
   if(!total){
    result.headline=o.permits||o.cnp?'沒有符合日期的許可紀錄':'環評登記 '+eia+' 筆'
