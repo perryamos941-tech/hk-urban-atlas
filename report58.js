@@ -33,6 +33,11 @@ window.Report58=(()=>{
   const pdf=await PDFDocument.create({updateMetadata:false})
   pdf.registerFontkit(window.fontkit)
   const version=typeof atlasVersion==='string'?atlasVersion:''
+  const {generatedAt,generatedHK}=parts[0].d
+  const created=new Date(generatedAt||Date.now())
+  pdf.setCreationDate(created)
+  pdf.setModificationDate(created)
+  const generated='生成 '+(generatedHK||new Date(+created+8*3600000).toISOString().slice(0,16).replace('T',' '))+' HKT'
   pdf.setTitle(label(parts[0])+' · '+parts.map(p=>p.o.dev?'未來發展':'工程影響').join('及')+' · '+parts[0].d.t)
   pdf.setCreator('HK Urban Atlas '+version)
   pdf.setLanguage('zh-HK')
@@ -84,9 +89,10 @@ window.Report58=(()=>{
    for(let i=0;i<3;i++)rect(L+9*i,i===1?28:25,6,13,teal)
    txt('HK URBAN ATLAS',L+32,37,11,ink,125,true)
    const area=label(part)
-   txt((Array.from(area).length>32?Array.from(area).slice(0,25).join('')+'…  /  '+area.split('  /  ').at(-1):area)+'    ·    '+name,L+154,37,10,muted,A-232)
+   txt((Array.from(area).length>20?Array.from(area).slice(0,12).join('')+'…  /  '+area.split('  /  ').at(-1):area)+'    ·    '+name,L+145,37,10,muted,A-368)
+   txt(generated,R-65,37,11,teal,143,false,true)
    rect(L,50,A,.7,'A9C8BF');rect(L,789,A,.7,'A9C8BF')
-   txt('基準日 '+part.d.t+'   ·   HK Urban Atlas '+version+'   ·   非官方整理',L,806,9,muted,A-82)
+   txt('篩選基準日 '+part.d.t+'   ·   HK Urban Atlas '+version+'   ·   非官方整理',L,806,9,muted,A-82)
    txt('開啟原站',R,806,10,teal,70,false,true)
    link(R-60,793,60,18,site)
    txt('香港特別行政區政府及相關權利人   ·   DATA.GOV.HK   ·   Common Spatial Data Infrastructure (CSDI) Portal',L,823,8.4,muted)
@@ -104,8 +110,10 @@ window.Report58=(()=>{
    y+=size.height+21
    const url=returnURL(part)
    const summary=d.summary||{}
-   txt([d.subtitle,summary.headline||d.metric].filter(Boolean).join('   ·   '),L,y,10.5,ink)
-   txt((d.sources||[]).join('   ·   '),L,y+15,9,muted)
+   const filter=!o.dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
+   const selected=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
+   txt([d.subtitle,summary.headline||d.metric,selected&&'挖掘篩選 · '+selected].filter(Boolean).join('   ·   '),L,y,10.5,ink)
+   txt('資料日期　'+(d.sources||[]).join('   ·   '),L,y+15,9,muted)
    if(url){
     txt('按此查閱原站相同篩選。資料更新後，結果可能不同。',L,y+30,10,teal)
     link(L,y+17,300,17,url);link(u,67,size.width,size.height,url)
@@ -121,7 +129,7 @@ window.Report58=(()=>{
   }
   // Rows of any length flow onto the next page. Keep regular records together
   // and repeat the heading, date scope and column titles after each break.
-  function grid({name,count,caption,color,xs,headers,compact=false,following=false}){
+  function grid({name,count,caption,color,xs,headers,compact=false,following=false,breakdown=''}){
    const cols=xs.map((x,i)=>(xs[i+1]??A)-x-8)
    const z=compact?9.3:10,lead=compact?11.7:13,base=compact?8:7
    function start(continued=false){
@@ -131,6 +139,24 @@ window.Report58=(()=>{
     txt(head,L,y+(inline?25:20),inline?15:21,color)
     txt(caption,L,y+(inline?42:43),9.8,muted)
     y+=inline?51:56
+    if(breakdown&&!continued){
+     // Keep each work type and its count on the same line.
+     const lines=[]
+     let line=''
+     for(const tag of breakdown.split('、')){
+      const candidate=line?line+'、'+tag:tag
+      if(line&&font.widthOfTextAtSize(safe(candidate),10)>A){
+       lines.push(line)
+       line=tag
+      }else line=candidate
+     }
+     if(line)lines.push(line)
+     for(const line of lines){
+      txt(line,L,y+8,10,color)
+      y+=14
+     }
+     y+=5
+    }
     rect(L,y,A,24,ink)
     headers.forEach((s,i)=>txt(s,L+xs[i],y+16,9.8,'FFFFFF',cols[i]))
     y+=24
@@ -172,15 +198,19 @@ window.Report58=(()=>{
     const asOf=(d.sources||[]).find(s=>s.startsWith(eia?'環評':noise?'噪音':'挖掘'))||''
     const caption=eia?asOf+'   ·   包括歷史登記，不套用有效期，不計入許可宗數。':
      [asOf,d.subtitle,'同證分段依結束日排列'+(soon?'，淺綠底為 '+interval(d.t,end)+' 到期。':'。')].filter(Boolean).join('   ·   ')
-    const row=grid({name,count:rows.length,caption,color:eia?teal:noise?plum:orange,following:eia&&had,
+    const tags=d.summary?.types?.[kind]||[]
+    const filter=kind==='permits'&&o.workMask&&window.Work59?'挖掘篩選 · '+Work59.text(o.workMask)+' ｜ ':''
+    const breakdown=filter+(tags.length?(noise?'噪音類別　':'挖掘工種（同證可重疊）　')+
+     tags.map(t=>t.name+' '+t.count).join('、'):'')
+    const row=grid({name,count:rows.length,caption,breakdown,color:eia?teal:noise?plum:orange,following:eia&&had,
      xs:eia?[8,43,162,390]:[8,43,167,307,420],
      headers:eia?['序號','登記編號','項目名稱','登記及狀態']:['序號','證號','工程類別',noise?'生效日期':'工期開始',noise?'到期日期':'工期結束']})
     for(const [i,item]of rows.entries()){
      await report(i,rows.length)
-     const [id,...name]=String(item.name).split('　')
-     if(eia){row(i,[seq(i),id,name.join(' '),item.sub]);continue}
+     const [token,...words]=String(item.name).split('　')
+     if(eia){row(i,[seq(i),token,words.join(' '),item.sub]);continue}
      const intervals=[...new Set((item.sections||[]).map(s=>s.end+'|'+s.start))].sort().map(s=>s.split('|'))
-     row(i,[seq(i),id,name.join(' '),intervals.map(a=>a[1]),intervals.map(a=>a[0])],
+     row(i,[seq(i),item.id||token,item.kind||words.join(' '),intervals.map(a=>a[1]),intervals.map(a=>a[0])],
       {highlight:soon&&item.order>=d.t&&item.order<=end})
     }
     had=true

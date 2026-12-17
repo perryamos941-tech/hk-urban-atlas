@@ -3,12 +3,14 @@ window.Poster41=(()=>{
  const ink='#0b3439',green='#007569',blue='#2455bc',violet='#823e85',orange='#b34c16',white='#fff'
  const colors={ho:blue,ha:blue,bd:violet,rd:orange,walk:orange,permits:orange,cnp:violet,eia:green,rail:'#b0274c'}
  const iso=t=>new Date(t).toISOString().slice(0,10),DAY=86400000
- const modes={now:'目前有效',7:'未來 7 日',30:'未來 30 日',90:'未來 90 日',end:'今日至 7 日後到期',custom:'自訂日期'}
+ const modes={now:'目前有效',7:'由今日起 7 日內有效',30:'由今日起 30 日內有效',90:'由今日起 90 日內有效',active:'工期內及未來 30 日',start0:'今日開始',start7:'未來 7 日開始',start30:'未來 30 日開始',start90:'未來 90 日開始',end:'今日至 7 日後到期',custom:'自訂日期'}
  const num=n=>n.toLocaleString('en-US')
  function range(k,t,a,b){
-  const x=k==='custom'?a:t,y=k==='custom'?b:iso(Date.parse(t)+(k==='end'?7:(Number(k)||1)-1)*DAY)
+  const starts=k.startsWith('start'),days=starts?Number(k.slice(5)):0
+  const x=k==='custom'?a:starts&&days?iso(Date.parse(t)+DAY):t
+  const y=k==='custom'?b:iso(Date.parse(t)+(starts?days:k==='active'?30:k==='end'?7:(Number(k)||1)-1)*DAY)
   if(!x||!y||x>y||![x,y].every(s=>/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&iso(Date.parse(s))===s))throw Error('請選擇正確日期，結束日不可早於開始日。')
-  return {x,y,test:r=>!!r.start&&!!r.end&&r.start<=r.end&&r.start<=(k==='end'?t:y)&&r.end>=x&&(k!=='end'||r.end<=y)}
+  return {x,y,test:r=>!!r.start&&!!r.end&&r.start<=r.end&&r.start<=(k==='end'?t:y)&&r.end>=x&&(!starts||r.start>=x)&&(k!=='end'||r.end<=y)}
  }
  function state(r,t){
   const days=d=>(Date.parse(d)-Date.parse(t))/DAY
@@ -57,7 +59,7 @@ window.Poster41=(()=>{
   ]
  }
  async function collect(ctx,o){
-  const {center:[,y,x],m,rows,load,local,roadNames}=ctx
+  const {center:[,y,x],m,rows,load,local}=ctx
   const t=o.asOf||currentHK(),period=range(o.dev||(!o.cnp&&!o.permits)?'now':o.time,t,o.a,o.b),records=[],sources=[],legend=[]
   const project=r=>({name:r.title,g:r.g,c:colors[r.category]||green,sub:r.period?(r.origin==='de'?'供地 ':'預計落成 ')+r.period:stageName(r)})
   const groups=r=>({ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築'})[r.category]||'其他'
@@ -86,7 +88,7 @@ window.Poster41=(()=>{
    title='工程影響圖'
    subtitle=o.permits||o.cnp?modes[o.time]+'　·　'+period.x+(period.y===period.x?'':' 至 '+period.y):'環評登記紀錄 · 包括歷史資料'
    if(!o.permits&&!o.cnp&&!o.eia)throw Error('請至少選擇一個工程圖層。')
-   const sets=await Promise.all(['permits','cnp','eia'].filter(k=>o[k]).map(async k=>[k,await local(k,y,x,m,period.test),await load(k)]))
+   const sets=await Promise.all(['permits','cnp','eia'].filter(k=>o[k]).map(async k=>[k,await local(k,y,x,m,k==='permits'&&o.workMask?r=>period.test(r)&&Work59.match(r,o.workMask):period.test),await load(k)]))
    for(const [k,batch,source]of sets){
     const name={permits:'挖掘准許證',cnp:'噪音許可證',eia:'環評'}[k]
     sources.push(name+' '+(source.ok||source.checked).slice(0,10))
@@ -94,16 +96,18 @@ window.Poster41=(()=>{
     for(const r of batch){
      const sections=(r.sections||[r]).slice().sort((a,b)=>a.end.localeCompare(b.end)||a.start.localeCompare(b.start))
      const one=sections[0],extra=new Set(sections.map(s=>s.start+s.end)).size
-     const desc=k==='permits'?(roadNames[one.cat]||'挖掘工程'):k==='cnp'?r.kind||'施工噪音':r.title||r.en
+     const tags=k==='permits'?[...new Set(sections.flatMap(s=>Work59.tags(s)))]:[]
+     const desc=k==='permits'?[...new Set(sections.map(s=>Work59.label(s)))].join('、'):k==='cnp'?r.kind||'施工噪音':r.title||r.en
      const sub=k==='eia'?'登記 '+(r.reg?.match(/\d{4}$/)?.[0]||'年份未列')+' · '+r.status+' · 無有效期資料':
       (k==='permits'?'工期 ':'有效期 ')+one.start+' 至 '+one.end+' · '+state(one,t)+(extra>1?'（另有分段）':'')
-     records.push({name:(k==='eia'?r.reg||r.id:r.id)+'　'+desc,g:r.g||[{type:'Point',coordinates:[r.x,r.y]}],c:colors[k],sub,k,order:one.end||'9999',sections})
+     records.push({id:k==='eia'?r.reg||r.id:r.id,tags,kind:desc,name:(k==='eia'?r.reg||r.id:r.id)+'　'+desc,g:r.g||[{type:'Point',coordinates:[r.x,r.y]}],c:colors[k],sub,k,order:one.end||'9999',sections})
     }
    }
    records.sort((a,b)=>a.order.localeCompare(b.order)||a.name.localeCompare(b.name))
    const permits=records.filter(r=>r.k!=='eia').length
    metric=records.length+' 筆'
    stats=['工期或有效期符合 '+permits+' 筆'+(o.eia?'　環評另列 '+(records.length-permits)+' 筆':''),'按證號去重，列最早到期分段。基準日 '+t]
+   if(o.permits&&o.workMask)stats.push('挖掘篩選 · '+maskLabel(o.workMask))
    detail=records.slice()
    note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。位置僅供參考。'
   }
@@ -119,16 +123,25 @@ window.Poster41=(()=>{
   if(o.layout==='summary'){
    metric=o.dev?summary.headline:(o.permits||o.cnp?summary.total+' 筆許可'+(o.eia?' · 環評另列 '+summary.eia+' 筆':''):summary.eia+' 筆環評')
   }
-  return {t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o)}
+  return {...Export58.issued(),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o)}
+ }
+ function maskLabel(mask){
+  const ids=Work59.keys.filter((_,i)=>mask&(1<<i))
+  return [...(mask&(1<<18)?['緊急工程']:[]),...ids.map(k=>Work59.names[k])].join('、')||'全部工種'
  }
  function open(ctx){
-  const {center,m,impact,saved}=ctx
+  const {center,impact,saved}=ctx,initial=ctx
+  let m=ctx.m,workMask=saved?.o.workMask??ctx.workMask??0,direct=!!ctx.directPdf
+  const radii=[...new Set([500,1000,3000,5000,m])].sort((a,b)=>a-b)
   let asOf=saved?.day||currentHK(),dev=!impact,seq=0,file,network,page=saved?.page||0,outputURL,url,latestUrl
   const check=(id,title,yes=true)=>'<label><input type="checkbox" id="'+id+'41" '+(yes?'checked':'')+'>'+title+'</label>'
-  panel('一圖分享','<div id="post41"><div class="head55"><b>'+esc(center[0])+' · '+fmt(m)+'</b><button type="button" id="quick55" disabled>全螢幕</button><button type="button" id="change55">換地點</button></div>'+
+  panel(direct?'一鍵 PDF':'一圖分享','<div id="post41"><div class="head55"><b id="place59">'+esc(center[0])+' · '+fmt(m)+'</b><button type="button" id="quick55" disabled>全螢幕</button><button type="button" id="change55">換地點</button></div>'+
+   '<div id="radius59" role="group" aria-label="報告範圍">'+radii.map(r=>'<button type="button" data-metres="'+r+'">'+fmt(r)+'</button>').join('')+'</div>'+
+   '<small id="scopeNote59" hidden></small>'+
    (ctx.privateArea?'<p class="warn55">圖中會顯示所選位置，連結會包含坐標。可改用附近公共地標再計算。</p>':'')+
    '<div class="grid41"><button id="dev41">未來發展圖</button><button id="work41">工程影響圖</button></div>'+
-   '<div id="dates41"><select id="time41" aria-label="工程日期">'+['now','7','30','90','end','custom'].map(k=>opt(k,modes[k])).join('')+'</select>'+
+   '<div id="dates41"><div class="grid41"><select id="time41" aria-label="工程日期">'+['now','7','30','90','end','start0','start7','start30','start90','active','custom'].map(k=>opt(k,modes[k])).join('')+'</select>'+
+   '<select id="workKind59" aria-label="挖掘工程類別"><option value="">全部挖掘工種</option></select></div>'+
    '<div class="grid41" id="custom41" hidden><input type="date" aria-label="開始日期" id="a41" min="2000-01-01" max="2099-12-31" value="'+asOf+'"><input type="date" aria-label="結束日期" id="b41" min="2000-01-01" max="2099-12-31" value="'+iso(Date.parse(asOf)+29*DAY)+'"></div></div>'+
    '<details id="settings55"><summary>版面、圖層與 QR Code</summary><div class="grid41"><select id="layout41" aria-label="圖片內容"><option value="summary">一圖總結</option><option value="all">逐組明細</option><option value="map">地圖版</option><option value="analysis">分析版</option></select><select id="size41" aria-label="圖片比例"><option value="p">直向 4:5</option><option value="w">橫向 16:9</option></select></div>'+
    '<div class="grid41" id="project41">'+check('units','住宅伙數')+check('fac','設施摘要')+check('timeline','落成年期表')+check('rail','未來鐵路及車站')+'</div>'+
@@ -147,7 +160,33 @@ window.Poster41=(()=>{
   const root=$('post41'),get=k=>root.querySelector('#'+k+'41')
   let preview
   const live=()=>root.isConnected&&pop.open
-  const pdf=Export58.mount(root,ctx,collect,live)
+  const pdf=Export58.mount(root,collect,live),kind=$('workKind59')
+  // Preserve a multi-selection from the layer panel or a recipient link.
+  const inherited=workMask
+  for(const k of Work59.keys)kind.add(new Option(Work59.names[k],k))
+  kind.add(new Option('緊急工程','urgent'))
+  if(inherited){
+   if((inherited&(inherited-1))===0)kind.value=Work59.keys[Math.log2(inherited)]||'urgent'
+   else{kind.add(new Option('已選 · '+maskLabel(inherited),'inherited'));kind.value='inherited'}
+  }
+  kind.onchange=()=>{
+   workMask=kind.value==='inherited'?inherited:kind.value==='urgent'?1<<18:kind.value?1<<Work59.keys.indexOf(kind.value):0
+   build()
+  }
+  if(direct){
+   $('pdf58').hidden=true
+   root.insertBefore($('pdf58'),$('dev41').parentElement)
+  }
+  if(!saved&&$('xpOn')?.checked){
+   const k=$('xpTime').value,mode={due:'end',today:'start0',7:'start7',30:'start30',90:'start90',active:'active',now:'now'}[k]
+   if(mode)get('time').value=mode
+   else if(k==='custom'&&$('xpFrom').value&&$('xpTo').value){
+    get('time').value=k;get('a').value=$('xpFrom').value;get('b').value=$('xpTo').value
+   }else{
+    $('scopeNote59').textContent='此時段只適用於主圖，報告暫按目前有效。'
+    $('scopeNote59').hidden=false
+   }
+  }
   function cleanup(){
    pdf.reset()
    seq++;if(outputURL)URL.revokeObjectURL(outputURL)
@@ -157,15 +196,28 @@ window.Poster41=(()=>{
   function close(){if(!pop.open)cleanup()}
   watch.observe(pop,{childList:true});pop.addEventListener('close',close)
   if(saved)for(const [id,value] of Object.entries(saved.o)){
+   if(id==='workMask')continue
    const el=get(id)
    if(el.type==='checkbox')el.checked=value
    else el.value=value
   }
-  const values=()=>Object.fromEntries([...root.querySelectorAll('input[id$="41"],select[id$="41"]')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))
+  const values=()=>({workMask,...Object.fromEntries([...root.querySelectorAll('input[id$="41"],select[id$="41"]')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))})
+  for(const button of $('radius59').children)button.onclick=()=>{
+   const next=Number(button.dataset.metres)
+   if(next===m)return
+   m=next;network=null;build()
+  }
   async function build(reset=true){
    if(reset)page=0
    const id=++seq
+   if(reset)direct=false
    pdf.reset()
+   $('pdf58').hidden=true
+   if(outputURL)URL.revokeObjectURL(outputURL)
+   outputURL=url=latestUrl=null
+   get('save').removeAttribute('href');get('img').removeAttribute('src')
+   $('place59').textContent=center[0]+' · '+fmt(m)
+   for(const b of $('radius59').children)b.setAttribute('aria-pressed',+b.dataset.metres===m)
    file=null;get('output').hidden=true;get('retry').hidden=true
    get('work').setAttribute('aria-pressed',!dev);get('dev').setAttribute('aria-pressed',dev)
    get('project').hidden=!dev;get('layers').hidden=dev
@@ -177,10 +229,17 @@ window.Poster41=(()=>{
    const o={...values(),dev,wide:get('size').value==='w',page,asOf,qrLabel:'掃碼看相同篩選'}
    if(restricted)o.qr=false
    get('dates').hidden=dev||(!o.permits&&!o.cnp)
-   if(get('dates').hidden)o.time='now'
+   kind.hidden=!o.permits
+   if(!o.cnp&&!o.permits)o.time='now'
    $('quick55').disabled=true;$('today55').hidden=true
    try{
-    const [d,net]=await Promise.all([collect(ctx,o),network??=roads(ctx.center,m).catch(()=>{network=null;return []}),document.fonts.ready])
+    if(ctx.m!==m){
+     const updated=m===initial.m?initial:await initial.forRadius(m)
+     if(!live()||id!==seq)return
+     ctx=updated
+    }
+    const mapNet=network??=roads(ctx.center,m).catch(()=>{if(network===mapNet)network=null;return []})
+    const [d,net]=await Promise.all([collect(ctx,o),mapNet,document.fonts.ready])
     if(!live()||id!==seq)return
     d.signature=Share55.stamp(d)
     const pg=Render55.paginate(ctx,o,d)
@@ -205,7 +264,7 @@ window.Poster41=(()=>{
     get('prev').disabled=page===0;get('next').disabled=page>=pg.pages-1
     $('page55').textContent=tag
     get('link').hidden=true;$('linkOptions55').hidden=restricted
-    const original=saved&&!reset&&dev===saved.dev&&o.time===saved.o.time&&asOf===saved.day&&(!saved.custom||saved.latest||o.a===saved.o.a&&o.b===saved.o.b)
+    const original=saved&&m===initial.m&&workMask===(saved.o.workMask||0)&&!reset&&dev===saved.dev&&o.time===saved.o.time&&asOf===saved.day&&(!saved.custom||saved.latest||o.a===saved.o.a&&o.b===saved.o.b)
     const messages=[]
     if(original){
      const changed=saved.signature!==d.signature||parseInt(d.metric)!==saved.count
@@ -226,8 +285,9 @@ window.Poster41=(()=>{
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
     $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
     $('quick55').disabled=false
-    pdf.ready({d,o,net,url,blob,values:values()})
-    get('output').hidden=false
+    pdf.ready({ctx,d,o,net,url,values:values()})
+    get('output').hidden=false;$('pdf58').hidden=false
+    if(direct){direct=false;pdf.run()}
    }catch(err){
     if(id!==seq||!live())return
     get('msg').textContent=/^請/.test(err.message)?err.message:!navigator.onLine?'此圖層需要連線，請上網後重試。':'資料或圖片未能完整載入，請檢查連線並重試。'

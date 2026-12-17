@@ -45,7 +45,11 @@ window.Export58=(()=>{
   return pending??=Promise.all([font(),loadScript('pdf-lib58.js','PDFLib'),loadScript('fontkit58.js','fontkit'),loadScript('report58.js','Report58')])
    .then(([bytes])=>bytes).catch(e=>{pending=null;throw e})
  }
- function mount(root,ctx,collect,live){
+ // One clock reading per export, independent of filters and of the device timezone.
+ function issued(ms=Date.now()){
+  return {generatedAt:new Date(ms).toISOString(),generatedHK:new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ')}
+ }
+ function mount(root,collect,live){
   const button=id=>root.querySelector('#pdf'+id+'58')
   const scope=button('Scope'),make=button('Make'),save=button('Save'),cancel=button('Cancel'),share=button('Share'),ready=button('Ready')
   const message=s=>button('Status').textContent=s
@@ -63,6 +67,7 @@ window.Export58=(()=>{
     const v=shot.values
     if(v.permits||v.cnp){
      const time=root.querySelector('#time41')
+     if(v.permits&&v.workMask)title+='挖掘按'+root.querySelector('#workKind59').selectedOptions[0].textContent+'。'
      title+='工程按'+(v.time==='custom'?v.a+' 至 '+v.b:'「'+time.selectedOptions[0].textContent+'」')+'。'
     }else title+=v.eia?'工程只列環評。':'請先選工程圖層。'
    }
@@ -74,7 +79,7 @@ window.Export58=(()=>{
   async function run(){
    if(!live()||!shot||make.disabled)return
    stop()
-   const version=job,current=shot,mode=scope.value,brief=mode==='brief'
+   const version=job,current=shot,ctx=shot.ctx,mode=scope.value,brief=mode==='brief',stamp=issued()
    const alive=()=>job===version&&live()&&shot===current
    const progress=s=>{if(alive())message(s)}
    make.disabled=true;cancel.hidden=false
@@ -89,15 +94,15 @@ window.Export58=(()=>{
      progress(dev?'整理發展及鐵路資料…':'整理工程及環評資料…')
      const same=dev===current.o.dev
      const o=brief?{...current.o}:{...current.values,dev,layout:'summary',page:0,wide:false,asOf:current.d.t,qrLabel:'掃碼看相同篩選'}
-     if(dev||(!o.permits&&!o.cnp))o.time='now'
+     if(!o.permits&&!o.cnp)o.time='now'
      if(ctx.restricted)o.qr=false
-     const d=same&&(brief||current.o.layout==='summary')?current.d:await collect(ctx,o)
+     const source=same&&(brief||current.o.layout==='summary')?current.d:await collect(ctx,o)
+     const d={...source,...stamp}
      if(!alive())return
      if(!d.signature)d.signature=Share55.stamp(d)
      const url=o.qr?Share55.encode(ctx,o,d,false):''
      if(url.length>460)o.qr=false
      const cover=async()=>{
-      if(brief)return new Uint8Array(await current.blob.arrayBuffer())
       const canvas=Render55.draw(ctx,o,d,current.net,url)
       try{
        const blob=await new Promise(ok=>canvas.toBlob(ok,'image/png'))
@@ -116,7 +121,7 @@ window.Export58=(()=>{
     if(typeof File==='function')file=new File([blob],name,{type:blob.type})
     link=URL.createObjectURL(blob);save.href=link;save.download=name;ready.hidden=false
     const warning=parts.some(p=>p.d.rail.status==='unavailable')?'鐵路資料暫缺。':''
-    message('PDF 已備妥 · '+(blob.size/1048576).toFixed(1)+' MB。'+warning+'未自動下載可按「另存 PDF」。')
+    message('PDF 已備妥 · '+stamp.generatedHK+' HKT · '+(blob.size/1048576).toFixed(1)+' MB。'+warning+'未自動下載可按「另存 PDF」。')
     save.click()
    }catch(e){
     if(alive())message(/^請/.test(e?.message)?e.message:stage+'未能完成。請檢查連線再試，或選擇較小範圍。仍可下載 PNG。')
@@ -132,7 +137,7 @@ window.Export58=(()=>{
     if(current===job)message('PDF 已交給系統分享。')
    }catch(e){if(current===job)message(e.name==='AbortError'?'已取消分享。':'未能直接分享，請先另存 PDF。')}
   }
-  return {reset,ready:s=>{shot=s;hint()}}
+  return {reset,run,ready:s=>{shot=s;hint()}}
  }
- return {mount,html}
+ return {mount,html,issued}
 })()

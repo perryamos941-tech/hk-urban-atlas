@@ -9,6 +9,20 @@ window.Summary58=(()=>{
  function metric(o,d){
   return selected(d,o)+(o.dev?' 筆發展紀錄':o.permits||o.cnp?' 筆許可紀錄':' 筆環評紀錄')
  }
+ // At most two rows of excavation tags plus one noise row. Reserve their
+ // space before drawing the map so the QR keeps its entire quiet zone.
+ function typeBlock(o,d){
+  const rows=[],types=d.summary?.types,step=o.wide?55:44
+  if(!o.dev&&types){
+   const {permits,cnp}=types
+   if(permits.length){
+    rows.push(['挖掘工種',permits.slice(0,3)])
+    if(permits.length>3)rows.push([permits.length>6?'另有 '+(permits.length-6)+' 類':'',permits.slice(3,6)])
+   }
+   if(cnp.length)rows.push(['噪音類別',cnp.slice(0,2),cnp.length>2?'另有 '+(cnp.length-2)+' 類':''])
+  }
+  return {rows,step,height:rows.length?rows.length*step+18:0}
+ }
  function labels({o,d,focus,name,spots,scores,free,busy,top,mw,mh,cx,cy,box,dot,line,text,setFont,c}){
   // Use the same nearest point on the actual shape as other layouts.
   // Omit a callout if both margins are too crowded, retaining its symbol.
@@ -106,13 +120,38 @@ window.Summary58=(()=>{
   }
   const buckets=s.buckets||[]
   const hasDates=buckets.length>0&&s.total>0
+  const types=typeBlock(o,d)
+  if(types.height){
+   const w=wide?span:1120,indent=wide?156:192
+   let t=top
+   for(const [label,fields,overflow]of types.rows){
+    const noise=label==='噪音類別'
+    const c=noise?'#793c82':'#a14716'
+    const z=wide?27:31,baseline=t+types.step*.73
+    if(label)text(label,left,baseline,z-1,label.startsWith('另')?muted:c,690,indent-17,'left',true)
+    const n=noise?(overflow?3:2):3
+    const cell=(w-indent)/n
+    for(const [i,f]of fields.entries()){
+     const x=left+indent+i*cell
+     const badge=String(f.count).length>2?74:59
+     const end=x+cell-(i===n-1?0:20)
+     text(f.name,x,baseline,z,ink,620,end-x-badge-14,'left',true)
+     box(end-badge,t+4,badge,types.step-8,noise?'#f6ecf6':'#fbf0e7',7)
+     text(f.count,end-badge/2,baseline,z,c,740,badge-8,'center',true)
+    }
+    if(overflow)text(overflow,left+w,baseline,z-1,muted,620,cell,'right',true)
+    t+=types.step
+   }
+   line(left,t+8,left+w,t+8,2,'#cfe1db')
+   top+=types.height
+  }
   const title=s.headline||'符合篩選的許可紀錄 '+s.total+' 筆'
-  say(d.subtitle,top+31,30,muted,580)
-  say(title,top+(wide?105:82),wide?49:44,ink,750)
-  let y=top+(wide?145:107)
+  say(d.subtitle,top+30,30,muted,580)
+  say(title,top+(wide?94:78),wide?45:41,ink,750)
+  let y=top+(wide?119:88)
   const noteHeight=s.note?(wide?61:41):0
   if(hasDates){
-   const step=Math.min(wide?85:62,(foot-y-noteHeight-(wide?67:47)*focus.length-24)/buckets.length)
+   const step=Math.min(wide?85:62,(foot-y-noteHeight-(wide?61:43)*focus.length-18)/buckets.length)
    // The same fraction must occupy the same physical width on all rows.
    const available=width(y+step*buckets.length)
    const label=available*.34,bar=available*.47,end=left+available
@@ -137,13 +176,13 @@ window.Summary58=(()=>{
     else{
      const when=stamp(r.order,d.t)
      text(when,left,base,size,r.c,740,avail*.23,'left',true)
-     text(kind||'工程',left+avail*.25,base,size,r.c,670,avail*.4,'left',false)
-     text(id,left+avail,base,size,r.c,680,avail*.34,'right',true)
+     text(r.kind||kind||'工程',left+avail*.25,base,size,r.c,670,avail*.4,'left',false)
+     text(r.id||id,left+avail,base,size,r.c,680,avail*.34,'right',true)
     }
     y+=row
    }
   }
-  if(s.note)say(s.note,foot-(wide?24:16),wide?28:26,muted,560)
+  if(s.note)say(hasDates&&s.types?.permits.length?'工種可重疊 · 每證按最早到期分段統計':s.note,foot-(wide?24:16),wide?28:26,muted,560)
  }
- return {metric,labels,body}
+ return {metric,labels,body,typeBlock}
 })()

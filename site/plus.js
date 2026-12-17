@@ -149,11 +149,29 @@ function library(){
  if(Object.keys(PlanEntry.follows()).length)PlanEntry.go('updates',$('saved5'))
 }
 function openProject(i){pop.close();reset();hide();if(['done','stale','withdrawn'].includes(data[i].phase))phase.value='all';render();pick(data[i],true)}
+// The general map shares layer state, not permit objects, free text or favourites.
+function workLink59(a){
+ if(!Array.isArray(a)||a.length!==5)throw Error()
+ const [flags,mask,time,from,to]=a
+ const date=d=>d===''||(typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&
+  Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d)
+ if(![0,1,2,3].includes(flags)||!Number.isSafeInteger(mask)||mask<0||mask>=2**19||(!(flags&1)&&mask)||
+    !Array.from($('xpTime').options).some(o=>o.value===time)||
+    (time==='custom'?(!date(from)||!date(to)||(from&&to&&from>to)):(from!==''||to!=='')))throw Error()
+ return {xpOn:!!(flags&1),tdOn:!!(flags&2),mask,time,from,to}
+}
 function share(kind='map',id=''){
  if(privateView&&kind!=='project'&&!confirm('此連結會包含地圖位置或定位座標。確定分享？'))return
  const c=map.getCenter(),a=anchor&&[anchor[3]==='關注地區'?'自訂位置':anchor[0].slice(0,100),anchor[1],anchor[2],anchor[3],'']
  let v=kind==='project'?{id}:kind==='point'?{a}:{a,z:map.getZoom(),c:[+c.lat.toFixed(6),+c.lng.toFixed(6)],r:radiusM,l:[...enabled],d:zone.value,p:phase.value,f:scopeMode==='amenity'?ft.value:null,b:modeMap,e:edge,s:byStage,n:north.checked?region.value:null,t:$('days').value,k:$('eventType').value,u:$('from').value,w:$('to').value,v:viewBox?[viewBox.getSouthWest(),viewBox.getNorthEast()].map(p=>[p.lat,p.lng]):null}
- if(kind==='map'){if(window.Future56?.mask())v.f56=Future56.mask();v.env=Env.shareFilters();if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value}
+ if(kind==='map'){
+  const {xpOn,tdOn,mask,time,from,to}=Work59.snapshot()
+  v.w59=[Number(xpOn)+2*Number(tdOn),mask,time,time==='custom'?from:'',time==='custom'?to:'']
+  try{workLink59(v.w59)}catch{alertText('請檢查道路工程日期，結束日不可早於開始日。');return}
+  if(window.Future56?.mask())v.f56=Future56.mask()
+  v.env=Env.shareFilters()
+  if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value
+ }
  if(v.t==='last'){v.t='range';v.u=lastVisit.slice(0,10);v.w=currentHK()}
  sharedUrl=location.href.split('#')[0]+'#atlas='+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(v)))).replaceAll('+','-').replaceAll('/','_')
  const desc=kind==='project'?idx.get(id).title:kind==='point'?a[0]:(a?a[0]+' · '+(v.r?fmt(v.r):'不限距離'):'地圖中心 '+v.c.join(', '))+'　包含地圖視野、圖層及篩選條件。'
@@ -173,17 +191,21 @@ function readLink(){
  try{
   let h=location.hash.slice(7);if(h.length>4000)throw Error()
   let v=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))))
+  if(v.w59!==undefined&&(!v.c||v.id||v.s55!==undefined))throw Error()
+  const works=v.w59===undefined?null:workLink59(v.w59)
   if(v.id&&!v.s55){let r=idx.get(v.id);if(!r)throw Error();openProject(r.idx);return true}
   const point=a=>Array.isArray(a)&&a.length===2&&validPoint(...a)
   if(v.a&&(!Array.isArray(v.a)||typeof v.a[0]!=='string'||v.a[0].length>100||!validPoint(v.a[1],v.a[2])))throw Error()
   if(!v.a&&!point(v.c))throw Error()
   if(v.c&&(!point(v.c)||!Array.isArray(v.l)||!Number.isFinite(v.z)||v.z<8||v.z>20))throw Error()
   const post=v.s55!==undefined?Share55.decode(v):null
-  const batch=!!v.c&&!v.a;batch32=batch;try{reset();hide()}finally{batch32=false}
+  const batch=!!v.c&&!v.a;batch32=batch
+  window.restoringLink59=true
+  try{reset();hide()}finally{batch32=false;window.restoringLink59=false}
   if(post){
    const hash=location.hash
    anchor=[v.a[0],v.a[1],v.a[2],post.kind,'']
-   if(post.dev)Share55.apply(post.mapFilters)
+   if(post.dev||Object.keys(post.mapFilters).length)Share55.apply(post.mapFilters)
    around(v.r)
    const current=anchor
    setTimeout(()=>{
@@ -205,6 +227,15 @@ function readLink(){
    if(v.env)Env.applyFilters(v.env);if(typeof v.query==='string'&&v.query.length<=64)q.value=v.query
    if(Number.isInteger(v.f56)&&[1,2,3,5,6,7].includes(v.f56))window.Future56?.set(v.f56)
    updateArea();map.setView(v.c,v.z,{animate:false});colour(!!v.s);updateBase()
+   if(works){
+    // On startup finishPlus mounts Deck immediately after readLink returns.
+    const hash=location.hash
+    queueMicrotask(()=>{
+     if(location.hash!==hash)return
+     window.Deck??=initDeck()
+     Work59.apply(works).catch(()=>alertText('道路工程圖層暫未能還原，請重新開啟。'))
+    })
+   }
   }
   return true
  }catch{alertText('連結失效或工程暫無資料');return false}

@@ -3,10 +3,41 @@ window.Snapshot58=(()=>{
  'use strict'
  const iso=t=>new Date(t).toISOString().slice(0,10)
  const day=86400000
+ // A permit can have several sections and describe more than one trade.
+ // The input has already been filtered by date and geometry and grouped
+ // by source + permit ID. Never turn tag counts into additional permits.
+ function categories(records,o){
+  const schema=window.Work59,keys=schema?.keys||[]
+  const result={permits:[],cnp:[]}
+  for(const source of ['permits','cnp']){
+   const byType=new Map()
+   for(const r of records){
+    if(r.k!==source)continue
+    const title=r.kind||r.name?.split('　')[1]
+    const ids=source==='permits'&&r.tags?.length?r.tags:title?[title]:[]
+    for(const id of new Set(ids)){
+     if(!byType.has(id)){
+      const name=source==='permits'?schema?.names?.[id]||title||id:id
+      byType.set(id,{id,name,count:0})
+     }
+     byType.get(id).count++
+    }
+   }
+   const priority=({id})=>{
+    if(source!=='permits')return 0
+    const i=keys.indexOf(id)
+    if(i!==-1&&(o.workMask&(1<<i)))return 2
+    return ['water','cable','drain','gas','power'].includes(id)?1:0
+   }
+   result[source]=[...byType.values()].sort((a,b)=>priority(b)-priority(a)||b.count-a.count||keys.indexOf(a.id)-keys.indexOf(b.id))
+  }
+  return result
+ }
+ const list=rows=>rows.map(r=>r.name+' '+r.count).join('、')
  function works(records,period,o){
   const all=records.filter(r=>r.k!=='eia'),total=all.length,eia=records.length-total
   const highlights=(total?all:records).slice(0,2)
-  const result={total,eia,highlights,buckets:[],headline:'',note:''}
+  const result={total,eia,highlights,buckets:[],headline:'',note:'',types:categories(records,o)}
   if(!total){
    result.headline=o.permits||o.cnp?'沒有符合日期的許可紀錄':'環評登記 '+eia+' 筆'
    result.note=eia?'環評包括歷史登記，沒有有效期篩選。':'此範圍未見符合條件的紀錄。'
@@ -39,8 +70,13 @@ window.Snapshot58=(()=>{
  }
  function lines(d,o){
   if(o.layout!=='summary')return []
-  const {buckets,headline}=d.summary
-  return o.dev?[]:[headline,...(buckets.length>1?['到期分布　'+buckets.map(b=>b.label+' '+b.count+' 筆').join('  /  ')]:[])]
+  const {buckets,headline,types}=d.summary
+  if(o.dev)return []
+  const rows=[headline]
+  if(types?.permits.length)rows.push('挖掘工種（同證可重疊）　'+list(types.permits))
+  if(types?.cnp.length)rows.push('噪音類別　'+list(types.cnp))
+  if(buckets.length>1)rows.push('到期分布　'+buckets.map(b=>b.label+' '+b.count+' 筆').join('  /  '))
+  return rows
  }
  return {works,development,lines}
 })()

@@ -1,12 +1,10 @@
 window.Works=(()=>{
- const categories={surface:['路面重鋪及重建','#b34d04'],water:['水管','#0062c2'],cable:['電纜及管道','#7333bc'],drain:['排水及污水','#007661'],light:['街燈及街道設施','#996400'],walk:['行人路','#816324'],road:['道路維修及工程','#ad4233'],cover:['井蓋及框架','#805237'],lift:['升降機','#12627a'],trial:['試坑','#485569'],utility:['公用設施','#695947'],gas:['燃氣','#b35415'],power:['供電','#6841a3'],pipe:['管道（用途未明）','#315e81'],restore:['修復缺陷','#98603c'],slope:['斜坡及防治山泥傾瀉','#67722c'],survey:['地盤及土地勘查','#347b6b'],other:['其他或用途待核','#586573']}
- const xp=$('xpOn'),td=$('tdOn'),kind=$('xpKind'),time=$('xpTime'),group=L.layerGroup().addTo(map)
+ const colors={surface:'#b34d04',water:'#0062c2',cable:'#7333bc',drain:'#007661',light:'#996400',walk:'#816324',road:'#ad4233',cover:'#805237',lift:'#12627a',trial:'#485569',utility:'#695947',gas:'#b35415',power:'#6841a3',pipe:'#315e81',restore:'#98603c',slope:'#67722c',survey:'#347b6b',other:'#586573'}
+ const xp=$('xpOn'),td=$('tdOn'),time=$('xpTime'),group=L.layerGroup().addTo(map)
  const enabled=()=>xp.checked||td.checked,parts=new Map(),renderer=L.canvas({padding:.18,tolerance:5})
  const url='https://resource.data.one.gov.hk/td/roadworks-location/get_all_the_roadworks.geojson'
  const backup='https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1760062790897_57588/MapServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson'
  let index,loading,live=[],seenAt=0,source='',seq=0,task,loadError='',tdError='',visible=[],session,day=currentHK()
- for(const [id,[name]] of Object.entries(categories))kind.add(new Option(name,id))
- kind.add(new Option('緊急工程','urgent'))
  function clock(t){return new Date(t+28800000).toISOString().slice(0,16).replace('T',' ')}
  // Use Hong Kong calendar dates. Friday itself remains available for retries.
  function permitStatus(checked,today=currentHK()){
@@ -72,8 +70,8 @@ window.Works=(()=>{
  const labels=document.createElement('div'),sheet=document.createElement('article')
  labels.id='workNames';sheet.id='workSheet';sheet.hidden=true;sheet.setAttribute('aria-label','道路工程詳情')
  $('map').after(labels,sheet)
- const highlight=L.layerGroup().addTo(map),bins=new Map(),multi=$('multi30').querySelector('div')
- let selected=null,pins=[],chosen=new Set(),moving=false
+ const highlight=L.layerGroup().addTo(map),bins=new Map()
+ let selected=null,pins=[],moving=false
  const starKey='atlas.road.saved'
  let fav={}
  try{fav=JSON.parse(localStorage.getItem(starKey))||{}}catch{}
@@ -91,13 +89,8 @@ window.Works=(()=>{
   [/LAY CABLE/i,'敷設電纜','鋪設電纜。']
  ]
  const explain=r=>dictionary.find(([re])=>re.test(r.title))
- const short=r=>r.live?'主要道路封線':explain(r)?.[1]||categories[r.cat][0]
+ const short=r=>r.live?'主要道路封線':Work59.tags(r).length>1?Work59.label(r):explain(r)?.[1]||Work59.label(r)
  const period=r=>r.live?r.stamp>Date.now()?'預定封線':'已到預定時段':r.start>currentHK()?'未到准許期':r.end<currentHK()?'已過准許期':'准許期內'
- multi.innerHTML='<button id="allTypes">全部類別</button>'+Object.entries(categories).map(([k,[s]])=>'<label><input type="checkbox" value="'+k+'">'+s+'</label>').join('')
- function unselect(){chosen.clear();multi.querySelectorAll('input').forEach(el=>el.checked=false)}
- multi.onchange=()=>{kind.value='';chosen=new Set([...multi.querySelectorAll(':checked')].map(el=>el.value));sync()}
- $('allTypes').onclick=()=>{unselect();kind.value='';sync()}
- kind.addEventListener('change',unselect)
  const keyAt=(x,y)=>Math.floor(x/64)+':'+Math.floor(y/64)
  function candidates(ll){
   const p=map.latLngToContainerPoint(ll),meters=ll.distanceTo(map.containerPointToLatLng(p.add([22,0])))
@@ -155,7 +148,7 @@ window.Works=(()=>{
    const [a,b]=pos,el=document.createElement('button')
    rects.push([a,b,a+w,b+h]);left--
    el.dataset.permit=r.id;el.setAttribute('aria-label',name+' '+period(r)+' '+r.id)
-   el.style.cssText='left:'+a+'px;top:'+b+'px;--tone:'+(r.live?'#bf2032':r.end<currentHK()?'#68757b':categories[r.cat][1])
+   el.style.cssText='left:'+a+'px;top:'+b+'px;--tone:'+(r.live?'#bf2032':r.end<currentHK()?'#68757b':(colors[r.cat]||colors.other))
    if(compact){el.className='pin30';el.textContent=name[0]}
    else{
     el.textContent=name
@@ -220,7 +213,7 @@ window.Works=(()=>{
   try{
    const rows=(await permits()).groups.filter(r=>r.id===id)
    if(!rows.length)return alertText('最新快照未見此准許證')
-   xp.checked=true;time.value='all';kind.value='';unselect();zone.value='';clearArea();render();sync()
+   xp.checked=true;time.value='all';Work59.clear();zone.value='';clearArea();render();sync()
    hide();pop.close();map.setView(bbox(rows[0]).getCenter(),18,{animate:false})
    if(rows.length>1)list(rows);else open(rows[0])
   }catch{alertText('暫時無法載入准許證')}
@@ -233,8 +226,6 @@ window.Works=(()=>{
  function match(r){
   const now=Date.now(),today=currentHK(),d=(Date.parse(r.start.slice(0,10))-Date.parse(today))/86400000
   const inPeriod=r.live?r.stamp<=now&&now<=r.until:r.start<=today&&today<=r.end
-  if(!r.live&&chosen.size&&!chosen.has(r.cat))return false
-  if(!r.live&&kind.value&&(kind.value==='urgent'?r.kind!=='Emergency':kind.value!==r.cat))return false
   if(zone.value&&!r.zones.includes(zone.value))return false
   switch(time.value){
    case 'now':return inPeriod
@@ -251,9 +242,13 @@ window.Works=(()=>{
  function bbox(r){const [w,s,e,n]=r.bounds;return L.latLngBounds([s,w],[n,e])}
  function geometry(r){return r.live?r.geo:part(r.part).then(a=>a.get(r.key))}
  function relation(r){return r.live?r.status+' · 封線 '+r.id:'挖掘證 · '+r.id+(r.section?' / '+r.section:'')}
- function title(r){return r.live?r.title:(r.kind==='Emergency'?'緊急 · ':'')+categories[r.cat][0]}
+ function title(r){return r.live?r.title:(r.kind==='Emergency'?'緊急 · ':'')+Work59.label(r)}
  function unique(rows){return [...new Set(rows.map(r=>(r.live?'td':'xp')+r.id))].length}
- function summary(rows){return '准許證 '+unique(rows.filter(r=>!r.live))+' 張 · 封線 '+rows.filter(r=>r.live).length+' 項'}
+ function summary(rows){
+  const xpN=unique(rows.filter(r=>!r.live)),tdN=unique(rows.filter(r=>r.live))
+  return [xpN||xp.checked?(loadError&&!xpN?'准許證資料暫缺':'准許證 '+xpN+' 張'):'',
+   tdN||td.checked?(tdError&&!tdN?'封線資料暫缺':!seenAt&&!tdN?'正在查詢封線':'封線 '+tdN+' 項'):''].filter(Boolean).join(' · ')
+ }
  function status(){
   const items=[]
   if(xp.checked)items.push(loadError||(!index?'讀取准許證…':permitStatus(index.checked)))
@@ -264,38 +259,71 @@ window.Works=(()=>{
  function update(){
   clearTimeout(task);seq++
   if(selected&&!(selected.live?td:xp).checked)dismiss()
-  if(!enabled()){dismiss();markers([]);group.clearLayers();for(const r of visible)if(!r.live)delete r.geo;visible=[];return}
-  task=setTimeout(()=>refresh(seq),70)
+  if(!enabled()){
+   dismiss();markers([]);group.clearLayers()
+   for(const r of visible)if(!r.live)delete r.geo
+   visible=[]
+   if(!Work59.visible())return
+  }
+  // Capture the actual generation. A stale request may not publish partial counts.
+  const current=seq
+  if(enabled()){
+   $('worksList').dataset.permits=$('worksList').dataset.traffic='載入中'
+   $('worksList').textContent='正在核對工程範圍…'
+  }
+  if(xp.checked||Work59.visible())Work59.progress()
+  task=setTimeout(()=>refresh(current),70)
  }
  async function refresh(id){
   let rows=[],error=''
-  const bounds=map.getBounds()
-  if(xp.checked)try{
+  const circle=radiusM&&anchor?anchor.slice():null,m=radiusM
+  // Nearby uses the entire circle, even when a panel or zoom changes the screen.
+  const bounds=circle?L.latLng(circle[1],circle[2]).toBounds(m*2.05):viewBox||map.getBounds()
+  const mask=Work59.selected()
+  const needIndex=xp.checked||Work59.visible()
+  if(needIndex)try{
    const d=await permits()
    if(id!==seq)return
-   rows=d.groups.filter(r=>match(r)&&bounds.intersects(bbox(r)))
+   rows=d.groups.filter(r=>match(r)&&bounds.intersects(bbox(r))&&(!(mask&(1<<18))||r.kind==='Emergency'))
   }catch{error='准許證暫時無法取得'}
   if(td.checked&&Date.now()-seenAt<=12*60000)rows.push(...live.filter(r=>r.until>=Date.now()&&match(r)&&bounds.contains(bbox(r).getCenter())))
   if(id!==seq)return
   for(const r of visible)if(!r.live)delete r.geo
-  const detailed=map.getZoom()>=15||!!radiusM||!!viewBox&&map.getZoom()>=13
-  if(detailed&&rows.length<650){
+  // Keep the entire pre-selection cohort so related types can overlap at the permit level.
+  const exact=!!circle||rows.length<650&&(map.getZoom()>=15||!!viewBox)
+  if(exact){
    const keys=[...new Set(rows.filter(r=>!r.live).map(r=>r.part))]
    const data=new Map()
-   await Promise.all(keys.map(async k=>{try{data.set(k,await part(k))}catch{error='部分工程範圍未能載入'}}))
+   await Promise.all(Array.from({length:Math.min(4,keys.length)},async()=>{
+    while(keys.length&&id===seq){
+     const k=keys.pop()
+     try{data.set(k,await part(k))}catch{error='部分工程範圍未能載入'}
+    }
+   }))
    if(id!==seq)return
    rows=rows.filter(r=>{
     r.geo=r.live?r.geo:data.get(r.part)?.get(r.key)
-    if(!r.geo)return false
+    if(!r.geo){error='部分工程範圍未能載入';return false}
+    if(circle)return distance({g:r.geo},circle[1],circle[2])<=m
     return r.geo.some(g=>inArea(g)&&bounds.intersects(L.geoJSON(g).getBounds()))
    })
-  }else rows=rows.filter(r=>inArea({type:'Point',coordinates:[bbox(r).getCenter().lng,bbox(r).getCenter().lat]}))
+  }
+  const candidates=rows.filter(r=>!r.live)
+  rows=rows.filter(r=>r.live||xp.checked&&Work59.match(r,mask))
+  const detailed=exact&&rows.length<650
+  const where=circle?(privateView||circle[3]==='關注地區'?'所選位置':circle[0])+' '+fmt(m):viewBox?'指定畫面':'目前畫面'
+  const scope=(zone.value?zone.value+' · ':'')+where+' · '+(time.value==='custom'?[$('xpFrom').value||'不限',$('xpTo').value||'不限'].join(' 至 '):time.selectedOptions[0].textContent)+(exact?'':' · 按外框概覽')
+  if(needIndex)Work59.progress(error,scope,candidates,xp.checked?unique(rows.filter(r=>!r.live)):null)
+  if(!enabled())return
   loadError=error;visible=rows;status()
   const starts=rows.filter(r=>r.start.slice(0,10)===currentHK())
-  const text=(detailed&&rows.length<650?'目前畫面':'範圍概覽')+' · '+summary(rows)+(starts.length?' · 今日開始 '+unique(starts):'')
+  const text=where+(exact?'':'概覽')+' · '+summary(rows)+(starts.length?' · 今日開始 '+unique(starts):'')
+  const stale=index&&/逾期|待核/.test(permitStatus(index.checked))
+  $('worksList').dataset.permits=error?'資料暫缺':(exact?'':'約 ')+unique(rows.filter(r=>!r.live))+' 張'+(stale?' · 舊資料':'')
+  $('worksList').dataset.traffic=tdError?'資料暫缺':!seenAt?'載入中':unique(rows.filter(r=>r.live))+' 項'
   $('worksList').textContent=text
   if($('localWorks'))$('localWorks').textContent=text
-  draw(rows,detailed&&rows.length<650)
+  draw(rows,detailed)
  }
  function draw(rows,detailed){
   group.clearLayers()
@@ -308,7 +336,7 @@ window.Works=(()=>{
     cells.get(k).push(r);continue
    }
    const future=r.start.slice(0,10)>currentHK(),past=r.end.slice(0,10)<currentHK()
-   const color=r.live?'#bf2032':past?'#6b7380':categories[r.cat][1]
+   const color=r.live?'#bf2032':past?'#6b7380':(colors[r.cat]||colors.other)
    const style={renderer,interactive:true,bubblingMouseEvents:false,color,weight:r.live?4:3,fillOpacity:+$('opacity30').value*(future?.005:.01),dashArray:future?'7 5':null}
    L.geoJSON(r.geo,{renderer,bubblingMouseEvents:false,style,pointToLayer:(f,ll)=>L.circleMarker(ll,{...style,radius:r.live?10:6,fillOpacity:.88})}).on('click',e=>selectAt(e.latlng,r)).addTo(group)
   }
@@ -319,15 +347,15 @@ window.Works=(()=>{
  }
  function list(rows=visible){
   const today=currentHK(),up=n=>unique(rows.filter(r=>{const d=(Date.parse(r.start.slice(0,10))-Date.parse(today))/86400000;return d>0&&d<=n}))
-  panel('道路及維修 · '+summary(rows),'<p>符合目前篩選 · 今日開始 '+unique(rows.filter(r=>r.start.slice(0,10)===today))+'　未來 7 日 '+up(7)+'　30 日 '+up(30)+'</p>'+'<input id="workFind" aria-label="搜尋工程" placeholder="准許證編號、工程用途或道路"><div id="workMatches"></div><button id="workMore">顯示更多</button>')
+  panel('道路及地下工程 · '+summary(rows),'<p>符合目前篩選 · 今日開始 '+unique(rows.filter(r=>r.start.slice(0,10)===today))+'　未來 7 日開始 '+up(7)+'　30 日開始 '+up(30)+'</p>'+'<input id="workFind" aria-label="搜尋工程" placeholder="准許證編號、工程用途或道路"><div id="workMatches"></div><button id="workMore">顯示更多</button>')
   let n=40
   function fill(){
    const term=norm($('workFind').value)
-   const found=rows.filter(r=>norm([r.id,r.section,title(r),short(r),r.title].join(' ')).includes(term))
+   const found=rows.filter(r=>!term||norm([r.id,r.section,title(r),short(r),r.title,...(r.live?[]:Work59.tags(r).map(k=>Work59.names[k]))].join(' ')).includes(term))
    const by=new Map()
    for(const r of found){const k=(r.live?'td':'xp')+r.id;if(!by.has(k))by.set(k,[]);by.get(k).push(r)}
    const groups=[...by.values()]
-   $('workMatches').innerHTML=groups.slice(0,n).map(([r,...rest],i)=>'<button class="epRow" data-xp="'+i+'"><small>'+esc(relation(r))+'</small><b>'+esc(title(r))+'</b><small>'+esc(r.start+' – '+r.end)+(rest.length?' · 另有 '+rest.length+' 段':'')+'</small></button>').join('')||'<p>這個範圍及時段沒有符合條件的紀錄。</p>'
+   $('workMatches').innerHTML=groups.slice(0,n).map(([r,...rest],i)=>'<button class="epRow" data-xp="'+i+'"><small>'+esc(relation(r))+'</small><b>'+esc([...new Set([r,...rest].map(title))].join('、'))+'</b><small>'+esc(r.start+' – '+r.end)+(rest.length?' · 另有 '+rest.length+' 段':'')+'</small></button>').join('')||'<p>這個範圍及時段沒有符合條件的紀錄。</p>'
    pop.querySelectorAll('[data-xp]').forEach(b=>b.onclick=()=>open(groups[b.dataset.xp][0]))
    $('workMore').hidden=n>=groups.length
   }
@@ -367,7 +395,7 @@ window.Works=(()=>{
   $('workZoom').onclick=()=>{
    pop.close();hide();closeD()
    if(r.live)td.checked=true
-   else{xp.checked=true;kind.value='';unselect()}
+   else{xp.checked=true;Work59.clear()}
    time.value='all';clearArea();zone.value='';render();sync()
    map.fitBounds(bbox(r),{padding:[42,110],maxZoom:18,animate:false})
   }
@@ -420,8 +448,8 @@ window.Works=(()=>{
   if(!xp.checked)loadError=''
   status();update()
  }
- function reset(){unselect();$('xpFrom').value=$('xpTo').value='';xp.checked=td.checked=false;time.selectedIndex=kind.selectedIndex=0;sync()}
- for(const el of [xp,td,kind,time])el.onchange=sync
+ function reset(){Work59.clear();$('xpFrom').value=$('xpTo').value='';xp.checked=td.checked=false;time.selectedIndex=0;sync()}
+ for(const el of [xp,td,time])el.onchange=sync
  $('worksRetry').onclick=()=>{if(td.checked)traffic();update()}
  map.on('moveend',update)
  function tick(){
@@ -432,5 +460,5 @@ window.Works=(()=>{
  }
  setInterval(tick,60000);document.addEventListener('visibilitychange',tick)
  sync()
- return {enabled,list,watch,notices,update,reset,saved,locate,dismiss}
+ return {enabled,list,watch,notices,update,reset,saved,locate,dismiss,sync}
 })()
