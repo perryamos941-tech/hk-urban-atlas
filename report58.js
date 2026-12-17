@@ -127,7 +127,7 @@ window.Report58=(()=>{
    const filterLines=wrap(filters,A-118,9.5)
    const highlights=o.pdfCover&&!o.dev?(summary.highlights||[]).filter(r=>r.code&&r.k!=='eia').slice(0,2):[]
    const caveat=o.dev?'年期為預測。鐵路位置為示意，距離為直線。不計規劃申請線索。':
-    '直線距離量至申報範圍或噪音代表點。* 街名屬推算。許可期內未必每日施工。環評另列。'
+    '* 街名屬推算，位置僅供參考。直線量至申報範圍或噪音代表點。許可期內未必每日施工。環評另列。'
    const reserve=highlights.length*21+filterLines.length*12+(o.pdfCover?19:0)+12
    const size=img.scaleToFit(A,(o.pdfCover?BOTTOM:796)-y-reserve),u=L+(A-size.width)/2
    page.drawImage(img,{x:u,y:H-y-size.height,width:size.width,height:size.height})

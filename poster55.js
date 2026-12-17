@@ -372,7 +372,7 @@ window.Render55=(()=>{
   const filter=!dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
   const short=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
   const message=short?'挖掘篩選 · '+short+' ｜ 許可未必代表施工。環評另列，不設有效期。位置僅供參考。':caveat+'位置僅供參考，點位可重疊。'
-  const workNote=(short?'挖掘篩選 · '+short+' ｜ ':'')+'* 街名屬推算。距離按申報範圍或代表點直線量度。許可期內未必每天施工。環評另列。'
+  const workNote=(short?'挖掘篩選 · '+short+' ｜ ':'')+'* 街名屬推算，位置僅供參考。直線量至申報範圍或代表點。許可未必代表施工。環評另列。'
   text(summary&&!dev?workNote:message,40,foot+42,summary&&!dev?27:32,ink,700,W-80,'left',true)
   text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
