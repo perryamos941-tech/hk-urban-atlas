@@ -65,6 +65,13 @@ with sync_playwright() as pw:
    page.wait_for_selector('#save41',timeout=45000)
    assert '500 m' in page.input_value('#caption41') and '水管' in page.input_value('#caption41')
    assert page.evaluate('radiusM===1000&&Work59.keys.length===18')
+   assert page.input_value('#age510')=='all'
+   if not page.evaluate("document.getElementById('settings55').open"):
+    page.click('#settings55 > summary')
+   page.select_option('#age510','5')
+   page.wait_for_selector('#save41',timeout=45000)
+   assert page.input_value('#age510')=='5' and '近 5 年' in page.input_value('#caption41')
+   print('PASS public report registration-year filter')
    print('PASS public direct PDF, Hong Kong time, water and independent 500 m scope')
    page.click('#back41')
    page.wait_for_selector('#district32')

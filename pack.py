@@ -103,7 +103,7 @@ v['search5']=digest((site/'search5.js').read_bytes())
 core=site/'atlas.js'
 core.write_text(Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text()+'\n'+Path('local54.css').read_text())
-(site/'poster.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('rail58','snapshot58','summary58','poster55','export58','poster')))
+(site/'poster.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('rail58','geo510','dev510','snapshot58','summary58','poster55','export58','poster')))
 with (site/'plus.js').open('a') as out:out.write('\n;'+Path('share55.js').read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('poster.css').read_text()+'\n'+Path('future56.css').read_text()+'\n'+Path('card56.css').read_text()+'\n'+Path('district59.css').read_text()+'\n'+Path('work59.css').read_text())
 shutil.copyfile('district_worker.js',site/'district_worker.js')

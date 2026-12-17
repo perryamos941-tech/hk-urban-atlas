@@ -2,7 +2,7 @@
 // standalone summary renderer. Do not serialise application or browser state.
 window.Report58=(()=>{
  'use strict'
- const W=595.28,H=841.89,L=32,R=W-L,A=R-L,BOTTOM=780
+ const W=595.28,H=841.89,L=32,R=W-L,A=R-L,BOTTOM=752
  const ink='103942',teal='006D64',muted='466267',rose='A0254B',orange='A94612',plum='723D80'
  const phases={study:'研究中',plan:'規劃及設計',approved:'已批准',build:'建設中'}
  const categories={ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築'}
@@ -23,6 +23,8 @@ window.Report58=(()=>{
   const hash=url.slice(url.indexOf('#'))
   return /^#atlas=[A-Za-z0-9_-]+={0,2}$/.test(hash)?site+hash:''
  }
+ const projectURL=(part,id)=>returnURL(part)&&!part.ctx.privateArea&&/^p-[a-f0-9]{24}$/.test(id)
+  ?site+'#atlas='+btoa(JSON.stringify({id})).replaceAll('+','-').replaceAll('/','_'):''
  const interval=(a,b)=>a===b?a:[a,b].filter(Boolean).join(' 至 ')
  async function generate({parts,fontBytes,progress=()=>{},alive=()=>true}){
   const check=()=>{if(!alive())throw new DOMException('已取消製作報告','AbortError')}
@@ -66,6 +68,8 @@ window.Report58=(()=>{
    return lines
   }
   const col=s=>rgb(...s.match(/../g).map(x=>parseInt(x,16)/255))
+  // Resolve internal document links after the target rows have paginated.
+  const jumps=[],targets=new Map()
   let page,part,y
   function txt(s,x,top,z=10,c=ink,max=A,latin=false,right=false){
    if(!s)return
@@ -83,7 +87,7 @@ window.Report58=(()=>{
     A:{Type:'Action',S:'URI',URI:PDFHexString.of(Array.from(href,ch=>ch.charCodeAt(0).toString(16).padStart(2,'0')).join(''))}})
    page.node.addAnnot(pdf.context.register(annotation))
   }
-  function add(name){
+  function add(name,cover=false){
    check()
    page=pdf.addPage([W,H])
    for(let i=0;i<3;i++)rect(L+9*i,i===1?28:25,6,13,teal)
@@ -91,54 +95,79 @@ window.Report58=(()=>{
    const area=label(part)
    txt((Array.from(area).length>20?Array.from(area).slice(0,12).join('')+'…  /  '+area.split('  /  ').at(-1):area)+'    ·    '+name,L+145,37,10,muted,A-368)
    txt(generated,R-65,37,11,teal,143,false,true)
-   rect(L,50,A,.7,'A9C8BF');rect(L,789,A,.7,'A9C8BF')
-   txt('篩選基準日 '+part.d.t+'   ·   HK Urban Atlas '+version+'   ·   非官方整理',L,806,9,muted,A-82)
-   txt('開啟原站',R,806,10,teal,70,false,true)
-   link(R-60,793,60,18,site)
-   txt('香港特別行政區政府及相關權利人   ·   DATA.GOV.HK   ·   Common Spatial Data Infrastructure (CSDI) Portal',L,823,8.4,muted)
-   link(L+198,811,A-198,15,'https://portal.csdi.gov.hk/csdi-webpage/doc/TNC')
-   y=67
+   rect(L,50,A,.7,'A9C8BF')
+   // A summary cover has no baked-in attribution. Its searchable footer
+   // replaces the image credits. A non-summary snapshot retains its own.
+   const {d,o}=part,embedded=cover&&!o.pdfCover
+   const credits=embedded?[]:d.credits||[]
+   const bar=816-credits.length*12
+   rect(L,bar-14,A,.7,'A9C8BF')
+   const stamp=embedded?'':'篩選基準日 '+d.t+'   ·   '
+   const dates=embedded?'':'   ·   資料日期　'+(d.sources||[]).join('  /  ')
+   txt(stamp+'HK Urban Atlas '+version+dates,L,bar,9,muted,A-59)
+   txt('開啟原站',R,bar,10,teal,55,false,true)
+   link(R-52,bar-11,52,14,site)
+   credits.forEach((s,i)=>{
+    const top=bar+(i+1)*12
+    txt(s,L,top,8.6,muted)
+    if(s.includes('openstreetmap.org/copyright'))link(L,top-9,A,12,'https://www.openstreetmap.org/copyright')
+    if(s.includes('portal.csdi.gov.hk'))link(L,top-9,A,12,'https://portal.csdi.gov.hk/csdi-webpage/doc/TNC')
+   })
+   y=cover?59:62
   }
   async function cover(){
-   const {d,o}=part
-   add(o.dev?'未來發展總覽':'工程影響總覽')
+   const {d,o,brief}=part
+   add(o.dev?'未來發展總覽':'工程影響總覽',true)
    const raw=await part.cover()
    check()
    const img=await pdf.embedPng(raw)
-   const size=img.scaleToFit(A,662),u=L+(A-size.width)/2
+   const url=returnURL(part),summary=d.summary||{}
+   const filter=!o.dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask):''
+   const filters=[d.subtitle,filter&&'挖掘篩選 · '+filter,!o.dev&&o.eia&&d.eiaScope&&'環評 · '+d.eiaScope].filter(Boolean).join('   ·   ')
+   const filterLines=wrap(filters,A-118,9.5)
+   const highlights=o.pdfCover&&!o.dev?(summary.highlights||[]).filter(r=>r.code&&r.k!=='eia').slice(0,2):[]
+   const caveat=o.dev?'年期為預測。鐵路位置為示意，距離為直線。不計規劃申請線索。':
+    '直線距離量至申報範圍或噪音代表點。* 街名屬推算。許可期內未必每日施工。環評另列。'
+   const reserve=highlights.length*21+filterLines.length*12+(o.pdfCover?19:0)+12
+   const size=img.scaleToFit(A,(o.pdfCover?BOTTOM:796)-y-reserve),u=L+(A-size.width)/2
    page.drawImage(img,{x:u,y:H-y-size.height,width:size.width,height:size.height})
-   y+=size.height+21
-   const url=returnURL(part)
-   const summary=d.summary||{}
-   const filter=!o.dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
-   const selected=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
-   txt([d.subtitle,summary.headline||d.metric,selected&&'挖掘篩選 · '+selected].filter(Boolean).join('   ·   '),L,y,10.5,ink)
-   txt('資料日期　'+(d.sources||[]).join('   ·   '),L,y+15,9,muted)
-   if(url){
-    txt('按此查閱原站相同篩選。資料更新後，結果可能不同。',L,y+30,10,teal)
-    link(L,y+17,300,17,url);link(u,67,size.width,size.height,url)
-   }else txt('未附位置連結。圖中仍可辨認所選範圍。',L,y+30,10,muted)
-   if(size.height<550){
-    y+=58
-    const lines=o.dev?d.stats||[]:(summary.buckets||[]).map(b=>b.label+'   '+b.count+' 筆')
-    for(const s of [...lines,d.note,...(d.credits||[])].filter(Boolean)){
-     for(const row of wrap(s,A,10.5)){if(y>BOTTOM)break;txt(row,L,y,10.5,muted);y+=17}
+   if(url)link(u,y,size.width,size.height,url)
+   y+=size.height+6
+   for(const r of highlights){
+    const section=r.displaySection||r.nearSection||r.sections?.[0]
+    const dates=section?interval(section.start,section.end):''
+    const color=r.k==='cnp'?plum:orange
+    rect(L,y,A,20,r.kind?.includes('撞擊式打樁')?'FFF1D9':'EEF5F2')
+    txt(r.code,L+6,y+14,10,color,31,true)
+    txt(r.id,L+43,y+14,10,color,88)
+    txt(r.where,L+139,y+14,10,ink,82)
+    txt((r.k==='cnp'?'有效期 ':'工期 ')+dates+(r.sections?.length>1?'（分段）':''),L+228,y+14,10,ink,214)
+    if(!brief){
+     txt('查看明細  >',R-7,y+14,10,teal,73,false,true)
+     jumps.push({page,code:r.code,top:y})
     }
+    y+=21
    }
+   y+=12
+   txt(url?'開啟原站相同篩選':'未附位置連結',R,y,10,url?teal:muted,112,false,true)
+   if(url)link(R-107,y-11,107,14,url)
+   for(const line of filterLines){txt(line,L,y,9.5,ink,A-118);y+=12}
+   if(o.pdfCover)txt(caveat,L,y+3,9.2,muted)
    await pause()
   }
   // Rows of any length flow onto the next page. Keep regular records together
   // and repeat the heading, date scope and column titles after each break.
-  function grid({name,count,caption,color,xs,headers,compact=false,following=false,breakdown=''}){
+  function grid({name,count,caption,color,xs,headers,compact=false,following=false,breakdown='',note=''}){
    const cols=xs.map((x,i)=>(xs[i+1]??A)-x-8)
-   const z=compact?9.3:10,lead=compact?11.7:13,base=compact?8:7
+   const z=compact?9.4:10,lead=compact?11.6:13,base=compact?6:7
    function start(continued=false){
-    const inline=following&&!continued&&y+120<=BOTTOM
+    const inline=following&&!continued&&y+142<=BOTTOM
     if(!inline)add(part.o.dev?'發展明細':'工程明細')
     const head=name+'   /   '+count+' 筆'+(continued?'（續）':'')
     txt(head,L,y+(inline?25:20),inline?15:21,color)
     txt(caption,L,y+(inline?42:43),9.8,muted)
     y+=inline?51:56
+    if(note){txt(note,L,y+8,9.3,muted);y+=14}
     if(breakdown&&!continued){
      // Keep each work type and its count on the same line.
      const lines=[]
@@ -162,7 +191,7 @@ window.Report58=(()=>{
     y+=24
    }
    start()
-   return (index,fields,{href='',target=2,highlight=false}={})=>{
+   return (index,fields,{href='',target=2,highlight=false,piling=false,code='',project=''}={})=>{
     const blocks=fields.map((v,j)=>(Array.isArray(v)?v:[v]).flatMap(s=>wrap(s,cols[j],z)))
     const lines=Math.max(1,...blocks.map(b=>b.length))
     if(y+base+lead*lines>BOTTOM&&y>150)start(true)
@@ -170,10 +199,16 @@ window.Report58=(()=>{
      let n=Math.min(lines-offset,Math.floor((BOTTOM-y-base)/lead))
      if(n<1){start(true);continue}
      let h=base+lead*n
-     if(highlight||!(index%2))rect(L,y,A,h,highlight?'D6F3E9':'F2F6F5')
+     if(!offset&&code)targets.set(code,{page,top:y})
+     if(highlight||piling||!(index%2))rect(L,y,A,h,highlight?'D6F3E9':piling?'FFF1D9':'F2F6F5')
+     if(piling){
+      rect(L+xs[2]-3,y,cols[2]+6,h,'FFE1AB')
+      rect(L,y,3,h,'B85313')
+     }
      blocks.forEach((rows,j)=>{
-      const x=L+xs[j],c=href&&j===target?teal:j===0?muted:j===1?color:ink
+      const x=L+xs[j],c=piling&&j===2?'763108':href&&j===target?teal:j===0||j===1?color:ink
       rows.slice(offset,offset+n).forEach((s,k)=>txt(s,x,y+base/2+lead*(k+.78),z,c,cols[j]))
+      if(j===0&&project&&!offset)link(x,y,cols[j],h,project)
       if(j===target&&href&&offset<rows.length)link(x,y,cols[j],h,href)
      })
      y+=h;offset+=n
@@ -196,22 +231,30 @@ window.Report58=(()=>{
     const eia=kind==='eia',noise=kind==='cnp'
     const name=eia?'環評登記另列':noise?'施工噪音許可證':'挖掘准許證'
     const asOf=(d.sources||[]).find(s=>s.startsWith(eia?'環評':noise?'噪音':'挖掘'))||''
-    const caption=eia?asOf+'   ·   包括歷史登記，不套用有效期，不計入許可宗數。':
-     [asOf,d.subtitle,'同證分段依結束日排列'+(soon?'，淺綠底為 '+interval(d.t,end)+' 到期。':'。')].filter(Boolean).join('   ·   ')
+    const caption=eia?[asOf,d.eiaScope||'全部登記年份','年份按登記編號。不套用有效期，不計入許可宗數。'].join('   ·   '):
+     [asOf,d.subtitle,soon?'淺綠底為 '+interval(d.t,end)+' 到期。':''].filter(Boolean).join('   ·   ')
+    const note=eia?d.summary?.eiaLabel:noise?'距離按許可證代表點計算，地址為簡稱。橙色標示撞擊式打樁，許可期內未必每日施工。':
+      '* 街名屬推算。距離按最近申報範圍計算。同證分段依結束日排列，工期內未必每日施工。'
     const tags=d.summary?.types?.[kind]||[]
     const filter=kind==='permits'&&o.workMask&&window.Work59?'挖掘篩選 · '+Work59.text(o.workMask)+' ｜ ':''
     const breakdown=filter+(tags.length?(noise?'噪音類別　':'挖掘工種（同證可重疊）　')+
      tags.map(t=>t.name+' '+t.count).join('、'):'')
-    const row=grid({name,count:rows.length,caption,breakdown,color:eia?teal:noise?plum:orange,following:eia&&had,
-     xs:eia?[8,43,162,390]:[8,43,167,307,420],
-     headers:eia?['序號','登記編號','項目名稱','登記及狀態']:['序號','證號','工程類別',noise?'生效日期':'工期開始',noise?'到期日期':'工期結束']})
+    const row=grid({name,count:rows.length,caption,note,breakdown,color:eia?teal:noise?plum:orange,following:eia&&had,
+     compact:!eia,xs:eia?[8,47,162,382]:noise?[6,42,130,205,316,393]:[6,42,108,197,316,393],
+     headers:eia?['編號','登記編號','項目名稱','登記及狀態']:['編號','證號','工程類別',noise?'地點簡稱':'位置參考','方向及直線距離',noise?'有效期（生效至到期）':'工期（開始至結束）']})
     for(const [i,item]of rows.entries()){
      await report(i,rows.length)
      const [token,...words]=String(item.name).split('　')
-     if(eia){row(i,[seq(i),token,words.join(' '),item.sub]);continue}
-     const intervals=[...new Set((item.sections||[]).map(s=>s.end+'|'+s.start))].sort().map(s=>s.split('|'))
-     row(i,[seq(i),item.id||token,item.kind||words.join(' '),intervals.map(a=>a[1]),intervals.map(a=>a[0])],
-      {highlight:soon&&item.order>=d.t&&item.order<=end})
+     if(eia){row(i,[item.code||'E'+seq(i),token,words.join(' '),item.sub]);continue}
+     // Keep a start/end pair on the same line, also when a permit's sections
+     // differ only by their work period. Never infer a single combined range.
+     const sections=(item.sections||[]).slice().sort((a,b)=>a.end.localeCompare(b.end)||a.start.localeCompare(b.start))
+     const dates=sections.map(s=>s.start+' 至 '+s.end)
+     const code=item.code||(noise?'N':'X')+seq(i)
+     const where=item.where||'距離待核'
+     const kindName=item.kind||words.join(' ')
+     row(i,[code,item.id||token,kindName,[item.location||'未列街名',sections.length>1?sections.length+' 個分段':''],where,dates],
+      {code,piling:noise&&kindName.includes('撞擊式打樁'),highlight:soon&&item.order>=d.t&&item.order<=end})
     }
     had=true
    }
@@ -221,15 +264,19 @@ window.Report58=(()=>{
    const rows=d.records.filter(a=>a.k!=='railStation'&&a.k!=='railLine')
    const rail=d.rail
    if(rows.length){
-    const row=grid({name:'發展紀錄',count:rows.length,color:teal,compact:true,xs:[8,40,103,398],
-     caption:d.subtitle+'   ·   同址可有多筆紀錄。綠色項目名稱可前往來源。年期屬預測。',headers:['序號','類別','地點或合約名稱','已收錄進度']})
-    for(const [i,r]of rows.entries()){
-     await report(i,rows.length)
-     const meta=ctx.rows[i]||{}
+    const canLink=returnURL(part)&&!ctx.privateArea
+    const row=grid({name:'發展紀錄',count:rows.length,color:teal,compact:true,xs:[6,47,110,357],
+     caption:d.subtitle+'   ·   同名紀錄可屬不同工程。'+(canLink?'按編號開啟地圖，':'')+'按綠色名稱查閱來源。年期屬預測。',
+     headers:['編號','類別','地點或合約名稱','進度及日期']})
+    const list=window.Dev510?.grouped?Dev510.grouped(rows):rows
+    for(const [i,r]of list.entries()){
+     await report(i,list.length)
+     const view=r.dev510||{}
+     const meta=ctx.rows[view.sourceIndex??i]||{}
      const units=o.units&&['ho','ha'].includes(meta.origin)&&Number.isInteger(meta.flats)&&meta.flats>0?'約 '+meta.flats+' 伙':''
-     // The same site and title may appear at several approval stages.
-     const id=/^p-[a-f0-9]{24}$/.test(meta.pid)?'ID '+meta.pid:''
-     row(i,[seq(i),categories[meta.category]||'其他',[r.name,id],[r.sub,units]],{href:source(meta.url)})
+     const dates=view.dates?.length?view.dates:[view.date||r.sub]
+     row(i,[view.code||'D'+seq(i),categories[meta.category]||'其他',[view.name||r.name,view.group],[...dates,units]],
+      {href:source(meta.url),project:projectURL(part,meta.pid)})
     }
    }
    if(!o.rail||!rail||rail.status==='off')return
@@ -257,6 +304,13 @@ window.Report58=(()=>{
    progress(part.o.dev?'正在製作未來發展圖':'正在製作工程影響圖')
    await cover()
    if(!part.brief)await(part.o.dev?projects():works())
+  }
+  for(const jump of jumps){
+   const target=targets.get(jump.code)
+   if(!target)throw Error('找不到工程明細')
+   const annotation=pdf.context.obj({Type:'Annot',Subtype:'Link',Rect:[L,H-jump.top-20,R,H-jump.top],Border:[0,0,0],
+    Dest:[target.page.ref,'XYZ',0,H-target.top+16,null]})
+   jump.page.node.addAnnot(pdf.context.register(annotation))
   }
   const pages=pdf.getPages()
   for(const [i,p]of pages.entries()){

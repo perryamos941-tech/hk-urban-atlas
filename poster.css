@@ -68,3 +68,7 @@
 #workspace #post41 #scopeNote59{display:block;color:var(--muted)}
 #post41 #pdf58 .pick58 select{min-width:0}
 @media(max-width:360px){#workspace #post41 #radius59 button{font-size:13px}#workspace #post41 #dates41 .grid41{grid-template-columns:1fr}}
+#post41 #list41 p{padding:8px 4px;border-bottom:1px solid #819b983d}
+#post41 #list41 p>span{font-weight:700;color:var(--accent)}
+#post41 #list41 .pile510{border-inline-start:4px solid #c97618;background:#f4a21b22;padding-inline-start:9px}
+#post41 #layers41 select{min-width:0;padding-inline:4px}

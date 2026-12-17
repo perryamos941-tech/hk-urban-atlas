@@ -70,6 +70,7 @@ window.Export58=(()=>{
      if(v.permits&&v.workMask)title+='挖掘按'+root.querySelector('#workKind59').selectedOptions[0].textContent+'。'
      title+='工程按'+(v.time==='custom'?v.a+' 至 '+v.b:'「'+time.selectedOptions[0].textContent+'」')+'。'
     }else title+=v.eia?'工程只列環評。':'請先選工程圖層。'
+    if(v.eia&&v.age510!=='all')title+='環評按'+Share55.eiaScope(v.age510,shot.d.t)+'。'
    }
    button('Hint').textContent=title+'在本機製作，首次須連線。'
   }
@@ -96,7 +97,8 @@ window.Export58=(()=>{
      const o=brief?{...current.o}:{...current.values,dev,layout:'summary',page:0,wide:false,asOf:current.d.t,qrLabel:'掃碼看相同篩選'}
      if(!o.permits&&!o.cnp)o.time='now'
      if(ctx.restricted)o.qr=false
-     const source=same&&(brief||current.o.layout==='summary')?current.d:await collect(ctx,o)
+     o.pdfCover=o.layout==='summary'
+     const source=same&&(brief||current.o.layout==='summary')?current.d:await collect(ctx,o,current.net)
      const d={...source,...stamp}
      if(!alive())return
      if(!d.signature)d.signature=Share55.stamp(d)

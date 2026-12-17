@@ -296,7 +296,7 @@ window.District=(()=>{
     if(!rule)out.set(r.id,r)
     else{
      const item=out.get(r.id)||{...r,sections:[],g:[]}
-     item.sections.push(r);item.g.push(...g);out.set(r.id,item)
+     item.sections.push({...r,geom510:g});item.g.push(...g);out.set(r.id,item)
     }
    }
   }
