@@ -212,6 +212,7 @@ def test(browser, url, root):
             assert len(ref['permits'])==n,(m,ref['permits'])
         want=set.union(*ref.values())
         assert ids(p)==want,(m,ids(p)^want)
+        assert '水管 '+str(len(ref['permits']))+' 張' in p.inner_text('#msg41')
         assert decoded(p.input_value('#caption41').splitlines()[-1])['r']==m
     # A pending larger radius must never win against the most recent selection.
     p.evaluate('''()=>{for(const m of [1000,5000,500])document.querySelector('#radius59 [data-metres="'+m+'"]').click()}''')

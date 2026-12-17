@@ -125,10 +125,7 @@ window.Poster41=(()=>{
   }
   return {...Export58.issued(),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o)}
  }
- function maskLabel(mask){
-  const ids=Work59.keys.filter((_,i)=>mask&(1<<i))
-  return [...(mask&(1<<18)?['緊急工程']:[]),...ids.map(k=>Work59.names[k])].join('、')||'全部工種'
- }
+ const maskLabel=mask=>Work59.text(mask)
  function open(ctx){
   const {center,impact,saved}=ctx,initial=ctx
   let m=ctx.m,workMask=saved?.o.workMask??ctx.workMask??0,direct=!!ctx.directPdf
@@ -230,8 +227,9 @@ window.Poster41=(()=>{
    if(restricted)o.qr=false
    get('dates').hidden=dev||(!o.permits&&!o.cnp)
    kind.hidden=!o.permits
-   if(!o.cnp&&!o.permits)o.time='now'
    $('quick55').disabled=true;$('today55').hidden=true
+   if(!o.cnp&&!o.permits)o.time='now'
+   if(o.time==='custom'&&dev){try{range(o.time,asOf,o.a,o.b)}catch{get('msg').textContent='請到工程影響圖設定有效的日期範圍。';return}}
    try{
     if(ctx.m!==m){
      const updated=m===initial.m?initial:await initial.forRadius(m)
@@ -281,6 +279,12 @@ window.Poster41=(()=>{
     const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
     get('msg').textContent=d.metric+' · '+(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
+    if(!dev&&o.permits&&o.workMask){
+     const labels=[maskLabel(o.workMask)+' '+d.records.filter(r=>r.k==='permits').length+' 張']
+     if(o.cnp)labels.push('另列噪音 '+d.records.filter(r=>r.k==='cnp').length+' 張')
+     if(o.eia)labels.push('環評 '+d.summary.eia+' 筆')
+     get('msg').textContent=labels.join(' · ')+'　'+get('msg').textContent
+    }
     if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
     $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
@@ -303,7 +307,7 @@ window.Poster41=(()=>{
   get('prev').onclick=()=>{page--;build(false)}
   get('next').onclick=()=>{page++;build(false)}
   get('retry').onclick=()=>build(false)
-  root.onchange=e=>{if(!e.target.id.endsWith('41'))return;if(['time41','a41','b41'].includes(e.target.id))asOf=currentHK();build()}
+  root.onchange=e=>{if(!e.target.id.endsWith('41'))return;if(['time41','a41','b41'].includes(e.target.id)){asOf=currentHK();$('scopeNote59').hidden=true}build()}
   get('zoom').onclick=()=>{
    if(!outputURL||get('output').hidden)return
    preview=document.createElement('dialog');preview.id='full55'

@@ -7,6 +7,10 @@ window.Summary58=(()=>{
  const split=r=>r.name.split('　')
  const selected=(d,o)=>o.dev||o.permits||o.cnp?d.summary.total:d.summary.eia
  function metric(o,d){
+  if(!o.dev&&o.permits&&o.workMask&&window.Work59){
+   const title=Work59.text(o.workMask)
+   return (title.length>6?'所選挖掘':title)+' '+d.records.filter(r=>r.k==='permits').length+' 張'
+  }
   return selected(d,o)+(o.dev?' 筆發展紀錄':o.permits||o.cnp?' 筆許可紀錄':' 筆環評紀錄')
  }
  // At most two rows of excavation tags plus one noise row. Reserve their

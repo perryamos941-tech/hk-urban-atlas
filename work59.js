@@ -43,7 +43,7 @@ window.Work59=(()=>{
   for(const r of rows)for(const k of tags(r))sets[k].add(r.id)
   return Object.fromEntries(keys.map(id=>[id,sets[id].size]))
  }
- let mask=0,observed=false
+ let mask=0
  const selected=()=>document.getElementById('xpOn')?.checked?mask:0
  const paths=[
   'M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0C19 10 14 6 12 2ZM8 15q0 2 2 3',
@@ -130,14 +130,6 @@ window.Work59=(()=>{
   }
   multi.onchange=e=>choose(e.target.value)
   $('types59').onclick=e=>{const b=e.target.closest('[data-kind59]');if(b)choose(b.dataset.kind59)}
-  // Request the local permit index only when these controls are visible or a layer is active.
-  if('IntersectionObserver' in window){
-   const io=new IntersectionObserver(([e])=>{
-    observed=e.isIntersecting
-    if(observed&&$('xpOn').checked)ensureWorks().then(w=>w?w.update():progress('工程資料暫缺'))
-   })
-   io.observe($('types59'))
-  }
   paint();progress()
  }
  function progress(error='',scope='',rows=null,shown=null){
@@ -147,5 +139,5 @@ window.Work59=(()=>{
   for(const b of $('types59').querySelectorAll('[data-kind59]'))b.lastElementChild.textContent=nums?nums[b.dataset.kind59]:'—'
   $('matches59').textContent=error||(!nums&&!$('xpOn').checked?'':nums?(shown===null?'可選 '+new Set(rows.map(r=>r.id)).size:shown)+' 張':'載入中…')
  }
- return Object.freeze({keys,names,tags,match,label,text,count,selected,snapshot,apply,mount,clear,progress,visible:()=>observed&&$('xpOn').checked})
+ return Object.freeze({keys,names,tags,match,label,text,count,selected,snapshot,apply,mount,clear,progress})
 })()

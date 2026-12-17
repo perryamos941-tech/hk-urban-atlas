@@ -29,7 +29,7 @@ function initDeck(){
  <button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button>
  <details id="sub30"><summary>個別發展類別</summary></details>
  <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
- <div class="grid30" id="extraGrid">${Object.keys(extras).map((k,i)=>card(k,extras[k],i+6)).join('')}</div>
+ <small id="eScope59" hidden></small><div class="grid30" id="extraGrid">${Object.keys(extras).map((k,i)=>card(k,extras[k],i+6)).join('')}</div>
  <button id="direct30" hidden></button><small id="status30" role="status"></small></section>
  <section id="deck1" hidden><h3>地區</h3><div id="areas30"><button>全港</button><button>目前畫面</button><button>我的附近</button></div>
  <div id="time30"><h3>道路工程時段</h3><div id="range30" hidden><input type="date" aria-label="工期由" id="xpFrom"><input type="date" aria-label="工期至" id="xpTo"></div></div>
@@ -105,11 +105,14 @@ function initDeck(){
   railEntry.chip();Footprints.sync();window.Plan44?.chip();window.Future56?.sync();status()
  }
  function counts(){
+  if(!$('xpOn').checked)Work59.progress()
   const solo=$('deck0').classList.contains('solo56')
   const totals={}
   for(const r of shown)totals[r.category]=(totals[r.category]||0)+1
   $('cityScope59').textContent=solo?'城市發展暫藏':(anchor&&radiusM?(privateView||anchor[3]==='關注地區'?'所選位置':anchor[0])+' '+fmt(radiusM):viewBox?'指定畫面':zone.value||'全港')+' · 已開啟及定位的發展項目'
   const road=$('worksList').dataset,env=$('eRows').dataset
+  $('eScope59').hidden=!$('eE').checked
+  if($('eE').checked)$('eScope59').textContent=$('eOld').checked?'環評包括歷史及未配對紀錄':'環評只計現有項目，篩選可加入歷史紀錄'
   const n={xpOn:road.permits,tdOn:road.traffic,eC:env.cnp,eE:env.eia}
   for(const el of a.querySelectorAll('[data-deck]')){
    const k=el.dataset.deck,group=city[k]?.[1],node=el.querySelector('.count59')

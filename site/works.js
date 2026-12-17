@@ -263,7 +263,7 @@ window.Works=(()=>{
    dismiss();markers([]);group.clearLayers()
    for(const r of visible)if(!r.live)delete r.geo
    visible=[]
-   if(!Work59.visible())return
+   return
   }
   // Capture the actual generation. A stale request may not publish partial counts.
   const current=seq
@@ -271,7 +271,7 @@ window.Works=(()=>{
    $('worksList').dataset.permits=$('worksList').dataset.traffic='載入中'
    $('worksList').textContent='正在核對工程範圍…'
   }
-  if(xp.checked||Work59.visible())Work59.progress()
+  if(xp.checked)Work59.progress()
   task=setTimeout(()=>refresh(current),70)
  }
  async function refresh(id){
@@ -280,7 +280,7 @@ window.Works=(()=>{
   // Nearby uses the entire circle, even when a panel or zoom changes the screen.
   const bounds=circle?L.latLng(circle[1],circle[2]).toBounds(m*2.05):viewBox||map.getBounds()
   const mask=Work59.selected()
-  const needIndex=xp.checked||Work59.visible()
+  const needIndex=xp.checked
   if(needIndex)try{
    const d=await permits()
    if(id!==seq)return
