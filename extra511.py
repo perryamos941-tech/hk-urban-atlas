@@ -9,9 +9,8 @@ import hashlib
 import json
 import math
 import re
-import subprocess
 import sys
-import time
+import recovery513 as rec
 
 
 DB = Path("extra511.json")
@@ -60,22 +59,6 @@ def encode(value):
 
 def digest(value):
     return hashlib.sha256(encode(value)).hexdigest()
-
-
-def request(url):
-    for attempt in range(3):
-        try:
-            raw = subprocess.check_output(
-                ["curl", "--disable", "--proto", "=https", "-fs", "--compressed",
-                 "--connect-timeout", "12", "--max-time", "45",
-                 "--max-filesize", "16000000", url], timeout=50)
-            result = json.loads(raw)
-            require(isinstance(result, dict) and "error" not in result, "service response")
-            return result
-        except (ValueError, subprocess.SubprocessError):
-            if attempt == 2:
-                raise
-            time.sleep(2 ** attempt)
 
 
 def clean(value):
@@ -194,13 +177,20 @@ def normalize(key, feature, today):
     return row
 
 
-def fetch(key, get=request):
+def fetch(key, get=None):
     """Avoid incomplete transfers and checksums over unrelated or private fields."""
+    def read(url, stage):
+        if get is not None:
+            return get(url)
+        result = json.loads(rec.fetch(url, key, stage, timeout=45, limit=16000000, fmt="json"))
+        require(isinstance(result, dict) and "error" not in result, "service response")
+        return result
+
     base = "https://portal.csdi.gov.hk/server/rest/services/common/" + SOURCES[key][0] + "/FeatureServer/0"
-    layer = get(base + "?f=json")
+    layer = read(base + "?f=json", "metadata")
     schema(key, layer)
     query = base + "/query?where=1%3D1&"
-    ids = sorted(get(query + "returnIdsOnly=true&f=json")["objectIds"])
+    ids = sorted(read(query + "returnIdsOnly=true&f=json", "ids")["objectIds"])
     require(ids and all(type(i) is int for i in ids) and len(set(ids)) == len(ids), "object IDs")
     fields = ",".join(["OBJECTID", *FIELDS[key]])
     size = min(300, layer["maxRecordCount"])
@@ -208,14 +198,14 @@ def fetch(key, get=request):
     features = []
     for offset in range(0, len(ids), size):
         page = ids[offset:offset + size]
-        reply = get(query + "objectIds=" + ",".join(map(str, page)) +
-                    "&outFields=" + fields + "&outSR=4326&f=geojson")
+        reply = read(query + "objectIds=" + ",".join(map(str, page)) +
+                     "&outFields=" + fields + "&outSR=4326&f=geojson", "page")
         rows = reply["features"]
         require(not reply.get("exceededTransferLimit") and
                 sorted(r["properties"]["OBJECTID"] for r in rows) == page, "partial page")
         features.extend(rows)
-    require(get(query + "returnCountOnly=true&f=json")["count"] == len(ids), "partial layer")
-    require(sorted(get(query + "returnIdsOnly=true&f=json")["objectIds"]) == ids,
+    require(read(query + "returnCountOnly=true&f=json", "count")["count"] == len(ids), "partial layer")
+    require(sorted(read(query + "returnIdsOnly=true&f=json", "ids")["objectIds"]) == ids,
             "layer changed while fetching")
     return features
 
@@ -282,39 +272,47 @@ def validate(db):
     return db
 
 
-def refresh(old, get, today, strict=False):
+def refresh(old, get, today, strict=False, only=None):
     if old:
         validate(old)
         require(all(v["checked"] <= today for v in old["sources"].values()), "clock rollback")
 
     def update(key):
         prior = old.get("sources", {}).get(key, {})
+        if only is not None and key not in only:
+            require(prior, "missing prior for unselected source")
+            return prior, [r for r in old["rows"] if r["source"] == key]
         try:
             result = build(key, get(key), prior, today)
             if not prior and get is fetch:
                 require(build(key, get(key), prior, today) == result, "unstable initial read")
-            return result
         except Exception as exc:
+            rec.note(key, exc)
             if not prior or strict:
                 raise
             print("::warning::Retained verified", key, prior["ok"], type(exc).__name__)
             return dict(prior, status="fallback", checked=today), [
                 r for r in old["rows"] if r["source"] == key]
+        rec.note(key)
+        return result
 
     db = dict(credit=CREDIT, source="sources52.json", terms=TERMS, sources={}, rows=[])
     with ThreadPoolExecutor(max_workers=3) as pool:
         for key, (info, part) in zip(SOURCES, pool.map(update, SOURCES)):
-            print(key, info["status"], info["count"], "records,", info["repeated"],
-                  "repeated facts retained,", info["review"], "dates pending review, last verified", info["ok"])
+            if only is None or key in only:
+                print(key, info["status"], info["count"], "records,", info["repeated"],
+                      "repeated facts retained,", info["review"], "dates pending review, last verified", info["ok"])
             db["sources"][key] = info
             db["rows"].extend(part)
     return validate(db)
 
 
-def sync(path=DB, get=fetch, today=None, strict=False):
+def sync(path=DB, get=fetch, today=None, strict=False, only=None):
     previous = json.loads(path.read_bytes()) if path.exists() else {}
+    if only is not None and SOURCES.keys().isdisjoint(only):
+        return validate(previous) if previous else previous
     today = today or datetime.now(HK).date().isoformat()
-    db = refresh(previous, get, today, strict)
+    db = refresh(previous, get, today, strict, only)
     payload = encode(db)
     require(len(payload) < 16000000, "budget")
     tmp = path.with_suffix(".tmp")

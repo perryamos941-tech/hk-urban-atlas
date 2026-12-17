@@ -120,7 +120,8 @@ window.Export58=(()=>{
     const blob=new Blob([output],{type:'application/pdf'})
     if(typeof File==='function')file=new File([blob],name,{type:blob.type})
     link=URL.createObjectURL(blob);save.href=link;save.download=name;ready.hidden=false
-    const warning=parts.some(p=>p.d.rail.status==='unavailable')?'鐵路資料暫缺。':''
+    const warning=(parts.some(p=>p.d.rail.status==='unavailable')?'鐵路資料暫缺。':'')+
+     (parts.some(p=>p.d.warnings?.length)?'部分圖層沿用上次資料，詳見各頁下方。':'')
     message('PDF 已備妥 · '+stamp.generatedHK+' HKT · '+(blob.size/1048576).toFixed(1)+' MB。'+warning+'未自動下載可按「另存 PDF」。')
     save.click()
    }catch(e){

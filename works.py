@@ -1,5 +1,6 @@
 """Independent HyD / TD observations. No inferred start of construction."""
 from pathlib import Path
+import recovery513 as rec
 import re,datetime as dt,json,subprocess,sys,hashlib,html,os
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
@@ -13,7 +14,10 @@ today=now.date().isoformat()
 def require(v,msg):
  if not v:raise ValueError(msg)
 def download(u):
- return subprocess.check_output(['curl','--proto','=https','--proto-redir','=https','--retry','2','-fsSL','--compressed','--max-time','60','--max-filesize','40000000',u])
+ if u==TD:return rec.fetch(u,'closures','notices',timeout=60,limit=40000000,fmt='xml')
+ layer=u[len(ROOT):].split('/')[0]
+ kind='count' if 'returnCountOnly' in u else 'ids' if 'returnIdsOnly' in u else 'page'
+ return rec.fetch(u,'permits',kind+layer,timeout=60,limit=40000000)
 def fetch(i):
  url=ROOT+str(i)+'/query?where=1%3D1&'
  def get(args):
@@ -23,7 +27,7 @@ def fetch(i):
    f=Path(cache)/hashlib.sha256(u.encode()).hexdigest()
    if f.exists():return json.loads(f.read_bytes())
   raw=download(u);d=json.loads(raw)
-  require('error' not in d,str(d.get('error'))[:120])
+  require('error' not in d,'service error')
   if cache:f.write_bytes(raw)
   return d
  count=get('returnCountOnly=true&f=json')['count']
@@ -39,7 +43,7 @@ def fetch(i):
   print('layer',i,len(rows),count,flush=True)
  require(len(rows)==count,'changed during sync')
  check=get('returnIdsOnly=true&f=json')
- require(set(check['objectIds'])==ids,'incomplete IDs')
+ require(len(check['objectIds'])==count and set(check['objectIds'])==ids,'incomplete IDs')
  return rows
 def all_layers():
  with ThreadPoolExecutor(3) as pool:return list(pool.map(fetch,range(3)))
@@ -82,7 +86,7 @@ def assemble(layers,old,day):
  require(len(counts)==3 and all(counts),'missing layers')
  require(old.get('checked','')<=day,'clock rollback')
  for n,prev in zip(counts,old.get('counts',[])):require(n>=prev*.8,'unusual count drop')
- groups={};seen=set();perms=defaultdict(set);hist=old.get('history',{})
+ groups={};seen=set();perms=defaultdict(set);hist={k:list(v) for k,v in old.get('history',{}).items()}
  for i,layer in enumerate(layers):
   for row in layer:
    p=row['properties'];num=p['PLAN_ID'];sec=p['SECTION_ID'] or ''
@@ -139,19 +143,24 @@ def pack(put):
   for key,rows in parts.items():put(key,rows)
   put('permits',dict(d,groups=index))
  if notefile.exists():put('closures',load(notefile))
-def sync():
+def sync(only=None):
  old=load(xpfile)
  due=not old or (now.date()-dt.date.fromisoformat(old['checked'])).days>=(now.weekday()-4)%7+1 or now.weekday()==4 and old['checked']!=today
- if due or '--force' in sys.argv:
+ if (only is None and (due or '--force' in sys.argv)) or (only is not None and 'permits' in only):
   try:save(xpfile,assemble(all_layers(),old,today))
   except Exception as e:
-   print('::warning::Retained last excavation snapshot',type(e).__name__,str(e)[:100])
+   rec.note('permits',e)
+   print('::warning::Retained last excavation snapshot',type(e).__name__)
    if not old:raise
+  else:rec.note('permits')
+ if only is not None and 'closures' not in only:return
  try:
   fresh=notices(download(TD))
   require(len(fresh['rows'])>=.5*len(load(notefile).get('rows',[])),'unusual notice loss')
   save(notefile,fresh)
  except Exception as e:
+  rec.note('closures',e)
   print('::warning::Retained traffic notices',type(e).__name__)
   if not notefile.exists():raise
+ else:rec.note('closures')
 if __name__=='__main__':sync()

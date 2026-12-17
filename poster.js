@@ -102,9 +102,80 @@ window.Poster41=(()=>{
   const summary=(o.dev?'土地':'斜坡')+'另列 '+rows.length+' 筆'
   return {mask,rows,checked,stale,label,summary,note,scope:o.dev?scope:'快照 · 不限許可期'}
  }
+ // Prefer the timestamp for this exact snapshot. A check, an observation
+ // period and a successful fetch are different dates. Never infer a time
+ // of day from a date-only observation, or use a later failed check.
+ async function dates513(ctx,o,work,rail,extra){
+  let health={}
+  try{health=await ctx.load('health5')}catch{} // old offline snapshots
+  const sources=[],periods=[],stale=new Map(),devDates=new Set()
+  function stamp(s){
+   if(!/^20\d\d-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.test(s)||!Number.isFinite(Date.parse(s)))return ''
+   if(s.length===10)return iso(Date.parse(s))===s?s:''
+   return new Date(Date.parse(s)+28800000).toISOString().slice(0,16).replace('T',' ')
+  }
+  function add(key,label,source){
+   const saved=health.recovery?.sources?.[key]
+   // Excavation uses checked for the successful read. For CNP and EIA
+   // this is an attempt date, never proof of a successful read.
+   const day=stamp(source.ok||(key==='permits'?source.checked:''))
+   const exact=stamp(source.okAt)
+   const ok=day&&exact.startsWith(day)?exact:day
+   const precise=stamp(saved?.ok)
+   const matches=precise&&ok&&(precise.startsWith(ok)||ok.startsWith(precise))
+   const last=matches&&precise.length>=ok.length?precise:ok
+   if(source.stale||source.status==='fallback'||matches&&saved.status==='fallback'){
+    const at=last||'日期待核'
+    if(!stale.has(at))stale.set(at,[])
+    stale.get(at).push(label)
+   }
+   return last
+  }
+  if(o.dev){
+   const names={ho:'房委會',los:'附屬休憩用地',ha:'房協',bd:'樓宇',noise:'隔音屏障',de:'供地',ce:'基建',rd:'道路',walk:'行人設施',water:'供水',work:'工務',plan:'公共建築規劃'}
+   // Include selected sources even in an empty radius. A failed refresh
+   // must not turn a missing project into proof of no development.
+   const layers=ctx.mapFilters?.l,origins=new Set(ctx.rows.map(r=>r.origin))
+   const type=ctx.selection?.[0],when=ctx.selection?.[1]
+   const scope=when==='land'?['de']:type==='交通'?['rd','walk']:type==='房屋'?['ho','ha','bd','de']:
+    type==='私人住宅'?['bd']:['公屋','資助出售','混合或未分類'].includes(type)?['ho','ha']:null
+   const subset=!scope&&origins.size&&(type&&type!=='全部'||ctx.mapFilters?.f)
+   for(const [k,label]of Object.entries(names)){
+    const src=meta.sources?.[k],key=k==='los'?'ho':k
+    if(!src||layers&&!layers.includes(['plan','work'].includes(k)?'ac':key))continue
+    if(scope&&!scope.includes(key)||subset&&!origins.has(key)||when==='eta'&&key==='de')continue
+    const last=add(k,label,src)
+    if(last)devDates.add(last)
+    if(src.period)periods.push(label+'資料期 '+src.period)
+   }
+   const ds=[...devDates].sort()
+   if(ds.length)sources.push('發展核對 '+ds[0]+(ds.length>1?' 至 '+ds.at(-1):''))
+   if(rail.checked){
+    add('rail-news','鐵路',{ok:rail.checked})
+    sources.push('鐵路核對 '+rail.checked.slice(0,10))
+   }
+  }else for(const [k,label,src] of work){
+   const last=add(k,label,src)
+   sources.push(label+' '+(last||'日期待核'))
+  }
+  if(extra){
+   const entries=health.inventory?.lines?.filter(r=>Land511.bits[r.id]&extra.mask)||[]
+   const count=Array.from(stale.values()).flat().length
+   for(const r of entries){
+    const label=Land511.label(Land511.bits[r.id])
+    add(r.id,label,r)
+    if(r.period)periods.push(label+'紀錄至 '+r.period)
+   }
+   const name=o.dev?'土地':'斜坡'
+   if(extra.stale&&Array.from(stale.values()).flat().length===count)add('',name,{ok:extra.checked,stale:true})
+   sources.push(name+(extra.stale?'沿用 ':'核對 ')+(extra.checked||'日期待核'))
+  }
+  const warnings=[...stale].map(([when,names])=>'沿用 '+names.join('、')+' · 最後成功 '+when)
+  return {sources,periods,warnings}
+ }
  async function collect(ctx,o,network){
   const {center:[,y,x],m,rows,load,local}=ctx
-  const t=o.asOf||currentHK(),period=range(o.dev||(!o.cnp&&!o.permits)?'now':o.time,t,o.a,o.b),records=[],sources=[],legend=[]
+  const t=o.asOf||currentHK(),period=range(o.dev||(!o.cnp&&!o.permits)?'now':o.time,t,o.a,o.b),records=[],work=[],legend=[]
   const project=r=>({name:r.title,g:r.g,c:colors[r.category]||green,sub:r.period?(r.origin==='de'?'供地 ':'預計落成 ')+r.period:stageName(r)})
   const groups=developmentKind
   let title,subtitle,metric,stats=[],detail=[],note
@@ -116,7 +187,7 @@ window.Poster41=(()=>{
    const group=f?.startsWith('f511-')?window.Fac511?.label(f):''
    const facilities=counts(rows.flatMap(r=>group?Fac511.tags(r,f):Object.keys(r.facilities||{})))
    title='未來發展圖';metric=rows.length+' 項'
-   subtitle=(group?[group,ctx.filter==='目前地圖篩選'?'':ctx.filter].filter(Boolean).join(' · '):ctx.filter)+'　·　資料 '+day
+   subtitle=group?[group,ctx.filter==='目前地圖篩選'?'':ctx.filter].filter(Boolean).join(' · '):ctx.filter
    stats.push('預計落成 '+dated.length+' 項　供地 '+land.length+' 項　年期待定 '+(rows.length-dated.length-land.length)+' 項')
    if(o.units&&housing.length)stats.push('房委會／房協已披露 '+housing.length+' 項，約 '+num(units)+' 伙')
    if(o.fac&&facilities.length)stats.push(facilities.slice(0,3).map(([k,n])=>k+' '+n+' 項').join(' · '))
@@ -128,7 +199,6 @@ window.Poster41=(()=>{
     detail.push({name:year+'　預計落成 '+n+' 項'+(o.units&&h.length?'  ·  房屋約 '+num(h.reduce((v,r)=>v+r.flats,0))+' 伙':''),sub:list.map(r=>r.title).join('、'),members:list.map(r=>records[rows.indexOf(r)]),c:blue})
    }
    if(!detail.length)detail=records.slice()
-   sources.push('發展 '+meta.checked.slice(0,10))
    note='年期為預測，鐵路另列。不計規劃申請線索。位置僅供參考。'
   }else{
    title='工程影響圖'
@@ -138,7 +208,7 @@ window.Poster41=(()=>{
    for(const [k,raw,source]of sets){
     const batch=k==='eia'?raw.filter(r=>Share55.includeEIA(r,o.age510,t)):raw
     const name={permits:'挖掘准許證',cnp:'噪音許可證',eia:'環評'}[k]
-    sources.push(name+' '+(source.ok||source.checked).slice(0,10))
+    work.push([k,name,source])
     legend.push([name,batch.length,colors[k]])
     for(const r of batch){
      const sections=(r.sections||[r]).slice().sort((a,b)=>a.end.localeCompare(b.end)||a.start.localeCompare(b.start))
@@ -172,7 +242,6 @@ window.Poster41=(()=>{
   if(o.dev&&o.rail){
    records.push(...Rail58.records(rail))
    if(rail.items.length)legend.push(['鐵路示意',rail.items.length,colors.rail])
-   if(rail.checked)sources.push('鐵路核對 '+rail.checked.slice(0,10))
    const [title]=Rail58.lines(rail)
    if(title&&o.layout!=='summary')stats.push('鐵路示意 · '+title)
   }
@@ -181,7 +250,6 @@ window.Poster41=(()=>{
   }
   if(extra511){
    const e=extra511
-   sources.push((o.dev?'土地':'斜坡')+(e.stale?'沿用 ':'核對 ')+(e.checked||'日期待核'))
    if(!o.dev&&!o.permits&&!o.cnp&&!o.eia){
     metric=e.rows.length+' 筆斜坡'
     subtitle='斜坡加固 · 按資料快照'
@@ -190,7 +258,10 @@ window.Poster41=(()=>{
     summary.note='完成時間按公布資料，未必代表目前施工。'
    }
   }
-  return {...Export58.issued(),extra511,eiaScope:Share55.eiaScope(o.age510,t),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o,extra511)}
+  const dates=await dates513(ctx,o,work,rail,extra511)
+  const coverPeriods=dates.periods.filter(p=>p.includes('資料期'))
+  if(coverPeriods.length)subtitle+='　·　'+coverPeriods.join(' / ')
+  return {...Export58.issued(),...dates,extra511,eiaScope:Share55.eiaScope(o.age510,t),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,period,rail,summary,credits:credits(ctx,o,extra511)}
  }
  const maskLabel=mask=>Work59.text(mask)
  function open(ctx){
@@ -356,7 +427,7 @@ window.Poster41=(()=>{
     }
     if(restricted)messages.push('使用了個人化篩選，未加入地圖連結。')
     if(d.rail.status==='unavailable')messages.push('鐵路資料未能載入。可重新勾選鐵路再試。')
-    if(d.extra511?.stale)messages.push((dev?'土地':'斜坡')+'沿用較早資料，請核對來源日期。')
+    if(d.warnings.length)messages.push(d.warnings.join('。')+'。可能未包括最新紀錄。')
     if(noCode)messages.push('連結過長，圖片不含 QR，請另複製連結。')
     if(!dev&&asOf!==currentHK())messages.push('日期按原基準日計。重新選日期可按今日計算。')
     $('restore55').textContent=messages.join(' ');$('restore55').hidden=!messages.length
@@ -371,7 +442,7 @@ window.Poster41=(()=>{
     if(!dev&&o.layout!=='map'&&(o.permits||o.cnp))details.push('直線距離按選點至申報範圍或噪音許可證代表點計算。* 街名屬推算。')
     const ex=d.extra511
     const extraLines=ex?[ex.summary+' · '+ex.label,...ex.rows.slice(0,2).map(r=>[r.code,r.label,r.title,r.where,r.dates].filter(Boolean).join(' · ')),ex.note]:[]
-    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),...extraLines,d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
+    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',...d.warnings,d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),...extraLines,d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.periods.filter(p=>p.includes('紀錄至')),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
     const info=(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
     get('msg').textContent=d.metric+' · '+info

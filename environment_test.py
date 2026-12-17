@@ -8,7 +8,15 @@ from pathlib import Path
 def run():
  d=json.load(open('dist/cnp.json'));e=json.load(open('dist/eia.json'))
  day=d['checked']
- assert d['status']==e['status']=='ok'
+ # A verified snapshot can outlive the current upstream response.
+ # Never count a fallback as a live refresh. Check every retained field.
+ for source,layer in [('cnp',d),('eia',e)]:
+  raw=json.load(open('environment/'+source+'.json'))
+  assert layer['status']==raw['status'] and layer['status'] in ('ok','fallback')
+  assert layer['ok']==raw['ok']<=raw['checked']==layer['checked']
+  expected={r['id']:r for r in raw['rows'] if not r.get('missing') and r.get('end',raw['checked'])>=raw['checked']}
+  assert expected and len(expected)==len(layer['rows']) and set(expected)=={r['id'] for r in layer['rows']}
+  assert all(all(row[key]==v for key,v in expected[row['id']].items()) for row in layer['rows'])
  rows=d['rows'];events=e['rows']
  assert all(r['issue']<=r['start']<=r['end'] and r['issue']<=day<=r['end'] for r in rows)
  assert not any(r['new'] for r in events)

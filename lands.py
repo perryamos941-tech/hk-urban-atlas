@@ -1,5 +1,6 @@
 """Lands Department public facts. Never persist full government responses."""
-import json, datetime as dt, hashlib, re, subprocess, time, os
+import json, datetime as dt, hashlib, re, os
+import recovery513 as rec
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 REG=json.loads(Path('lands.json').read_text())
@@ -9,17 +10,13 @@ def check(v,key):
  if not v:raise ValueError(key)
 def encode(x):return json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False)
 def digest(x):return hashlib.sha256(encode(x).encode()).hexdigest()[:24]
-def request(url):
- for i in range(3):
-  try:
-   raw=subprocess.check_output(['curl','--proto','=https','-fsS','--max-filesize','90000000','--max-time','95',url])
-   a=json.loads(raw);check('error' not in a,'error response');return a
-  except (ValueError,subprocess.CalledProcessError):
-   if i==2:raise
-   time.sleep(2**(i+1))
+def request(url,k,stage):
+ a=json.loads(rec.fetch(url,k,stage,timeout=95,limit=90000000,fmt='json'))
+ check(isinstance(a,dict) and 'error' not in a,'error response')
+ return a
 def schema(k,s):
- v=REG[k];fields={f['name']:f['alias']for f in s['fields']}
- check(all(fields.get(n)==v['aliases'][n]for n in v['fields'].values()),'field drift')
+ v=REG[k];fields={f['name']:f for f in s['fields']}
+ check(all(fields[n]['alias']==v['aliases'][n]for n in v['fields'].values()),'field drift')
  check(s['geometryType']=='esriGeometry'+('Polygon' if k=='land_notice' else 'Point'),'geometry')
 def date(v):
  m=re.fullmatch(r'(\d{4})年(\d+)月(\d+)日',v)
@@ -76,34 +73,45 @@ def batch(k,ids,features):
 def fetch(k):
  v=REG[k];check(re.fullmatch('landsd_rcd_[0-9_]+',v['id']),'id')
  url='https://portal.csdi.gov.hk/server/rest/services/common/'+v['id']+'/FeatureServer/0'
- s=request(url+'?f=json');schema(k,s)
+ s=request(url+'?f=json',k,'metadata');schema(k,s)
  q=url+'/query?where=1%3D1&'
- ids=sorted(request(q+'returnIdsOnly=true&f=json')['objectIds'])
+ ids=sorted(request(q+'returnIdsOnly=true&f=json',k,'ids')['objectIds'])
+ check(ids and all(type(i) is int for i in ids) and len(set(ids))==len(ids),'object IDs')
  fields='OBJECTID,'+','.join(v['fields'].values())
  size=min(80 if k=='land_notice' else 400,s['maxRecordCount'])
  rows=[]
  for i in range(0,len(ids),size):
-  b=request(q+'objectIds='+','.join(map(str,ids[i:i+size]))+'&outFields='+fields+'&outSR=4326&f=geojson')
-  check(not b.get('exceededTransferLimit'),'limit');rows+=b['features']
- check(request(q+'returnCountOnly=true&f=json')['count']==len(ids),'count')
+  page=ids[i:i+size]
+  b=request(q+'objectIds='+','.join(map(str,page))+'&outFields='+fields+'&outSR=4326&f=geojson',k,'page')
+  check(not b.get('exceededTransferLimit') and sorted(t['properties']['OBJECTID'] for t in b['features'])==page,'partial page')
+  rows+=b['features']
+ check(request(q+'returnCountOnly=true&f=json',k,'count')['count']==len(ids),'count')
+ check(sorted(request(q+'returnIdsOnly=true&f=json',k,'ids')['objectIds'])==ids,'incomplete or changing source IDs')
  return batch(k,ids,rows)
-def sync():
+def sync(only=None,path=Path('observations.json'),today=None,get=fetch):
  from ledger import update
- path=Path('observations.json')
+ # Grants, cancellations, pending applications and exits form a single ledger.
+ # Never advance one of these four independently of the others.
+ selected={g:ks for g,ks in GROUPS.items() if only is None or set(ks).intersection(only)}
+ if not selected:return
  db=json.loads(path.read_bytes()) if path.exists() else {}
- today=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
- for group,keys in GROUPS.items():
+ today=today or dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
+ for group,keys in selected.items():
+  prior=db.get(group,{})
+  check(today>=max(prior.get('checked',''),prior.get('fallback','')),'clock rollback')
   try:
-   with ThreadPoolExecutor(4)as pool:rows=list(pool.map(fetch,keys))
-   prior=db.get(group,{})
+   with ThreadPoolExecutor(4)as pool:rows=list(pool.map(get,keys))
    if not prior or os.getenv('DOUBLE_READ'):
-    with ThreadPoolExecutor(4)as pool:check(rows==list(pool.map(fetch,keys)),'unstable')
+    with ThreadPoolExecutor(4)as pool:check(rows==list(pool.map(get,keys)),'unstable')
    db[group]=update(prior,keys,rows,today)
    print(group,list(map(len,rows)))
   except Exception as e:
+   for k in keys:rec.note(k,e)
    print('::warning::'+group+' retained '+type(e).__name__)
    if group in db:db[group]['fallback']=today
    if os.getenv('DOUBLE_READ'):raise
+  else:
+   for k in keys:rec.note(k)
  check('housing'in db,'no residential baseline')
  tmp=path.with_suffix('.tmp');tmp.write_text(encode(db));tmp.replace(path)
 if __name__=='__main__':sync()
