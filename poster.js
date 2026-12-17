@@ -5,6 +5,34 @@ window.Poster41=(()=>{
  const iso=t=>new Date(t).toISOString().slice(0,10),DAY=86400000
  const modes={now:'目前有效',7:'由今日起 7 日內有效',30:'由今日起 30 日內有效',90:'由今日起 90 日內有效',active:'工期內及未來 30 日',start0:'今日開始',start7:'未來 7 日開始',start30:'未來 30 日開始',start90:'未來 90 日開始',end:'今日至 7 日後到期',custom:'自訂日期'}
  const num=n=>n.toLocaleString('en-US')
+ const developmentKind=r=>({ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築',noise:'隔音屏障',water:'供水工程'})[r?.category]||'其他'
+ // Keep the same D/X/N/E codes as the image and PDF. Group the list only,
+ // leaving the input array and ordering of legacy paged share links alone.
+ function catalogue(d,ctx,o,renderRow,renderExtra){
+  const bins=new Map(),extra=d.extra511
+  const push=(name,html)=>{
+   if(!bins.has(name))bins.set(name,[])
+   bins.get(name).push(html)
+  }
+  function section(r){
+   if(r.dev510)return developmentKind(ctx.rows[r.dev510.sourceIndex])
+   if(r.k==='permits'){
+    const id=r.tags.find(tag=>o.workMask & (1<<Work59.keys.indexOf(tag)))||r.tags[0]
+    return '挖掘 · '+(Work59.names[id]||r.kind)
+   }
+   if(r.k==='cnp')return '噪音 · '+r.kind
+   if(r.k==='eia')return '環評紀錄'
+   return r.k==='railLine'?'未來鐵路走線':'未來鐵路站位'
+  }
+  const flat=o.layout==='all'
+  d.records.forEach((r,i)=>push(flat?'按圖片編號':section(r),renderRow(r,i)))
+  if(extra)for(const r of extra.rows)push(r.label,renderExtra(r))
+  const priority=k=>k.includes('撞擊式打樁')?0:k.startsWith('挖掘')?1:k.startsWith('噪音')?2:3
+  const list=[...bins].sort(([a,x],[b,y])=>priority(a)-priority(b)||y.length-x.length)
+  const counts=list.map(([title,items])=>'<details class="category512"'+(list.length===1?' open':'')+'><summary>'+esc(title)+'<span>'+items.length+' 筆</span></summary>'+items.join('')+'</details>').join('')
+  const hint=extra?'<small>'+esc(extra.summary+' · '+extra.label+'。'+extra.note)+'</small>':''
+  return hint+(counts||'沒有符合條件的資料')
+ }
  function range(k,t,a,b){
   const starts=k.startsWith('start'),days=starts?Number(k.slice(5)):0
   const x=k==='custom'?a:starts&&days?iso(Date.parse(t)+DAY):t
@@ -78,7 +106,7 @@ window.Poster41=(()=>{
   const {center:[,y,x],m,rows,load,local}=ctx
   const t=o.asOf||currentHK(),period=range(o.dev||(!o.cnp&&!o.permits)?'now':o.time,t,o.a,o.b),records=[],sources=[],legend=[]
   const project=r=>({name:r.title,g:r.g,c:colors[r.category]||green,sub:r.period?(r.origin==='de'?'供地 ':'預計落成 ')+r.period:stageName(r)})
-  const groups=r=>({ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築'})[r.category]||'其他'
+  const groups=developmentKind
   let title,subtitle,metric,stats=[],detail=[],note
   if(o.dev){
    const housing=rows.filter(r=>['ho','ha'].includes(r.origin)&&Number.isInteger(r.flats)&&r.flats>0)
@@ -306,11 +334,8 @@ window.Poster41=(()=>{
     latestUrl=restricted?'':Share55.encode(ctx,o,d,true)
     const noCode=o.qr&&url.length>460
     if(noCode)o.qr=false
-    const canvas=Render55.draw(ctx,o,d,net,url)
-    const blob=await new Promise(ok=>canvas.toBlob(ok,'image/png'))
+    const blob=await Render55.checkedPNG(()=>Render55.draw(ctx,o,d,net,url),()=>live()&&id===seq)
     if(!live()||id!==seq)return
-    if(!blob)throw Error()
-    canvas.width=0
     const filename='HK-Urban-Atlas-'+(dev?'development':'works')+'-'+m+'m-'+d.t+'-'+(page+1)+'-of-'+pg.pages+'.png'
     if(outputURL)URL.revokeObjectURL(outputURL)
     outputURL=URL.createObjectURL(blob)
@@ -360,14 +385,14 @@ window.Poster41=(()=>{
     if(ex&&(dev||o.permits||o.cnp||o.eia))get('msg').textContent+=' · '+ex.summary
     if(!dev&&o.eia&&d.summary.eia)get('msg').textContent=get('msg').textContent
      .replace(/環評(?:另列)? \d+ 筆/,d.summary.eiaLabel)
-    get('list').innerHTML=d.records.map(r=>{
+    get('list').innerHTML=catalogue(d,ctx,o,(r,i)=>{
      const v=r.dev510
      const name=v?.name||r.name
      const desc=v?[v.group,v.date,v.name!==r.name?'原名　'+r.name:'']:[r.location,r.where,
       r.k==='cnp'&&r.sections[0]?.title!==r.location?r.sections[0]?.title:'',
       ...(r.sections?.length>1?r.sections.map(s=>[s.section,s.start+' 至 '+s.end].filter(Boolean).join('　')):[r.sub])]
-     return '<p'+(r.kind?.includes('撞擊式打樁')?' class="pile510"':'')+'><span>'+esc(v?.code||r.code||'')+'</span> <b>'+esc(name)+'</b><br>'+desc.filter(Boolean).map(esc).join('<br>')+'</p>'
-    }).join('')+(ex?'<b>'+esc(ex.summary+' · '+ex.label)+'</b><br>'+esc(ex.note)+ex.rows.map(r=>'<p><span>'+esc(r.code)+'</span> <b>'+esc(r.label+' '+r.title)+'</b><br>'+[r.location,r.where,r.use,r.contract,r.dates].filter(Boolean).map(esc).join('<br>')+'</p>').join(''):'')||'沒有符合條件的資料'
+     return '<p data-share-order="'+i+'"'+(r.kind?.includes('撞擊式打樁')?' class="pile510"':'')+'><span>'+esc(v?.code||r.code||'')+'</span> <b>'+esc(name)+'</b><br>'+desc.filter(Boolean).map(esc).join('<br>')+'</p>'
+    },r=>'<p><span>'+esc(r.code)+'</span> <b>'+esc(r.label+' '+r.title)+'</b><br>'+[r.location,r.where,r.use,r.contract,r.dates].filter(Boolean).map(esc).join('<br>')+'</p>')
     $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
     $('quick55').disabled=false
     pdf.ready({ctx,d,o,net,url,values:values()})

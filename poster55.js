@@ -19,7 +19,9 @@ window.Render55=(()=>{
   const {center:[place,y,x],m}=ctx,name=ctx.privateArea?'所選位置':place,{wide,dev,qr}=o,map=o.layout==='map',analysis=o.layout==='analysis'
   const W=wide?1920:1200,H=wide?1080:1500,canvas=document.createElement('canvas')
   canvas.width=W;canvas.height=H
-  const c=canvas.getContext('2d')
+  // Reports have a solid paper background. Prefer a readable 2D surface
+  // over a transient GPU surface on memory-constrained mobile browsers.
+  const c=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
   function box(x,y,w,h,color,r=0){c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}
   function dot(x,y,r,color){c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fillStyle=color;c.fill()}
   function line(x,y,a,b,width,color){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.lineWidth=width;c.strokeStyle=color;c.stroke()}
@@ -398,6 +400,7 @@ window.Render55=(()=>{
     }
    }
   }
+  areas.set(canvas,{cx,cy,top,mh,mw})
   if(pdf)return canvas
   box(0,foot,W,H-foot,'#f0f5f4')
   const caveat=dev?'年期為預測，鐵路為示意，距離為直線。不計規劃申請線索。':'按證號去重，許可未必代表施工。環評另列，不設有效期。'
@@ -414,5 +417,69 @@ window.Render55=(()=>{
   d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))
   return canvas
  }
- return {draw,paginate}
+ // Check the encoded bytes, not just the source canvas or PNG file size.
+ // A mobile browser can produce a perfectly valid but transparent PNG.
+ const areas=new WeakMap()
+ async function inspect(blob,w,h,area){
+  if(!blob||blob.type!=='image/png'||!w||!h)throw Error('PNG')
+  const img=new Image(),addr=URL.createObjectURL(blob),probe=document.createElement('canvas')
+  try{
+   await new Promise((ok,no)=>{
+    const t=setTimeout(()=>no(Error('decode')),10000)
+    img.onload=()=>{clearTimeout(t);ok()}
+    img.onerror=()=>{clearTimeout(t);no(Error('decode'))}
+    img.src=addr
+   })
+   if(img.naturalWidth!==w||img.naturalHeight!==h||!area)throw Error('dimensions')
+   // 1/4 resolution suffices for the centre mark, logo, and text. No
+   // assumption about a road layer, the QR option or the record count.
+   const W=probe.width=w/4,H=probe.height=h/4
+   const c=probe.getContext('2d',{willReadFrequently:true})
+   c.drawImage(img,0,0,W,H)
+   const pixels=c.getImageData(0,0,W,H).data
+   const {cx,cy,top,mh,mw}=area
+   let header=0,letters=0,marker=0,paper=0,body=0
+   for(let i=0;i<pixels.length;i+=4){
+    const x=(i/4%W)*4,y=Math.floor(i/4/W)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2]
+    if(pixels[i+3]<250)throw Error('transparent')
+    const teal=r<58&&g>30&&g<106&&b>38&&b<116&&g-r>20
+    if(y<150){
+     if(teal)header++
+     if(g>181&&b>155)letters++
+    }else if(y>=top&&y<top+mh&&x<mw){
+     if(teal&&Math.abs(x-cx)<23&&Math.abs(y-cy)<23)marker++
+     if(g>161&&r>145&&b>145)paper++
+    }else if((x>=mw||y>top+mh)&&r<142&&g<167&&b<173)body++
+   }
+   if(header<W*17||letters<70||marker<5||paper<400||body<28)throw Error('blank')
+  }finally{
+   URL.revokeObjectURL(addr)
+   img.removeAttribute('src')
+   probe.width=probe.height=0
+  }
+ }
+ async function checkedPNG(make,live){
+  for(let attempt=0;attempt<2;attempt++){
+   if(!live())throw new DOMException('取消製作','AbortError')
+   try{
+    const canvas=make(),{width,height}=canvas,area=areas.get(canvas)
+    let blob
+    try{
+     blob=await new Promise((ok,no)=>{
+      const t=setTimeout(()=>no(Error('encoding')),15000)
+      try{canvas.toBlob(value=>{clearTimeout(t);ok(value)},'image/png')}
+      catch(e){clearTimeout(t);no(e)}
+     })
+    }finally{canvas.width=canvas.height=0}
+    if(!live())throw new DOMException('取消製作','AbortError')
+    await inspect(blob,width,height,area)
+    return blob
+   }catch(e){
+    if(!live()||e.name==='AbortError')throw e
+    if(attempt)throw Error('請重新製作。圖像重畫後仍不完整，已停止匯出。請關閉其他分頁後再試。')
+    await new Promise(resolve=>setTimeout(resolve,100))
+   }
+  }
+ }
+ return {draw,paginate,checkedPNG}
 })()

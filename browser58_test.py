@@ -182,7 +182,9 @@ def test(browser, url, root):
         old = {'a':p.evaluate('anchor.slice(0,3)'),'r':1000,
                's55':[1,0,0,0,191,1,0,'2026-12-17','','',0,len(ids),'legacy',3]}
         q = tab(url+'#atlas='+base64.urlsafe_b64encode(json.dumps(old).encode()).decode(),320)
-        assert ids[4] in ready(q) and q.input_value('#layout41')=='all'
+        # The list is grouped by trade. The old QR still follows original image order.
+        fifth = p.locator('#list41 [data-share-order="4"] b').text_content().split('　')[0]
+        assert fifth in ids and fifth in ready(q) and q.input_value('#layout41')=='all'
         assert q.is_visible('#pages41') and q.text_content('#page55').startswith('第 2')
         q.close()
     print('PASS automatic rail, both summary QR round trips and v1 grouped link')

@@ -575,6 +575,25 @@ let anchor=null,radiusM=0,viewBox=null,choices=[],limit=80,placeLimit=4
 const extraLocations=[...Object.entries(base.zones).map(([n,g])=>{let c=L.geoJSON(g).getBounds().getCenter();return [n,c.lat,c.lng,'行政區','']}),...places.filter(([n])=>!locs.some(a=>a[0]===n&&a[3]==='地名')).map(([n,y,x])=>[n,y,x,'地名',''])]
 const gazette=extraLocations.map(a=>[a,norm(a[0]),norm(a[4])])
 const exact32=new Map(),names04=new Map()
+// Independently of the current district / layer filters, an exact known
+// estate name can lead to the existing project point. It is not an address
+// geocode. Never collapse two candidate buildings into an averaged pin.
+const housingPlaces=new Map(),housingRows=new WeakMap()
+for(const r of data){
+ if(r.origin!=='ha'||r.missing||r.g?.length!==1||r.g[0].type!=='Point'||['done','stale','withdrawn'].includes(r.phase))continue
+ const notice=r.nameNotice
+ // Bilingual Hemma names supplied by the original open feed work even
+ // without a separate announcement. Do not promote generic area names.
+ const en=notice?.english||r.aliases?.find(t=>/^Hemma [A-Za-z ]+$/i.test(t))
+ if(!en||!notice&&!/^[一-鿿]{2,8}$/.test(r.title))continue
+ const name=notice?.name||r.title,[x,y]=r.g[0].coordinates
+ const place=[name,y,x,'房協項目',en+' · 項目代表點'+(notice?' · '+notice.address+'（暫編）':'')]
+ housingRows.set(place,r)
+ for(const t of new Set([r.title,name,en,...(r.aliases||[])].map(norm))){
+  if(t.length<2||t==='房協'||t==='房协')continue
+  housingPlaces.set(t,housingPlaces.has(t)?null:place)
+ }
+}
 function index04(){
  names04.clear()
  for(const [r,n,e]of gazette){
@@ -605,6 +624,8 @@ function searchPlaces(term){
   l.push([n===term?-1:score,r])
  }
  const result=l.sort((a,b)=>a[0]-b[0]||a[1][0].length-b[1][0].length).map(x=>x[1])
+ const housing=housingPlaces.get(term)
+ if(housing&&!result.some(r=>norm(r[0])===norm(housing[0])&&L.latLng(r[1],r[2]).distanceTo([housing[1],housing[2]])<150))result.unshift(housing)
  if(searchReady&&term.length>1&&result.length<500){
   if(exact32.size>=80)exact32.delete(exact32.keys().next().value)
   exact32.set(term,result)
@@ -640,10 +661,11 @@ data.forEach((r,i)=>r.idx=i);let searchIndex=null;function makeIndex(){return da
  if(r.category==='bd'){r.local=cnRoads(r.aliases.at(-1));txt+=' '+r.local
  for(const a of r.aliases){for(let m of a.matchAll(/d[.]?\s*d[.]?\s*(\d+)/ig))txt+=' DD '+m[1];for(let m of a.matchAll(/lots?\s*(\d+)/ig))txt+=' Lot '+m[1]}}
  if(r.category==='ho'&&/公共租住/.test(r.label))txt+=' 公屋'
+ if(r.category==='ha')txt+=' 香港房屋協會 HKHS 房協'+(r.nameNotice?.sourceTitle||r.title)
  txt+=' '+Env.housing(r);if(Env.housing(r)==='私人住宅')txt+=' 私樓'
  return norm(txt)
 })}
-function placeList(term){return (term&&!searchReady?'<small>地點索引載入中…</small>':'')+placeRows(term)}
+function placeList(term,visibleRows){return (term&&!searchReady?'<small>地點索引載入中…</small>':'')+placeRows(term,visibleRows)}
 function updateArea(){
  $('areaList').querySelector('span').textContent=anchor&&radiusM?'附近':'此區';let holder=$('nearby');holder.hidden=!anchor&&!viewBox
  holder.innerHTML='<div class="row"><b>'+esc(viewBox?'指定畫面範圍':anchor?.[0])+'</b><button aria-label="清除位置" onclick="clearArea();render()">×</button></div>'+(anchor?'<div class="actions"><button onclick="editArea()">＋ 關注</button><button onclick="share(\'point\')">分享地點</button></div><div class="radii">'+[0,...radii].map(n=>'<button aria-pressed="'+(radiusM===n)+'" onclick="around('+n+')">'+(n===0?'不限':n<1000?n+' m':n/1000+' km')+'</button>').join('')+'</div>':'')
@@ -1052,7 +1074,7 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
  let a=reviewOnly?holds:near||matches.filter(r=>(!rail||r.category==='rail')&&(!term||variants32.every(v=>v.some(x=>searchIndex[r.idx].includes(x)))));if(!sk&&term&&scopeMode==='all'&&['active','all'].includes(phase.value)&&!near&&!rail&&!reviewOnly){
  a.push(...meta.sales.filter(r=>passesTime(r)&&(phase.value==='all'||r.phase==='waiting'||norm(r.title)===term||norm(r.lot)===term)&&(!zone.value||r.districts.includes(zone.value))&&(!(viewBox||radiusM)||r.g.some(inArea))&&variants32.every(v=>v.some(x=>searchIndex[r.idx].includes(x)))))
  }
- if(scopeMode==='planning')a.sort((x,y)=>Number(!!y.application?.open)-Number(!!x.application?.open)||(x.application?.deadline||'z').localeCompare(y.application?.deadline||'z'));if(term){const rank=r=>norm(r.title)===term?2:+norm(r.title).startsWith(term);a.sort((r,s)=>rank(s)-rank(r))}
+ if(scopeMode==='planning')a.sort((x,y)=>Number(!!y.application?.open)-Number(!!x.application?.open)||(x.application?.deadline||'z').localeCompare(y.application?.deadline||'z'));if(term){const named=housingRows.get(housingPlaces.get(term)),rank=r=>r===named?3:norm(r.title)===term?2:+norm(r.title).startsWith(term);a.sort((r,s)=>rank(s)-rank(r))}
  if(radiusM&&anchor&&!term&&!near){let ds=new Map(a.map(r=>[r,distance(r,anchor[1],anchor[2])]));a.sort((x,y)=>ds.get(x)-ds.get(y))}
  const quick=$('quick')
  quick.hidden=!mode||!!sk||!!near||rail||reviewOnly
@@ -1064,7 +1086,7 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
  $('showAtlas').textContent='完成 · 查看地圖'
  $('showAtlas').hidden=!!mode
  $('findAtlas').querySelector('span').textContent=q.value.trim()||'搜尋地點或發展項目'
- if(mode)$('results').innerHTML=placeList(term)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'主要發展清單':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>主要清單未有相符發展，規劃申請及歷史紀錄另列。</p>');
+ if(mode)$('results').innerHTML=placeList(term,a)+'<div class="row"><h3>'+(reviewOnly?'商場待核實':near?'重疊位置':rail?'鐵路待定位':term?'主要發展清單':'符合篩選')+' · '+a.length+'</h3><button class="text" onclick="reset()">重設篩選</button></div>'+(a.length?a.slice(0,limit).map(r=>'<button class="listitem" onclick="pick(data['+data.indexOf(r)+'],true)"><small>'+dot(r)+'　'+(territoryPlan(r)?'大型計劃 · ':'' )+(r.g.length||r.reason?stageName(r):'待定位')+'</small><strong>'+esc(r.title)+'</strong>'+(r.local?'<small>'+esc(r.local)+'</small>':'')+(r.category==='sale'?'<small>'+esc(r.event||r.asof)+' · '+esc(r.label)+'</small>':'')+'<div>'+tags(r)+'</div></button>').join(''):'<p>主要清單未有相符發展，規劃申請及歷史紀錄另列。</p>');
  if(term&&!sk&&!zone.value&&!radiusM&&!viewBox&&scopeMode!=='amenity'){const num=Object.keys(meta.decisions).find(x=>norm(x)===term);if(num)$('results').insertAdjacentHTML('afterbegin','<div id="quarterBox">'+esc(num)+decisionsHTML(meta.decisions[num])+'</div>')}
  if(mode&&a.length>limit)$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="limit+=100;render()">顯示更多項目 ↓</button>');
  if(term&&!a.length&&!sk&&phase.value!=='all')$('results').insertAdjacentHTML('beforeend','<button class="related" onclick="phase.value=\'all\';render()">搜尋所有階段及歷史紀錄</button>');
@@ -1084,6 +1106,9 @@ $('toggle').onclick=()=>{enabled=enabled.size===keys.length?new Set():new Set(ke
 q.oninput=()=>{placeLimit=4;limit=80;typing5=mode===1&&!rail&&!reviewOnly&&!near;try{tab(1)}finally{typing5=false}$('results').scrollTop=0};q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){const top=$('results').querySelector('.railSearch button,.placeItem,.listitem,.drow');if(top){e.preventDefault();top.click()}}};phase.onchange=()=>{closeD();render()};
 function extraInfo(r){
  if(territoryPlan(r))return ''
+ const note=r.nameNotice
+ if(note&&r.origin==='ha'&&/^https:\/\/www\.hkhs\.com\/tc\/media\/press_release_detail\/id\/\d+$/.test(note.url))
+  return '<div class="note"><b>'+esc(note.english)+'</b><br>'+esc(note.address)+'（臨時門牌，待確認）<br>建屋預測原名　'+esc(note.sourceTitle)+'<br><a href="'+esc(note.url)+'" target="_blank" rel="noopener">房協公布 · '+esc(note.date)+' ↗</a></div>'
  const space=r.openSpace
  if(space)return '<div class="note spaceNote"><b>'+ (space.usage==='ANCILLARY'?'規劃附屬休憩用地':'規劃公眾休憩用地')+'</b><br>按地盤名稱、預計年度及位置配對。標記為地盤中心，未確認開放安排。<br>資料日期 '+esc(space.asof)+' · <a href="'+esc(space.url)+'" target="_blank" rel="noopener">房委會 ↗</a></div>'
  if(r.category==='walk')return '<div class="note">同一工程涉及 '+r.g[0].coordinates.length+' 個位置。位置數目不等於工程數目。</div>'

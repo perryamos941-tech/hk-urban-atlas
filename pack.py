@@ -17,6 +17,9 @@ def enc(o):return json.dumps(o,ensure_ascii=False,separators=(',',':')).encode()
 def digest(b):return hashlib.sha256(b).hexdigest()
 def size(o):return len(gzip.compress(enc(o),6))
 o=read('osm');m=o['map'];p=read('projects');j=read('changes')
+import housingnames
+housingnames.apply(p['records'])
+(site/'projects.json').write_bytes(enc(p))
 # print('sizes',size(p),size(p['meta']['north']),size([r['g'] for r in p['records']]),{k:str(v)[:44] for k,v in m.items()})
 v={}
 def put(name,d):
