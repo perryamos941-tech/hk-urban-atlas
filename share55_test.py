@@ -49,6 +49,10 @@ with sync_playwright() as pw:
         p.evaluate("pop.close();around(500);District.summary();true")
         p.tap('#share41')
         ready(p)
+        assert p.input_value('#layout41')=='summary'
+        p.tap('#settings55 summary')
+        p.select_option('#layout41','all');ready(p)
+        p.tap('#settings55 summary')
         first=fresh(p,'#work41')
         cap=scan(p)
         current=read(cap)

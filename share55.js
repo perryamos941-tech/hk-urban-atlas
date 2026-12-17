@@ -1,7 +1,7 @@
 // v1 positional format keeps QR codes compact. Never serialize a UI model or free-text search.
 window.Share55=(()=>{
  'use strict'
- const layouts=['all','map','analysis'],times=['now','7','30','90','end','custom']
+ const layouts=['all','map','analysis','summary'],times=['now','7','30','90','end','custom']
  const flags=['permits','cnp','eia','units','fac','timeline','rail','qr']
  const kinds=['分享位置','行政區','地名','屋苑／地標','建築','屋苑','工廠地標']
  const dates=['','1','3','5','10','known','unknown','7d','30d','90d','eta','land']
@@ -49,7 +49,10 @@ window.Share55=(()=>{
  }
  function stamp(d){
   // Change notification, not an integrity check. Assets already pass the release hash check.
-  const s=JSON.stringify([d.sources,d.legend,d.stats,d.detail.map(r=>[r.name,r.sub]),d.records.map(r=>[r.name,r.g])])
+  const payload=[d.sources,d.legend,d.stats,d.detail.map(r=>[r.name,r.sub]),d.records.map(r=>[r.name,r.g])]
+  if(d.rail&&d.rail.status!=='off')payload.push([d.rail.status,d.rail.missing,d.rail.items.map(r=>[r.id,r.phase,r.year,r.milestone,r.stations.map(s=>s.name)])])
+  if(d.records.some(r=>r.sections?.length>1))payload.push(d.records.map(r=>r.sections?.map(s=>[s.start,s.end])))
+  const s=JSON.stringify(payload)
   let h=2166136261
   for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
   return (h>>>0).toString(36)
@@ -69,7 +72,7 @@ window.Share55=(()=>{
   ok(!v.c&&!v.id&&Array.isArray(v.a)&&v.a.length===3&&radii.includes(v.r)&&Array.isArray(a))
   const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind,selection=[],mapFilters={}]=a
   const int=(n,up)=>Number.isSafeInteger(n)&&n>=0&&n<=up
-  ok(version===1&&a.length===(dev?16:14)&&[dev,wide,latest].every(n=>int(n,1))&&int(layout,2)&&int(q,255)&&
+  ok(version===1&&a.length===(dev?16:14)&&[dev,wide,latest].every(n=>int(n,1))&&int(layout,layouts.length-1)&&int(q,255)&&
    int(page,100000)&&int(time,5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
   ok((dev||(q&7))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
   if(dev){

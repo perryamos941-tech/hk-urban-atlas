@@ -107,19 +107,19 @@ window.Poster41=(()=>{
    detail=records.slice()
    note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。位置僅供參考。'
   }
+  const rail=await Rail58.collect(ctx,o)
+  const summary=o.dev?Snapshot58.development(ctx,records,rail):Snapshot58.works(records,period,o)
   if(o.dev&&o.rail){
-   const [g,n]=await Promise.all([load('rail-osm'),load('rail-news')])
-   const names=new Set()
-   for(const [id,v]of Object.entries(g.layers)){
-    const r=n.rows[id];if(!r||['done','cancelled','withdrawn'].includes(r.phase))continue
-    const gs=[...Object.values(v.tracks).map(coordinates=>({type:'LineString',coordinates})),...v.points.map(p=>({type:'Point',coordinates:p.p}))]
-    if(gs.length&&distance({g:gs},y,x)<=m){
-     names.add(r.name);records.push({name:r.name,g:gs,c:colors.rail,sub:'鐵路示意 · '+(r.year||'待定')})
-    }
-   }
-   legend.push(['鐵路示意',names.size,colors.rail]);stats.push('鐵路示意 · '+([...names].join('、')||'此範圍未有走線'))
+   records.push(...Rail58.records(rail))
+   if(rail.items.length)legend.push(['鐵路示意',rail.items.length,colors.rail])
+   if(rail.checked)sources.push('鐵路核對 '+rail.checked.slice(0,10))
+   const [title]=Rail58.lines(rail)
+   if(title&&o.layout!=='summary')stats.push('鐵路示意 · '+title)
   }
-  return {t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,credits:credits(ctx,o)}
+  if(o.layout==='summary'){
+   metric=o.dev?summary.headline:(o.permits||o.cnp?summary.total+' 筆許可'+(o.eia?' · 環評另列 '+summary.eia+' 筆':''):summary.eia+' 筆環評')
+  }
+  return {t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o)}
  }
  function open(ctx){
   const {center,m,impact,saved}=ctx
@@ -130,23 +130,26 @@ window.Poster41=(()=>{
    '<div class="grid41"><button id="dev41">未來發展圖</button><button id="work41">工程影響圖</button></div>'+
    '<div id="dates41"><select id="time41" aria-label="工程日期">'+['now','7','30','90','end','custom'].map(k=>opt(k,modes[k])).join('')+'</select>'+
    '<div class="grid41" id="custom41" hidden><input type="date" aria-label="開始日期" id="a41" min="2000-01-01" max="2099-12-31" value="'+asOf+'"><input type="date" aria-label="結束日期" id="b41" min="2000-01-01" max="2099-12-31" value="'+iso(Date.parse(asOf)+29*DAY)+'"></div></div>'+
-   '<details id="settings55"><summary>版面、圖層與 QR Code</summary><div class="grid41"><select id="layout41" aria-label="圖片內容"><option value="all">綜合版</option><option value="map">地圖版</option><option value="analysis">分析版</option></select><select id="size41" aria-label="圖片比例"><option value="p">直向 4:5</option><option value="w">橫向 16:9</option></select></div>'+
-   '<div class="grid41" id="project41">'+check('units','住宅伙數')+check('fac','設施摘要')+check('timeline','落成年期表')+check('rail','鐵路示意',false)+'</div>'+
+   '<details id="settings55"><summary>版面、圖層與 QR Code</summary><div class="grid41"><select id="layout41" aria-label="圖片內容"><option value="summary">一圖總結</option><option value="all">逐組明細</option><option value="map">地圖版</option><option value="analysis">分析版</option></select><select id="size41" aria-label="圖片比例"><option value="p">直向 4:5</option><option value="w">橫向 16:9</option></select></div>'+
+   '<div class="grid41" id="project41">'+check('units','住宅伙數')+check('fac','設施摘要')+check('timeline','落成年期表')+check('rail','未來鐵路及車站')+'</div>'+
    '<div class="grid41" id="layers41">'+check('permits','道路挖掘')+check('cnp','施工噪音')+check('eia','環評紀錄')+'</div>'+check('qr','加入 QR Code 及分享文字連結',!ctx.privateArea)+
    '<small>日期包括首尾兩天。環評另列，不套用有效期。圖片及連結不含私人備註。連結包含中心坐標，關閉 QR 仍可從圖中辨認位置。</small></details>'+
    '<p id="restore55" class="warn55" hidden></p><button type="button" id="today55" hidden>用今日資料重算</button><p id="msg41" role="status"></p><button id="retry41" hidden>重新載入</button>'+
    '<div id="output41" hidden><div id="pages41" hidden><button id="prev41" aria-label="上一組">‹</button><strong id="page55"></strong><button id="next41" aria-label="下一組">›</button></div>'+
    '<button id="zoom41" aria-label="全螢幕查看分享圖" aria-expanded="false"><img id="img41" alt="分享圖預覽"></button>'+
    '<div id="commands55"><div class="grid41"><button id="send41">分享圖片</button><a id="save41">下載 PNG</a></div><p id="shareStatus41" role="status"></p></div>'+
-   '<details id="links55"><summary>分享文字及地圖連結</summary><textarea readonly id="caption41" aria-label="摘要文字"></textarea><button id="copy41">複製本組文字</button>'+
+   Export58.html+
+   '<details id="links55"><summary>分享文字及地圖連結</summary><textarea readonly id="caption41" aria-label="摘要文字"></textarea><button id="copy41">複製分享文字</button>'+
    '<div id="linkOptions55"><div class="grid41"><button id="url41">複製相同篩選</button><button id="latest55">複製最新情況</button></div>'+
    '<small>連結含中心坐標。相同篩選保留基準日及組別。最新情況由開啟當日重算，從第一組開始，自訂日期改用當日有效。資料更新後結果可能不同，原圖保留發送時內容。</small></div>'+
    '<textarea readonly hidden id="link41" aria-label="地圖連結"></textarea></details>'+
-   '<details><summary>核對圖中資料</summary><div id="list41"></div></details></div><button id="back41">‹ 返回地區摘要</button></div>')
+   '<details><summary>查閱完整清單</summary><div id="list41"></div></details><details><summary>PDF 工具與字型授權</summary><a href="pdf58-licences.txt" target="_blank" rel="noopener noreferrer">查看授權文件</a></details></div><button id="back41">‹ 返回地區摘要</button></div>')
   const root=$('post41'),get=k=>root.querySelector('#'+k+'41')
   let preview
   const live=()=>root.isConnected&&pop.open
+  const pdf=Export58.mount(root,ctx,collect,live)
   function cleanup(){
+   pdf.reset()
    seq++;if(outputURL)URL.revokeObjectURL(outputURL)
    preview?.remove();watch.disconnect();pop.removeEventListener('close',close)
   }
@@ -158,17 +161,18 @@ window.Poster41=(()=>{
    if(el.type==='checkbox')el.checked=value
    else el.value=value
   }
-  const values=()=>Object.fromEntries([...root.querySelectorAll('input,select')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))
+  const values=()=>Object.fromEntries([...root.querySelectorAll('input[id$="41"],select[id$="41"]')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))
   async function build(reset=true){
    if(reset)page=0
    const id=++seq
+   pdf.reset()
    file=null;get('output').hidden=true;get('retry').hidden=true
    get('work').setAttribute('aria-pressed',!dev);get('dev').setAttribute('aria-pressed',dev)
    get('project').hidden=!dev;get('layers').hidden=dev
    get('custom').hidden=get('time').value!=='custom'
    get('msg').textContent='整理資料及繪製圖片…'
    get('shareStatus').textContent=''
-   const restricted=dev&&ctx.restricted
+   const restricted=!!ctx.restricted
    get('qr').disabled=restricted
    const o={...values(),dev,wide:get('size').value==='w',page,asOf,qrLabel:'掃碼看相同篩選'}
    if(restricted)o.qr=false
@@ -180,7 +184,7 @@ window.Poster41=(()=>{
     if(!live()||id!==seq)return
     d.signature=Share55.stamp(d)
     const pg=Render55.paginate(ctx,o,d)
-    const tag='第 '+(pg.page+1)+' / '+pg.pages+' 組'
+    const tag=pg.pages===1?'':'第 '+(pg.page+1)+' / '+pg.pages+' 組'
     page=o.page=pg.page
     url=restricted?'':Share55.encode(ctx,o,d,false)
     latestUrl=restricted?'':Share55.encode(ctx,o,d,true)
@@ -190,6 +194,7 @@ window.Poster41=(()=>{
     const blob=await new Promise(ok=>canvas.toBlob(ok,'image/png'))
     if(!live()||id!==seq)return
     if(!blob)throw Error()
+    canvas.width=0
     const filename='HK-Urban-Atlas-'+(dev?'development':'works')+'-'+m+'m-'+d.t+'-'+(page+1)+'-of-'+pg.pages+'.png'
     if(outputURL)URL.revokeObjectURL(outputURL)
     outputURL=URL.createObjectURL(blob)
@@ -208,18 +213,20 @@ window.Poster41=(()=>{
      if(changed)messages.push('資料或結果已變，原為 '+saved.count+'，現為 '+d.metric+'。以原圖為準。')
      if(!saved.latest&&saved.page>=pg.pages)messages.push('原組別已不存在，顯示最後一組。')
     }
-    if(restricted)messages.push('私人或個人化篩選只提供圖片及文字，未加入地圖連結。')
+    if(restricted)messages.push('使用了個人化篩選，未加入地圖連結。')
+    if(d.rail.status==='unavailable')messages.push('鐵路資料未能載入。可重新勾選鐵路再試。')
     if(noCode)messages.push('連結過長，圖片不含 QR，請另複製連結。')
     if(!dev&&asOf!==currentHK())messages.push('日期按原基準日計。重新選日期可按今日計算。')
     $('restore55').textContent=messages.join(' ');$('restore55').hidden=!messages.length
     const details=pg.focus.map((r,i)=>(i+1)+'. '+r.name+' · '+r.sub)
-    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
+    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
     get('msg').textContent=d.metric+' · '+(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
     if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
     get('list').innerHTML=d.records.map(r=>'<p><b>'+esc(r.name)+'</b><br>'+esc(r.sub)+(r.sections?.length>1?'<br>'+esc([...new Set(r.sections.map(s=>s.start+' 至 '+s.end))].join('、')):'')+'</p>').join('')||'沒有符合條件的資料'
     $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
     $('quick55').disabled=false
+    pdf.ready({d,o,net,url,blob,values:values()})
     get('output').hidden=false
    }catch(err){
     if(id!==seq||!live())return
@@ -236,7 +243,7 @@ window.Poster41=(()=>{
   get('prev').onclick=()=>{page--;build(false)}
   get('next').onclick=()=>{page++;build(false)}
   get('retry').onclick=()=>build(false)
-  root.onchange=e=>{if(['time41','a41','b41'].includes(e.target.id))asOf=currentHK();build()}
+  root.onchange=e=>{if(!e.target.id.endsWith('41'))return;if(['time41','a41','b41'].includes(e.target.id))asOf=currentHK();build()}
   get('zoom').onclick=()=>{
    if(!outputURL||get('output').hidden)return
    preview=document.createElement('dialog');preview.id='full55'
@@ -266,13 +273,13 @@ window.Poster41=(()=>{
   }
   get('send').onclick=async()=>{
    if(!live()||get('output').hidden)return
-   const status=get('shareStatus')
+   const status=get('shareStatus'),sending=seq
    try{
     if(!file||!navigator.share||!navigator.canShare?.({files:[file]}))throw Error()
     const share={files:[file],text:get('caption').value}
     await navigator.share(navigator.canShare(share)?share:{files:[file]})
-    status.textContent='已交給系統分享。'
-   }catch(e){status.textContent=e.name==='AbortError'?'已取消分享。':'此裝置未能直接分享，請下載 PNG 或長按圖片儲存。'}
+    if(sending===seq)status.textContent='已交給系統分享。'
+   }catch(e){if(sending===seq)status.textContent=e.name==='AbortError'?'已取消分享。':'此裝置未能直接分享，請下載 PNG 或長按圖片儲存。'}
   }
   build(false)
  }
