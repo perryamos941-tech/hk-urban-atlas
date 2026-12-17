@@ -1,5 +1,6 @@
 """Independent HyD / TD observations. No inferred start of construction."""
 from pathlib import Path
+import recovery513 as rec
 import re,datetime as dt,json,subprocess,sys,hashlib,html,os
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
@@ -13,7 +14,10 @@ today=now.date().isoformat()
 def require(v,msg):
  if not v:raise ValueError(msg)
 def download(u):
- return subprocess.check_output(['curl','--proto','=https','--proto-redir','=https','--retry','2','-fsSL','--compressed','--max-time','60','--max-filesize','40000000',u])
+ if u==TD:return rec.fetch(u,'closures','notices',timeout=60,limit=40000000,fmt='xml')
+ layer=u[len(ROOT):].split('/')[0]
+ kind='count' if 'returnCountOnly' in u else 'ids' if 'returnIdsOnly' in u else 'page'
+ return rec.fetch(u,'permits',kind+layer,timeout=60,limit=40000000)
 def fetch(i):
  url=ROOT+str(i)+'/query?where=1%3D1&'
  def get(args):
@@ -139,19 +143,24 @@ def pack(put):
   for key,rows in parts.items():put(key,rows)
   put('permits',dict(d,groups=index))
  if notefile.exists():put('closures',load(notefile))
-def sync():
+def sync(only=None):
  old=load(xpfile)
  due=not old or (now.date()-dt.date.fromisoformat(old['checked'])).days>=(now.weekday()-4)%7+1 or now.weekday()==4 and old['checked']!=today
- if due or '--force' in sys.argv:
+ if (only is None and (due or '--force' in sys.argv)) or (only is not None and 'permits' in only):
   try:save(xpfile,assemble(all_layers(),old,today))
   except Exception as e:
-   print('::warning::Retained last excavation snapshot',type(e).__name__,str(e)[:100])
+   rec.note('permits',e)
+   print('::warning::Retained last excavation snapshot',type(e).__name__)
    if not old:raise
+  else:rec.note('permits')
+ if only is not None and 'closures' not in only:return
  try:
   fresh=notices(download(TD))
   require(len(fresh['rows'])>=.5*len(load(notefile).get('rows',[])),'unusual notice loss')
   save(notefile,fresh)
  except Exception as e:
+  rec.note('closures',e)
   print('::warning::Retained traffic notices',type(e).__name__)
   if not notefile.exists():raise
+ else:rec.note('closures')
 if __name__=='__main__':sync()

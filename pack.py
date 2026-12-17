@@ -27,7 +27,7 @@ def put(name,d):
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
-import extra511,inventory511
+import extra511,inventory511,recovery513
 put('sources52',rights52.index())
 import environment,works,ledger
 ledger.pack(put)
@@ -100,6 +100,7 @@ rail_pack.pack(put,site)
 def put_health(name,data):
  if name=='health5':
   data['inventory']=inventory511.report(read)
+  data['recovery']=recovery513.publish()
  put(name,data)
 integrity5.report(p,put_health)
 # Keep source hashes separate from the public distribution hashes.
@@ -113,7 +114,7 @@ if 'localities5' not in v:put('localities5',dict(points={},date='',licence=o['li
 shutil.copyfile('search5.js',site/'search5.js')
 v['search5']=digest((site/'search5.js').read_bytes())
 core=site/'atlas.js'
-core.write_text(Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
+core.write_text(Path('health513.js').read_text()+';'+Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text()+'\n'+Path('local54.css').read_text())
 (site/'poster.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('rail58','dev510','snapshot58','summary58','poster55','export58','poster')))
 with (site/'plus.js').open('a') as out:out.write('\n;'+Path('share55.js').read_text())

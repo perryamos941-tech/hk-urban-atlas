@@ -568,6 +568,8 @@ if(late||failed.length){
  $('atlasState').textContent=late?'更新逾時':'部分沿用舊資料'
  $('atlasState').classList.add('delayed')
 }
+$('atlasState').setAttribute('aria-live','polite')
+void Recovery513.load().catch(()=>{})
 const atlasVersion=$('edition').textContent.trim()
 $('snapshot').textContent='資料快照 '+day+' · 屋宇署月報至 '+meta.latest
 const pinLayer=L.layerGroup().addTo(map)

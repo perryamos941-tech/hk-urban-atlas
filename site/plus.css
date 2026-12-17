@@ -205,3 +205,10 @@ main #basePanel #baseHelp{color:var(--muted)}
 .roadCount{display:grid;place-items:center;border:2px solid white;border-radius:50%;color:white;font-size:12px;font-weight:bold;background:#ad4907;box-shadow:0 1px 4px #1236}
 #workspace .worksText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
 #xpSwatch{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}
+#workspace #recovery513{border-inline-start:4px solid #b4651c;padding:0 13px;background:#fff2dc;border-radius:9px;line-height:1.55;color:#71390c;font-size:14px}
+#workspace #recovery513 summary{cursor:pointer;padding:10px 0;font-weight:700;min-height:44px}
+#workspace #recovery513 small{display:block;font-weight:400;color:inherit}
+#workspace #recovery513 ul{list-style:none;padding:0;margin:8px 0}
+#workspace #recovery513 li{padding:10px 0;border-top:1px solid #a979515c;font-variant-numeric:tabular-nums}
+.dark #workspace #recovery513{background:#392e22;border-color:#e69c58;color:#ffe2b8}
+#workspace #reloadScope513{display:block;margin-top:6px}

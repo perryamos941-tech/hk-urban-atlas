@@ -1,5 +1,6 @@
 from tracking import *
-from journal import de_site_id, bind_de_sites
+from journal import de_site_id, bind_de_sites, sig
+import recovery513 as rec
 import facilities,datetime,subprocess,sys,os
 from pathlib import Path
 from shapely.geometry import box,mapping
@@ -17,7 +18,10 @@ def obtain(k):
  url=feeds[k]
  require(url.startswith(('https://portal.csdi.gov.hk/server/','https://www.archsd.gov.hk/tc/psi/')),'unexpected endpoint')
  if '--fixture' in sys.argv:return Path('../raw',k).read_bytes()
- return subprocess.check_output(['curl','-fsS','--retry','2','--max-time','120','--max-filesize','20000000',url])
+ source=next(s for s in approved if k in inputs(s))
+ stage=k if source=='bd' else ('count' if k.endswith('count') else 'data')
+ return rec.fetch(url,source,stage,timeout=40,limit=20000000,
+                  fmt='csv' if source=='bd' and k.startswith('bd') else 'json')
 def inputs(k):
  if k=='bd':return [p+str(n) for n in range(53,57) for p in ('bd','cnt')]
  if k in ('work','plan'):return ['new'+k]
@@ -114,30 +118,63 @@ def refs(k,raw):
  return out
 def download(k):
  try:return obtain(k)
- except Exception as exc:print('retry exhausted',k,type(exc).__name__);return None
+ except Exception as exc:return exc
 
-def run():
+def groups():
+ # Projects can move from plan to work. Public housing and its linked
+ # open spaces also form one consistent snapshot. Retry these pairs together.
+ paired=[('work','plan'),('ho','los')]
+ return [tuple(k for k in g if k in approved) for g in paired]+[
+  (k,) for k in approved if not any(k in g for g in paired)]
+
+def verify_baseline(previous):
+ m=json.loads((site/'manifest.json').read_bytes())
+ j=json.loads((site/'changes.json').read_bytes())
+ require(m['checked']==j['checked']==previous['meta']['checked'],'baseline date')
+ for f in ('projects.json','changes.json'):
+  require(sig((site/f).read_bytes())==m['hashes'][f],'baseline checksum')
+ meta=previous['meta']
+ require(meta['policies']==approved and set(meta['sources'])==set(approved),'baseline sources')
+ require(previous['records'] and all(v.get('ok') for v in meta['sources'].values()),'missing baseline')
+
+def run(only=None,allow_verified=False):
+ requested=set(approved) if only is None else set(only)
+ require(requested<=set(approved),'unknown project source')
+ if not requested:return
+ selected={k for group in groups() if requested.intersection(group) for k in group}
  previous=json.loads((site/'projects.json').read_text())
+ if allow_verified or only is not None:verify_baseline(previous)
  prior=previous['meta'];prev=[r for r in previous['records'] if r['phase'] not in ('done','withdrawn')]
  day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
- keys=[i for k in approved for i in inputs(k)]
+ keys=[i for k in approved if k in selected for i in inputs(k)]
  with ThreadPoolExecutor(2) as pool:raw=dict(zip(keys,pool.map(download,keys)))
  records=[];completed={};states={};stats={};latest=prior['latest'];north=[]
  def health(k,ok):
   old=prior['sources'].get(k,{})
   stats[k]=dict(status='ok' if ok else 'fallback',days=120,period=latest if k=='bd' else '',basis='月報' if k=='bd' else '官方資料期',check=day,ok=day if ok else old.get('ok',prior['checked']))
- for group in [('work','plan'),('ho','los')]+[(k,) for k in approved if k not in ('work','plan','ho','los')]:
-  group=[k for k in group if k in approved]
+ for group in groups():
   if not group:continue
+  if selected.isdisjoint(group):
+   records.extend(r for r in prev if r['origin'] in group and r['phase']!='stale')
+   if 'north' in group:north=prior['north']
+   for k in group:stats[k]=prior['sources'][k]
+   continue
   start=len(records);oldstates=states.copy();oldcompleted=completed.copy();last=latest
   try:
+   # Inspect the entire dependency group first. A parser error in an
+   # earlier member must not hide Retry-After on the paired request.
+   failures=[raw[i] for k in group for i in inputs(k) if isinstance(raw[i],Exception)]
+   if failures:raise max(failures,key=lambda exc:getattr(exc,'delay',0))
    for k in group:
     require(all(raw.get(i) for i in inputs(k)),'empty source')
     if k=='north':
      north=list(refs('north',raw).values());require(len(north)>=max(1,len(prior['north'])*.8),'north count');continue
     if k=='los':
      homes={r['pid']:r for r in records if r['origin']=='ho'}
-     for pid,v in associate(homes,refs('los',raw)).items():
+     paired=associate(homes,refs('los',raw))
+     prior_pairs=sum('openSpace' in r for r in prev if r['origin']=='ho' and r['phase']!='stale')
+     require(len(paired)>=.8*prior_pairs,'housing reference count')
+     for pid,v in paired.items():
       r=homes[pid];r['openSpace']={t:v[t] for t in ['usage','url','asof']}
       name='附屬休憩用地' if v['usage']=='ANCILLARY' else '公眾休憩用地'
       r['tags']=[name];r['facilities']={name:['房委會規劃用途',v['usage']]}
@@ -155,8 +192,8 @@ def run():
      if k=='water' and ('WIN' in r['title'] or '智管' in r['title']):continue
      if not r['g']:continue
      if r['phase'] in ('done','stale','withdrawn'):
-      rec=project(k,r);states[rec['pid']]=r['phase']
-      if r['phase']=='done':completed[rec['pid']]=rec
+      inactive=project(k,r);states[inactive['pid']]=r['phase']
+      if r['phase']=='done':completed[inactive['pid']]=inactive
       continue
      facilities.apply(r)
      if k=='walk':
@@ -171,17 +208,21 @@ def run():
    import integrity5
    integrity5.guard(prior_active,chunk,completed)
    require(len(chunk)+sum(r['pid'] in completed for r in prior_active)>=.8*len(prior_active),'abnormal count')
-   for k in group:health(k,True)
   except Exception as exc:
    print('FALLBACK',group,type(exc).__name__)
    latest=last;states=oldstates;completed=oldcompleted
    records[start:]=[r for r in prev if r['origin'] in group and r['phase']!='stale']
    if 'north' in group:north=prior['north']
-   for k in group:health(k,False)
- require(any(v['status']=='ok' for k,v in stats.items() if k not in ('north','los')),'no valid project source')
+   for k in group:health(k,False);rec.note(k,exc)
+  else:
+   for k in group:health(k,True);rec.note(k)
+ require(allow_verified or any(v['status']=='ok' for k,v in stats.items() if k not in ('north','los')),'no valid project source')
  require(len({x['pid'] for x in records})==len(records),'duplicate')
  for k,src in stats.items():
+  if k not in selected:continue
   current=sorted([r for r in records if r['origin']==k],key=lambda r:r['pid'])
+  if k=='north':current=north
+  if k=='los':current=sorted([r for r in records if 'openSpace' in r],key=lambda r:r['pid'])
   old=prior['sources'].get(k,{})
   if src['status']=='ok':
    import integrity5
@@ -197,9 +238,16 @@ def run():
  print('total',len(records),day)
  from journal import save
  save(site,out,previous,completed,states)
- import planning
- planning.refresh(raw,stats.get('bd',{}).get('status')=='ok')
- if stats.get('bd',{}).get('status')=='ok':
+ bd_ok='bd' in selected and stats['bd']['status']=='ok'
+ if only is None:
+  import planning
+  planning.refresh(raw,bd_ok)
+ elif bd_ok:
+  # Rebuild dependent links locally. Do not query unrelated TPB services.
+  import planning
+  try:planning.links(planning.public_db(json.loads(planning.DB.read_bytes())),raw)
+  except Exception as exc:print('::warning::Retained planning address history',type(exc).__name__)
+ if bd_ok:
   import construction,occupancy
   occupancy.apply(json.loads(construction.DB.read_bytes()),raw)
 if __name__=='__main__':run()

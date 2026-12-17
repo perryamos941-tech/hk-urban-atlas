@@ -105,8 +105,13 @@ window.Report58=(()=>{
    // An extra source date must not shrink the whole footer. Give every
    // component a line when necessary, then reserve that space above it.
    const stamps=wrap(stamp+'HK Urban Atlas '+version+dates,A-59,9)
+   const warnings=wrap((d.warnings||[]).join('   /   '),A-12,9.5)
    const bar=816-(credits.length+stamps.length-1)*12
-   bottom=Math.min(embedded?796:752,bar-16)
+   bottom=Math.min(embedded?796:752,bar-16)-(warnings.length?warnings.length*13+6:0)
+   if(warnings.length){
+    rect(L,bottom+1,A,warnings.length*13+4,'FFF0DB')
+    warnings.forEach((s,i)=>txt(s,L+6,bottom+12+i*13,9.5,'883810',A-12))
+   }
    rect(L,bar-14,A,.7,'A9C8BF')
    stamps.forEach((s,i)=>txt(s,L,bar+i*12,9,muted,A-59))
    txt('開啟原站',R,bar,10,teal,55,false,true)
@@ -447,7 +452,7 @@ window.Report58=(()=>{
    const note=dev?'地點按代表點或簡化公告範圍。簽契、收地或預售都不代表動工。':
     '按斜坡編號列出，同一合約可包括多個斜坡。完成時間表可變，並非即時危險評估。'
    const groups=buckets(rows,r=>dev?r.label:r.contract?'合約 '+r.contract:'合約待核')
-   const caption=[extra.label,extra.note,'各組按直線距離排列。按綠色類別查閱來源。'].filter(Boolean).join(' · ')
+   const caption=[extra.label,extra.note,...(part.d.periods||[]).filter(p=>p.includes('紀錄至')),'各組按直線距離排列。按綠色類別查閱來源。'].filter(Boolean).join(' · ')
    const row=grid({name,count:rows.length,groups,color:'205B78',compact:true,
     xs:[6,44,119,317,393],headers:['編號','類別',dev?'地點、地段及用途':'斜坡、地點及合約','方向及距離',dev?'紀錄日期及年期':'工程時間表及核對日'],
     caption,note})

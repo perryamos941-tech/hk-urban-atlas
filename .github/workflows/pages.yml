@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   schedule:
+    # The two additional ticks only check the small recovery queue. Existing
+    # daily, evening, road and rail slots also sweep any due sources.
+    - cron: '7 * * * *'
+    - cron: '37 0,2,3,5,6,8,9,11,12,14,15,17,18,20,21,23 * * *'
     - cron: '37 22 * * *'
     - cron: '37 10 * * *'
     - cron: '37 4,16 * * *'
@@ -14,8 +18,30 @@ concurrency:
   group: atlas-pages
   cancel-in-progress: false
 jobs:
-  build:
+  plan:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      mode: ${{ steps.select.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /refresh513.py
+            /recovery513.py
+            /recovery513.json
+      - id: select
+        env:
+          CRON: ${{ github.event.schedule }}
+        run: python3 refresh513.py plan
+  build:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.mode != 'idle'
+    env:
+      MODE: ${{ needs.plan.outputs.mode }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -35,38 +61,30 @@ jobs:
       - run: node --check site/atlas.js && node --check site/plus.js && node snapshot58_test.js && node work59_test.js && node qr59_test.js && node qr511_test.js && python extra511_test.py && node impact510_test.js && node geo510_test.js && node dev510_test.js && python journal_test.py
       - name: Check government reuse notices for changes
         run: python terms57_test.py && python -u terms57.py
-      - name: Refresh official sources
-        if: github.event.schedule != '37 10 * * *' && github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
+      - name: Isolate releases, normal updates and bounded recovery
         run: |
-          python build.py
-          python -u evidence53.py
-          python -u sources54.py --probe
-      - name: Verify residential, sale and land notice observations
-        if: github.event_name != 'schedule' || github.event.schedule == '37 22 * * *' || hashFiles('observations.json') == ''
-        run: python lands.py
-      - name: Check land transactions and slope schedules, retaining previous verified data on outage
-        if: github.event_name != 'schedule' || github.event.schedule == '37 22 * * *' || hashFiles('extra511.json') == ''
-        run: python -u extra511.py
-      - run: python replay.py && python v04_test.py
-      - run: python environment.py
-        if: github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
-      - run: python -u works.py
-        if: github.event.schedule != '37 1,7,13,19 * * *'
+          python -u recovery513_test.py
+          python -u refresh513.py "$MODE"
+          python -u v04_test.py
+      - name: Review planning and source evidence
+        if: env.MODE == 'daily'
+        run: python -u evidence53.py && python -u sources54.py --probe
       - run: python -u rail_sync.py
+        if: env.MODE != 'release' && env.MODE != 'retry'
         env:
-          RAIL_ONLY: ${{ github.event.schedule == '37 1,7,13,19 * * *' }}
+          RAIL_ONLY: ${{ env.MODE == 'rail' }}
       - id: release
         run: |
-          if [ "${{ github.event.schedule }}" = "37 1,7,13,19 * * *" ] && git diff --quiet -- rail/updates.json; then
+          if [[ "$MODE" =~ ^(rail|retry)$ ]] && ! git status --porcelain -- recovery513.json rail/updates.json rail/geometry.json | grep -q .; then
             echo 'publish=false' >> "$GITHUB_OUTPUT"
           else
             echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi
       - run: python rail_checks.py && python verify.py
       - name: Refresh OSM on first use and weekly (keep verified snapshot on failure)
-        if: github.event.schedule != '37 10 * * *' && github.event.schedule != '37 4,16 * * *' && github.event.schedule != '37 1,7,13,19 * * *'
+        if: env.MODE == 'daily'
         run: |
-          if [ ! -s mobility.json ] || [ "$GITHUB_EVENT_NAME" = push ] || [ "$(date -u +%u)" = 7 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          if [ ! -s mobility.json ] || [ "$(date -u +%u)" = 7 ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             if ! (python -m pip install osmium==4.4.0 && timeout 360 python mobility.py); then
               echo "::warning::OSM update unavailable, retaining last verified road network"
             fi
@@ -79,7 +97,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add extra511.json evidence53.json site/landmarks.json tpb_catalog53.json planning.json planning-bd.json plan-osm.json occupancy-check.json observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
+          git add recovery513.json extra511.json evidence53.json site/landmarks.json tpb_catalog53.json planning.json planning-bd.json plan-osm.json occupancy-check.json observations.json replay.json rail/updates.json rail/geometry.json excavations.json closures.json environment/cnp.json environment/eia.json site/projects.json site/changes.json site/manifest.json
           git diff --cached --quiet || git commit -m "Refresh public observations and verified snapshot"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@v3
@@ -116,7 +134,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          for run in $(gh run list --workflow pages.yml --branch main --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
+          for run in $(gh run list --workflow pages.yml --branch main --status success --limit 100 --json databaseId --jq '.[].databaseId'); do
             if gh run download "$run" --name github-pages --dir "$RUNNER_TEMP/previous" && test -s "$RUNNER_TEMP/previous/artifact.tar"; then
               echo "Restoring verified run $run"
               exit 0

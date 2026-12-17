@@ -63,7 +63,19 @@ window.Render55=(()=>{
   // Reserve a line for publishers above the three stand-alone licence lines.
   const pdf=summary&&o.pdfCover===true
   const extra=d.extra511,strip=extra?88:0,extraColor='#25467f'
-  const headerH=summary?154:184,top=headerH+strip,foot=pdf?H-15:H-177-(d.credits.length-3)*28
+  // Above the fixed-size credits so the QR, histogram and attribution
+  // never share warning space. A PDF cover has its own live text footer.
+  const flags=pdf?[]:d.warnings||[]
+  let warnings=flags.slice()
+  setFont(27,700)
+  if(warnings.length>1&&c.measureText(warnings.join('   /   ')).width<W-80)warnings=[warnings.join('   /   ')]
+  if(warnings.length>2||warnings.some(s=>c.measureText(s).width>1.35*(W-80))){
+   const affected=flags.map(line=>line.split(' · ')[0].replace(/^沿用 /,'')).join('、')
+   const times=flags.map(line=>line.split('最後成功 ').at(-1)).sort()
+   warnings=['沿用 '+affected,'最後成功 '+times[0]+(times.length>1?' 至 '+times.at(-1):'')+' · 分項日期見分享文字']
+  }
+  const headerH=summary?154:184,top=headerH+strip,footer=pdf?H-15:H-177-(d.credits.length-3)*28
+  const foot=footer-warnings.length*37
   const mw=wide?(map?1260:analysis||summary?960:1050):W
   const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?(summary?72:82):112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
@@ -71,7 +83,7 @@ window.Render55=(()=>{
   const workHeight=20+focus.length*(pdf&&d.summary?.total?50:85)+Math.max(qr?365:0,228+typeHeight)
   const mh=wide?foot-top-lh:
    summary?foot-top-lh-(dev?(qr?444:405):Math.max(390,workHeight)):
-   (map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace)-strip
+   (map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace)-strip-(footer-foot)
   const cx=mw/2,cy=top+mh/2,R=mh/2-35,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
   box(0,0,W,H,white);box(0,0,W,headerH,ink)
@@ -402,7 +414,11 @@ window.Render55=(()=>{
   }
   areas.set(canvas,{cx,cy,top,mh,mw})
   if(pdf)return canvas
-  box(0,foot,W,H-foot,'#f0f5f4')
+  if(warnings.length){
+   box(0,foot,W,footer-foot,'#fff0db')
+   warnings.forEach((label,i)=>text(label,40,foot+28+i*37,27,'#8d380e',700,W-80,'left',true))
+  }
+  box(0,footer,W,H-footer,'#f0f5f4')
   const caveat=dev?'年期為預測，鐵路為示意，距離為直線。不計規劃申請線索。':'按證號去重，許可未必代表施工。環評另列，不設有效期。'
   const filter=!dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
   const short=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
@@ -411,10 +427,10 @@ window.Render55=(()=>{
   const slopeOnly=extra&&!dev&&!o.cnp&&!o.permits&&!o.eia
   const landNote='土地紀錄不代表動工。年期為預測，位置及鐵路為示意，距離為直線。不計規劃申請線索。'
   const slopeNote=slopeOnly?'斜坡加固按快照列出，時間表可能更改。位置僅供參考，不表示即時危險。':(summary?workNote:message)+'斜坡另列。'
-  text(extra?(dev?landNote:slopeNote):summary&&!dev?workNote:message,40,foot+42,extra||summary&&!dev?27:32,ink,700,W-80,'left',true)
-  text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
+  text(extra?(dev?landNote:slopeNote):summary&&!dev?workNote:message,40,footer+42,extra||summary&&!dev?27:32,ink,700,W-80,'left',true)
+  text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,footer+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
-  d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))
+  d.credits.forEach((s,i)=>c.fillText(s,40,footer+102+i*28,W-80))
   return canvas
  }
  // Check the encoded bytes, not just the source canvas or PNG file size.
