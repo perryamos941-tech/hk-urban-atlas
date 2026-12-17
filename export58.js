@@ -69,8 +69,9 @@ window.Export58=(()=>{
      const time=root.querySelector('#time41')
      if(v.permits&&v.workMask)title+='挖掘按'+root.querySelector('#workKind59').selectedOptions[0].textContent+'。'
      title+='工程按'+(v.time==='custom'?v.a+' 至 '+v.b:'「'+time.selectedOptions[0].textContent+'」')+'。'
-    }else title+=v.eia?'工程只列環評。':'請先選工程圖層。'
+    }else title+=v.eia?'工程不列許可。':v.layer511&256?'工程只列斜坡。':'請先選工程圖層。'
     if(v.eia&&v.age510!=='all')title+='環評按'+Share55.eiaScope(v.age510,shot.d.t)+'。'
+    if(v.layer511)title+='另列'+Land511.label(v.layer511)+'。'
    }
    button('Hint').textContent=title+'在本機製作，首次須連線。'
   }

@@ -1,0 +1,11 @@
+#landButtons511 .swatch511,#slopeButtons511 .swatch511{flex:none;width:11px;height:11px;border-radius:50%;outline:1px solid var(--rim)}
+#slopeButtons511{margin:8px 0 1px}
+#slopeButtons511 button{grid-column:1/-1}
+#years511{width:100%;min-height:44px;margin:5px 0}
+#side #form button.status511{background:var(--soft);color:var(--accent);width:100%;border:0;border-radius:10px;font-weight:600;min-height:44px;margin:5px 0}
+#side #form button.status511:disabled{opacity:1;color:var(--muted)}
+.marker511 span{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:26px;height:26px;padding:0 4px;color:white;font-weight:700;font-size:12px;border-radius:9px;border:2px solid white;box-shadow:0 1px 4px #112f3960}
+#records511 button,.record511,#more511{overflow-wrap:anywhere}
+#records511 button small{display:block}
+.record511 small{display:block;line-height:1.6;color:var(--muted)}
+#go511,#more511{margin:10px 0;width:100%;min-height:44px}

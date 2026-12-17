@@ -1,0 +1,16 @@
+#jump511{display:flex;margin:0 0 8px;gap:2px;align-items:stretch;border-bottom:1px solid var(--rim)}
+main #side #form #jump511 button{flex:1 1 auto;padding:6px 0;min-height:44px;color:var(--accent);background:transparent;font-size:13px;font-weight:600}
+#jump511 button:after{content:' ↓';opacity:.8;font-size:11px}
+#form #fac511,#form :is(#travel511,#planning511,#works511){padding-top:8px;margin:10px 0 6px;border-top:1px solid var(--rim)}
+#form #fac511 .hd30{margin:0;gap:5px;flex-wrap:wrap}
+#fac511 .hd30 strong{margin-right:auto}
+#form #fac511 .hd30 button,#form #facDetail511{min-height:44px;min-width:44px;font-size:13px;color:var(--accent);background:transparent}
+#form #fac511 button[aria-pressed=true]{font-weight:700;text-decoration:underline;text-underline-offset:4px}
+#fac511 button:disabled{color:var(--muted);opacity:.6}
+main #side #facGrid511 button{min-height:45px;gap:4px;padding:7px 9px}
+#facGrid511 i{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#facGrid511 [aria-checked=true] i{font-weight:700;color:inherit}
+#facGrid511 [aria-checked=true] i:before{content:'✓ '}
+#facHint511{margin:6px 0 0}
+#form #facDetail511{padding:0;font-weight:600}
+@media(max-width:365px){#jump511 button:after{content:''}main #side #facGrid511 button{padding:6px;gap:3px}#facGrid511 i{font-size:12px}}

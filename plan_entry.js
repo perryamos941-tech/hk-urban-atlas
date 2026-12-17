@@ -62,8 +62,10 @@ window.PlanEntry=(()=>{
    if(match)missing.add(fmt(match[1]))
   }
   const gaps=[...missing].sort().join('、')
-  const note=[issues.includes('catalogue')?'季度目錄未能核對，沿用上次資料。':'',gaps?gaps+' 申請待核。':'',
-   issues.some(s=>s.startsWith('legacy16:'))?'2021 年第二及第三季第 16 條補錄待核。':'',
+  const reason={unlisted:'開放數據目錄未列出',section16:'官方 XML 缺第 16 條紀錄',catalogue:'目錄未能核對，沿用上次資料',pending:'待核實',withheld:'未通過公開資料核對',validation:'資料未通過驗證',offline:'來源未能讀取'}
+  const note=q?.gaps?.length?q.gaps.map(e=>((e.q?fmt(e.q)+' ':'')+({apps:'申請',plans:'圖則',catalogue:'官方目錄'}[e.kind]||'規劃資料')+' · '+(reason[e.reason]||'待核實')+'。')).join(' '):
+   [issues.includes('catalogue')?'季度目錄未能核對，沿用上次資料。':'',gaps?gaps+' 申請待核。':'',
+   issues.some(s=>s.startsWith('legacy16:'))?'部分季度的第 16 條紀錄待核。':'',
    issues.some(s=>/^(?:withheld:)?plans/.test(s))?'部分圖則公告待核。':''].join('')
   const line='規劃申請收錄至 '+(apps||'待核')+' · 核對日 '+checked
   return {line,plans,checkedPlans:q?.checked?.plans||'待核',note}
@@ -91,6 +93,12 @@ window.PlanEntry=(()=>{
    const gis=d.planningGIS
    const status=gis?.geometry===false?'<article id="rights54"><b>地名提示及申請地界</b><p>在「圖層」開啟「未來規劃」，按虛線標籤查看同區地名或屋苑相關申請。十八區清單亦可按地段、門牌或編號查找。藍色標記為有來源位置的項目。地名只供查找，不代表地盤位置。可在「圖層」關閉提示。</p><small>城規會 GIS · 專用條款待核實，暫不展示地界或推算距離。</small><p><a href="'+esc(gis.terms)+'" target="_blank" rel="noopener">官方使用條款提示 ↗</a>　<a href="'+esc(gis.search)+'" target="_blank" rel="noopener">查閱申請 ↗</a></p></article>':''
    host.innerHTML='<h3>'+d.visible+' 項預設顯示的發展 · '+d.total+' 宗規劃申請</h3>'+period+status+bc+'<p>發展資料庫共 '+d.count+' 項，包含歷史及暫未顯示的紀錄。</p><p>規劃紀錄包括歷史及被拒個案。只有 '+d.refs+' 宗有參考地標，不能用於判定申請地界。</p><p>屋宇署紀錄中有 '+((d.age[24]||0)+(d.age[36]||0))+' 項至少兩年沒有新事件。同步日期與資料期分開計算。</p><p><a href="sources52.json" target="_blank" rel="noopener">查看來源、季度核對表及使用條款（JSON）</a></p><small>只統計各資料集本身，附屬來源可能無獨立項目。屬不同統計單位，不應相加。</small>'+d.sources.filter(a=>a.id!=='tpb').map(a=>'<article><b>'+esc(names5[a.id]||cats[a.id]?.[0]||a.id)+' · '+a.count+'</b><p>資料期 '+dt(a.period)+'　'+(a.status==='partial'?'部分季度或補錄待核':a.status==='fallback'?'沿用上次資料':a.status==='ok'?'已同步':'快照')+'</p><small>檢查 '+dt(a.fetch)+' · 成功 '+dt(a.ok)+'<br>本版內容起始 '+dt(a.since)+'<br>內容版本 '+esc(a.content)+'</small></article>').join('')
+   if(d.inventory){
+    const inv=d.inventory
+    const names={land_sale:'賣地',res_pending:'住宅預售待批',res_grant:'住宅預售已批',res_exit:'住宅預售拒絕或撤回',consent_cancel:'取消同意書',land_notice:'收地及填海等公告',lease:'契約修訂',exchange:'換地',slope:'政府斜坡加固'}
+    const line=r=>'<p><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+esc(names[r.id]||r.id)+' ↗</a>　'+r.count+(r.id==='slope'?' 幅 · '+r.contracts+' 份合約':' 筆')+(r.stale?' · 沿用上次資料':'')+'<br><small>檢查 '+dt(r.checked)+' · 成功 '+dt(r.ok)+(r.period?'<br>'+(['lease','exchange'].includes(r.id)?'最近簽立 ':'紀錄日期至 ')+dt(r.period):'')+(r.warnings?'<br>註冊日期待核 '+r.warnings+' 筆':'')+'</small></p>'
+    $('quarters57').insertAdjacentHTML('afterend','<article id="inventory511"><b>發展日期及設施</b><p>預計落成 '+inv.completion+' 筆 · 預計供地 '+inv.supply+' 筆<br>有設施分類 '+inv.facilities+' 筆，可多選。未列年期的紀錄仍可有工程或審批日期。</p><details><summary>土地、預售及斜坡資料日期　›</summary>'+inv.lines.map(line).join('')+'<small>全站登記 '+inv.sources+' 個來源。土地按紀錄、斜坡按圖形分列，不計入發展及許可證總數。簽契不代表動工，斜坡時間表不代表即時危險程度。</small></details></article>')
+   }
    $('references53').onclick=()=>go('open')
   }catch{host.textContent='暫時未能讀取，請稍後重試。'}
  }

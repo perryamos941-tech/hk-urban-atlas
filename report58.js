@@ -2,12 +2,12 @@
 // standalone summary renderer. Do not serialise application or browser state.
 window.Report58=(()=>{
  'use strict'
- const W=595.28,H=841.89,L=32,R=W-L,A=R-L,BOTTOM=752
+ const W=595.28,H=841.89,L=32,R=W-L,A=R-L
  const ink='103942',teal='006D64',muted='466267',rose='A0254B',orange='A94612',plum='723D80'
  const phases={study:'研究中',plan:'規劃及設計',approved:'已批准',build:'建設中'}
  const categories={ho:'房委會',ha:'房協',bd:'樓宇',rd:'道路',walk:'行人設施',ce:'基建',de:'供地',ac:'公共建築'}
  const site='https://perryamos941-tech.github.io/hk-urban-atlas/'
- const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/gu,' ').trim()
+ const clean=v=>String(v??'').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\u00ad/g,'').replace(/[\ue000-\uf8ff]/g,'[原文缺字]').replace(/\s+/gu,' ').trim()
  const label=({ctx})=>[ctx.privateArea?'所選位置':clean(ctx.center[0]),ctx.m>=1000?ctx.m/1000+' km':ctx.m+' m'].join('  /  ')
  const metre=n=>Number.isFinite(n)?(n<10?'不足 10 米':'約 '+Math.round(n/10)*10+' 米'):'距離待核'
  const source=href=>{
@@ -70,7 +70,7 @@ window.Report58=(()=>{
   const col=s=>rgb(...s.match(/../g).map(x=>parseInt(x,16)/255))
   // Resolve internal document links after the target rows have paginated.
   const jumps=[],targets=new Map()
-  let page,part,y
+  let page,part,y,bottom
   function txt(s,x,top,z=10,c=ink,max=A,latin=false,right=false){
    if(!s)return
    const f=latin?bold:font,val=latin?s:safe(s)
@@ -99,16 +99,20 @@ window.Report58=(()=>{
    // A summary cover has no baked-in attribution. Its searchable footer
    // replaces the image credits. A non-summary snapshot retains its own.
    const {d,o}=part,embedded=cover&&!o.pdfCover
-   const credits=embedded?[]:d.credits||[]
-   const bar=816-credits.length*12
-   rect(L,bar-14,A,.7,'A9C8BF')
+   const credits=embedded?[]:(d.credits||[]).flatMap(s=>wrap(s,A,8.6))
    const stamp=embedded?'':'篩選基準日 '+d.t+'   ·   '
    const dates=embedded?'':'   ·   資料日期　'+(d.sources||[]).join('  /  ')
-   txt(stamp+'HK Urban Atlas '+version+dates,L,bar,9,muted,A-59)
+   // An extra source date must not shrink the whole footer. Give every
+   // component a line when necessary, then reserve that space above it.
+   const stamps=wrap(stamp+'HK Urban Atlas '+version+dates,A-59,9)
+   const bar=816-(credits.length+stamps.length-1)*12
+   bottom=Math.min(embedded?796:752,bar-16)
+   rect(L,bar-14,A,.7,'A9C8BF')
+   stamps.forEach((s,i)=>txt(s,L,bar+i*12,9,muted,A-59))
    txt('開啟原站',R,bar,10,teal,55,false,true)
    link(R-52,bar-11,52,14,site)
    credits.forEach((s,i)=>{
-    const top=bar+(i+1)*12
+    const top=bar+(i+stamps.length)*12
     txt(s,L,top,8.6,muted)
     if(s.includes('openstreetmap.org/copyright'))link(L,top-9,A,12,'https://www.openstreetmap.org/copyright')
     if(s.includes('portal.csdi.gov.hk'))link(L,top-9,A,12,'https://portal.csdi.gov.hk/csdi-webpage/doc/TNC')
@@ -123,13 +127,19 @@ window.Report58=(()=>{
    const img=await pdf.embedPng(raw)
    const url=returnURL(part),summary=d.summary||{}
    const filter=!o.dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask):''
-   const filters=[d.subtitle,filter&&'挖掘篩選 · '+filter,!o.dev&&o.eia&&d.eiaScope&&'環評 · '+d.eiaScope].filter(Boolean).join('   ·   ')
+   const extra=d.extra511
+   const first=extra?.rows[0],slopeOnly=!o.dev&&extra&&!o.permits&&!o.cnp&&!o.eia
+   const filters=[d.subtitle,filter&&'挖掘篩選 · '+filter,!o.dev&&o.eia&&d.eiaScope&&'環評 · '+d.eiaScope,
+    extra?.label&&!slopeOnly&&'另列 · '+extra.label,extra?.note].filter(Boolean).join('   ·   ')
    const filterLines=wrap(filters,A-118,9.5)
    const highlights=o.pdfCover&&!o.dev?(summary.highlights||[]).filter(r=>r.code&&r.k!=='eia').slice(0,2):[]
-   const caveat=o.dev?'年期為預測。鐵路位置為示意，距離為直線。不計規劃申請線索。':
+   const caveat=slopeOnly?'斜坡按資料快照列出，完成時間表可變。位置僅供參考，並非即時危險評估。':
+    o.dev?'年期為預測。鐵路位置為示意，距離為直線。不計規劃申請線索。':
     '* 街名屬推算，位置僅供參考。直線量至申報範圍或噪音代表點。許可期內未必每日施工。環評另列。'
-   const reserve=highlights.length*21+filterLines.length*12+(o.pdfCover?19:0)+12
-   const size=img.scaleToFit(A,(o.pdfCover?BOTTOM:796)-y-reserve),u=L+(A-size.width)/2
+   const extraLines=extra?wrap([extra.summary,first&&'最近 '+first.code,first?.label,first?.where,first?.dates].filter(Boolean).join(' · '),A-100,9.6):[]
+   const extraHeight=extraLines.length?extraLines.length*12+9:0
+   const reserve=highlights.length*21+extraHeight+filterLines.length*12+(o.pdfCover?19:0)+12
+   const size=img.scaleToFit(A,bottom-y-reserve),u=L+(A-size.width)/2
    page.drawImage(img,{x:u,y:H-y-size.height,width:size.width,height:size.height})
    if(url)link(u,y,size.width,size.height,url)
    y+=size.height+6
@@ -148,6 +158,15 @@ window.Report58=(()=>{
     }
     y+=21
    }
+   if(extraHeight){
+    rect(L,y,A,extraHeight-1,'E4EFF4')
+    extraLines.forEach((s,i)=>txt(s,L+6,y+14+12*i,9.6,ink,A-100))
+    if(first&&!brief){
+     txt('查看明細  >',R-7,y+14,10,teal,73,false,true)
+     jumps.push({page,code:first.code,top:y,height:extraHeight-1})
+    }
+    y+=extraHeight
+   }
    y+=12
    txt(url?'開啟原站相同篩選':'未附位置連結',R,y,10,url?teal:muted,112,false,true)
    if(url)link(R-107,y-11,107,14,url)
@@ -161,12 +180,13 @@ window.Report58=(()=>{
    const cols=xs.map((x,i)=>(xs[i+1]??A)-x-8)
    const z=compact?9.4:10,lead=compact?11.6:13,base=compact?6:7
    function start(continued=false){
-    const inline=following&&!continued&&y+142<=BOTTOM
+    const inline=following&&!continued&&y+142<=bottom
     if(!inline)add(part.o.dev?'發展明細':'工程明細')
     const head=name+'   /   '+count+' 筆'+(continued?'（續）':'')
     txt(head,L,y+(inline?25:20),inline?15:21,color)
-    txt(caption,L,y+(inline?42:43),9.8,muted)
-    y+=inline?51:56
+    const captionLines=wrap(caption,A,9.8)
+    captionLines.forEach((s,i)=>txt(s,L,y+(inline?42:43)+i*13,9.8,muted))
+    y+=(inline?51:56)+Math.max(0,captionLines.length-1)*13
     if(note){txt(note,L,y+8,9.3,muted);y+=14}
     if(breakdown&&!continued){
      // Keep each work type and its count on the same line.
@@ -194,9 +214,9 @@ window.Report58=(()=>{
    return (index,fields,{href='',target=2,highlight=false,piling=false,code='',project=''}={})=>{
     const blocks=fields.map((v,j)=>(Array.isArray(v)?v:[v]).flatMap(s=>wrap(s,cols[j],z)))
     const lines=Math.max(1,...blocks.map(b=>b.length))
-    if(y+base+lead*lines>BOTTOM&&y>150)start(true)
+    if(y+base+lead*lines>bottom&&y>150)start(true)
     for(let offset=0;offset<lines;){
-     let n=Math.min(lines-offset,Math.floor((BOTTOM-y-base)/lead))
+     let n=Math.min(lines-offset,Math.floor((bottom-y-base)/lead))
      if(n<1){start(true);continue}
      let h=base+lead*n
      if(!offset&&code)targets.set(code,{page,top:y})
@@ -275,7 +295,10 @@ window.Report58=(()=>{
      const meta=ctx.rows[view.sourceIndex??i]||{}
      const units=o.units&&['ho','ha'].includes(meta.origin)&&Number.isInteger(meta.flats)&&meta.flats>0?'約 '+meta.flats+' 伙':''
      const dates=view.dates?.length?view.dates:[view.date||r.sub]
-     row(i,[view.code||'D'+seq(i),categories[meta.category]||'其他',[view.name||r.name,view.group],[...dates,units]],
+     const selected=ctx.mapFilters?.f
+     const tags=selected?.startsWith('f511-')&&window.Fac511?.tags?Fac511.tags(meta,selected):[]
+     const kind=[categories[meta.category]||'其他',...tags]
+     row(i,[view.code||'D'+seq(i),kind,[view.name||r.name,view.group],[...dates,units]],
       {href:source(meta.url),project:projectURL(part,meta.pid)})
     }
    }
@@ -295,20 +318,45 @@ window.Report58=(()=>{
      row(i,[seq(i),r.name,[phases[r.phase]||'階段待核',timing],at],{href:source(r.source),target:1})
     }
    }else{
-    if(y+55>BOTTOM)add('發展明細')
+    if(y+55>bottom)add('發展明細')
     txt('未來鐵路',L,y+26,14,rose)
     txt(rail.status==='unavailable'?'未能載入鐵路資料，請稍後再查。':'已定位資料中未見符合項目。'+missing,L,y+45,10,muted)
+   }
+  }
+  // Extra layers are independent of permit, development and rail counts.
+  // Only print the exact nearby rows selected for this particular cover.
+  async function supplements(){
+   const extra=part.d.extra511
+   if(!extra?.rows.length)return
+   const {rows}=extra,dev=part.o.dev
+   const name=dev?'土地與預售另列':'政府斜坡加固另列'
+   const note=dev?'地點按代表點或簡化公告範圍。簽契、收地或預售都不代表動工。':
+    '按斜坡編號列出，同一合約可包括多個斜坡。完成時間表可變，並非即時危險評估。'
+   const caption=[extra.label,extra.note,'按直線距離排列。按綠色類別查閱來源。'].filter(Boolean).join(' · ')
+   const row=grid({name,count:rows.length,color:'205B78',compact:true,
+    xs:[6,44,119,317,393],headers:['編號','類別',dev?'地點、地段及用途':'斜坡、地點及合約','方向及距離',dev?'紀錄日期及年期':'工程時間表及核對日'],
+    caption,note})
+   for(const [i,r]of rows.entries()){
+    await report(i,rows.length)
+    const lot=r.lot&&!r.location?.includes(r.lot)?r.lot:''
+    const place=[...new Set([r.title,r.location,lot,r.use,r.contract&&'合約 '+r.contract].map(clean).filter(Boolean))]
+    const dates=[r.dates||'日期待核',r.asOf&&(r.stale?'沿用 ':'核對 ')+r.asOf]
+    row(i,[r.code,r.label,place,r.where||metre(r.distance),dates],
+     {code:r.code,target:1,href:source(r.url)})
    }
   }
   for(part of parts){
    progress(part.o.dev?'正在製作未來發展圖':'正在製作工程影響圖')
    await cover()
-   if(!part.brief)await(part.o.dev?projects():works())
+   if(!part.brief){
+    await(part.o.dev?projects():works())
+    await supplements()
+   }
   }
   for(const jump of jumps){
    const target=targets.get(jump.code)
    if(!target)throw Error('找不到工程明細')
-   const annotation=pdf.context.obj({Type:'Annot',Subtype:'Link',Rect:[L,H-jump.top-20,R,H-jump.top],Border:[0,0,0],
+   const annotation=pdf.context.obj({Type:'Annot',Subtype:'Link',Rect:[L,H-jump.top-(jump.height||20),R,H-jump.top],Border:[0,0,0],
     Dest:[target.page.ref,'XYZ',0,H-target.top+16,null]})
    jump.page.node.addAnnot(pdf.context.register(annotation))
   }

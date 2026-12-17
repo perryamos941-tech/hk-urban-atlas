@@ -23,12 +23,15 @@ function initDeck(){
  form.insertAdjacentHTML('afterbegin',`
  <section id="deck0"><div class="modes5"><button id="future5">未來發展</button><button id="impact5">近期影響</button><button id="study5">深入研究</button></div><div class="hd30"><strong>城市發展</strong><button id="all30"></button></div>
  <div class="grid30" id="cityGrid">${city.map(([s,a],i)=>a.length?card(i,s,i):'').join('')}</div>
- <small id="cityScope59"></small><div id="railMenu"></div>
+ <small id="cityScope59"></small>
+ <details id="sub30"><summary>個別發展類別及北部都會區</summary></details>
+ <div id="fac511"></div>
+ <div class="hd30" id="travel511"><strong>未來交通</strong></div><div id="railMenu"></div>
+ <div class="hd30" id="planning511"><strong>土地及規劃</strong></div>
  <div id="plan44"><button type="button" id="planBrowse44" onclick="PlanEntry.go()">規劃申請及改劃　›</button><button type="button" id="planOn44" role="switch" aria-checked="false" onclick="PlanEntry.go('toggle')">參考地標</button></div>
  <button type="button" id="switch54" role="switch" aria-checked="true" onclick="Near54.toggle()">放大地圖時顯示地名規劃提示</button>
- <button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button>
- <details id="sub30"><summary>個別發展類別</summary></details>
- <div class="hd30"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
+ <div id="landGroup511"><button type="button" class="land04" onclick="LandView.open(false)">土地、預售及收地公告　›</button></div>
+ <div class="hd30" id="works511"><strong>工程及環境</strong><button id="workFilters">篩選 ›</button></div>
  <small id="eScope59" hidden></small><div class="grid30" id="extraGrid">${Object.keys(extras).map((k,i)=>card(k,extras[k],i+6)).join('')}</div>
  <button id="direct30" hidden></button><small id="status30" role="status"></small></section>
  <section id="deck1" hidden><h3>地區</h3><div id="areas30"><button>全港</button><button>目前畫面</button><button>我的附近</button></div>
@@ -62,6 +65,8 @@ function initDeck(){
  $('xpOptions').insertAdjacentHTML('beforeend','<details id="multi30"><summary>選擇多個工程類別</summary><div></div></details>')
  $('map').insertAdjacentHTML('afterend','<div id="chips30"></div>')
  Work59.mount()
+ Fac511.mount()
+ window.Land511?.mount()
  let current=0
  const buttons=[$('filter'),$('filters30'),$('maps30')]
  function page(n){
@@ -91,7 +96,7 @@ function initDeck(){
    el.setAttribute('aria-checked',v);el.lastElementChild.textContent=v==='mixed'?'−':v?'✓':''
   }
   $('all30').textContent=enabled.size===keys.length?'全部關閉':'全部開啟'
-  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())+Number(!!window.Plan44?.active())+Number(!!window.Future56?.mask())
+  $('showAtlas').dataset.n=on+Number(railEntry.enabled())+Number(Footprints.enabled())+Number(!!window.Plan44?.active())+Number(!!window.Future56?.mask())+Number(!!window.Land511?.mask())
   const roads=$('xpOn').checked||$('tdOn').checked
   $('time30').hidden=$('direct30').hidden=!roads
   $('xpFrom').max=$('xpTo').value;$('xpTo').min=$('xpFrom').value
@@ -102,7 +107,7 @@ function initDeck(){
   $('auto30').setAttribute('aria-pressed',modeMap==='auto')
   $('appearance30').value=pref
   $('chips30').innerHTML=Object.keys(extras).filter(k=>$(k).checked).map(k=>'<button data-off="'+k+'">'+(k==='xpOn'&&Work59.selected()?Work59.text(Work59.selected()):extras[k])+' ×</button>').join('')+(roads&&$('xpTime').selectedIndex>0?'<button data-off="time">'+esc($('xpTime').selectedOptions[0].text)+' ×</button>':'')
-  railEntry.chip();Footprints.sync();window.Plan44?.chip();window.Future56?.sync();status()
+  railEntry.chip();Footprints.sync();window.Plan44?.chip();window.Future56?.sync();window.Land511?.sync();Fac511.sync();status()
  }
  function counts(){
   if(!$('xpOn').checked)Work59.progress()
@@ -163,7 +168,7 @@ function initDeck(){
  areas[0].onclick=()=>{clearArea();zone.value='';boundary();home();render()}
  areas[1].onclick=()=>{clearArea();viewBox=map.getBounds();zone.value='';boundary();updateArea();render()}
  areas[2].onclick=()=>{hide();$('gps').click()}
- function reset(){window.Future56?.set(0,false);window.Plan44?.clear();Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;Work59.clear();save();page(0)}
+ function reset(){window.Land511?.reset();window.Future56?.set(0,false);window.Plan44?.clear();Footprints.reset();for(const k of Object.keys(extras))$(k).checked=false;Work59.clear();save();page(0)}
  function clear(){for(const k of choices)$(k).value={label30:'normal',opacity30:'26',quality30:'auto'}[k];economical=lightDevice;reset()}
  try{
   const v=JSON.parse(localStorage.getItem(key))||{}

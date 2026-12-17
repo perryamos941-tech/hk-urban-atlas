@@ -1,7 +1,7 @@
 """One version for the page, both menus, the release record and live checks."""
 import re
 
-VERSION='V0.5.10'
+VERSION='V0.5.11'
 EDITION=r'(<small id="edition">)[^<]*(</small>)'
 INFO=r'(<dialog id="info">[^<]*<div class="row"><b>HK Urban Atlas\s+)[^<]*(</b>)'
 

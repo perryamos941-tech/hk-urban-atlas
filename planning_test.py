@@ -13,6 +13,10 @@ assert len(by)==len(out['items']) and len(by)>=6000
 # The deployable snapshot may end before the local import pending licence verification.
 public=p.public_db(db)
 visible=public['apps']
+health=read('dist/health5.json')
+assert health['quarters']['gaps']==p.public_gaps(out['issues'],db)
+assert all(set(x)=={'q','kind','reason'} for x in health['quarters']['gaps'])
+assert health['quarters']['through']==out['through']
 assert [max(visible),max(public['plans'])]==out['through']
 gpublic=p.group({'apps':visible})
 assert set(by)==set(gpublic)

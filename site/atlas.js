@@ -1014,7 +1014,7 @@ function defaults(){window.Deck?.clear();
  ready=true
 }
 
-function eligible32(r,global=false){const sk=salesFilter.value;return relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(!ft.value||r.facilities[ft.value])))&&(global||!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))}
+function eligible32(r,global=false,allFacilities=false){const sk=salesFilter.value;return relevant(r)&&passesTime(r)&&(sk?r.category==='sale'&&saleOK(r,sk):r.category!=='sale')&&(!territoryPlan(r)||(!zone.value&&!viewBox&&!radiusM))&&(scopeMode==='all'||(scopeMode==='planning'?r.case:r.facilities&&(allFacilities||Fac511.matches(r,ft.value))))&&(global||!zone.value||r.districts.includes(zone.value))&&(sk||applyPhase(r))}
 let typing5=false
 function render(){if(batch32)return;if($('side').classList.contains('open')&&!mode)window.Deck?.sync();
  keep()
@@ -1028,8 +1028,12 @@ function render(){if(batch32)return;if($('side').classList.contains('open')&&!mo
  $('consentNote').hidden=!sk
  $('consentNote').textContent='按預售紀錄計算，包含不同期數及資助出售房屋。選回工程地圖即可退出。'
  phase.disabled=!!sk;for(const el of document.querySelectorAll('.chips button'))el.disabled=!!sk
- let rows=data.filter(r=>eligible32(r)&&(!radiusM&&!viewBox||(radiusM&&anchor&&!r.site?District.inside(r,anchor[1],anchor[2],radiusM):r.site?inArea(r.site):r.g.some(inArea))))
+ let rows=data.filter(r=>eligible32(r,false,true)&&(!radiusM&&!viewBox||(radiusM&&anchor&&!r.site?District.inside(r,anchor[1],anchor[2],radiusM):r.site?inArea(r.site):r.g.some(inArea))))
+ window.Fac511?.pool(rows)
+ if(scopeMode==='amenity'&&ft.value)rows=rows.filter(r=>Fac511.matches(r,ft.value))
  matches=rows.filter(r=>sk||enabled.has(r.category));shown=matches.filter(r=>r.g.length&&!territoryPlan(r));
+ window.Fac511?.sync()
+ if(!$('side').classList.contains('open')||mode)window.Land511?.sync()
  $('facNote').textContent=matches.length+' 項相關工程 · '+shown.length+' 項已定位。包括改建及擴建，點選項目可查看辨識依據。'
  $('planCount').textContent=matches.length+' 項 · '+matches.filter(r=>r.application?.open).length+' 項於快照日徵詢意見'
  let holds=matches.filter(r=>r.reason);

@@ -5,6 +5,8 @@ import datetime as dt, json, hashlib, re, subprocess, unicodedata, xml.etree.Ele
 DB=Path('planning.json')
 LINKS=Path('planning-bd.json')
 LEGACY_16=('20212','20213')
+class Unlisted(ValueError):
+ """The catalogue was fetched and checked but does not list this quarter."""
 import catalogue52 as catalog
 CREDIT='資料來源及知識產權歸屬：香港特別行政區政府、城市規劃委員會、屋宇署及相關機構 · DATA.GOV.HK。用途及地區由本站推算。'
 def require(ok,msg):
@@ -107,12 +109,16 @@ def seed(folder):
 def pull(kind,q):
  return subprocess.check_output(['curl','--disable','--proto','=https','-fsS','--connect-timeout','6','--max-time','25','--retry','1','--max-filesize','8000000',catalog.endpoint(kind,q)],timeout=55)
 def nextq(q):return str(int(q)+1 if q[-1]!='4'else int(q)+7)
-def verified_quarter(kind,q,raw,prev):
+def verified_quarter(kind,q,raw,prev,*,complete=False):
  # Replace a complete quarter only. Repeated outcomes on different dates
  # are distinct events. A changed outcome for the same hearing is a revision.
  if kind=='apps':
-  rows=apps(raw,q,published_sections=True)
-  if q in LEGACY_16:
+  rows=apps(raw,q,published_sections=not complete)
+  if q in LEGACY_16 and complete:
+   # Lower bounds come from the previously observed hearing sets. Do not
+   # publish a token section returned by an incomplete endpoint.
+   require(sum(r[1]=='16' for r in rows)>={'20212':260,'20213':303}[q],'short section 16')
+  if q in LEGACY_16 and not complete:
    rows=sorted(rows+[x for x in prev if x[1]=='16'])
   require(all((x[1]=='12A')==x[0].startswith('Y/') for x in rows),'case and section mismatch')
   require(len({(x[0],x[2])for x in rows})==len(rows),'conflicting or duplicate hearing')
@@ -125,6 +131,39 @@ def verified_quarter(kind,q,raw,prev):
  require(all(tuple(x[:3])in keys for x in prev),'quarter lost data')
  return rows
 
+def xml16_receipt(uid,rows):
+ # Only the normalised XML rows are fingerprinted. No personal columns,
+ # raw feed, address dictionary or geometry are copied into the receipt.
+ part=sorted(r for r in rows if r[1]=='16')
+ require(part and uid,'missing XML section or catalogue resource')
+ return dict(resource=uid,count=len(part),sha256=hashlib.sha256(dump(part).encode()).hexdigest())
+
+def verified16(db,ledger,q):
+ proof=db.get('verified16',{}).get(q)
+ if not proof or q not in LEGACY_16:return False
+ try:return proof==xml16_receipt(ledger['apps'][q],db['apps'][q])
+ except (ValueError,KeyError):return False
+
+def public_gaps(issues,raw):
+ # Only an explicit allow-list of codes is exposed. In particular, never
+ # report the contents of an XML parser exception or unverified observations.
+ gaps={}
+ reasons=raw.get('quarterReasons',{})
+ for key in sorted(issues):
+  if key=='catalogue':
+   gaps['catalogue']=dict(kind='catalogue',q='',reason='catalogue')
+   continue
+  if key.startswith('legacy16:') and key[9:] in LEGACY_16:
+   gaps[key]=dict(kind='apps',q=key[9:],reason='section16')
+   continue
+  m=re.fullmatch('(withheld:)?(apps|plans)(20[0-9]{2}[1-4])',key)
+  if not m:continue
+  prefix,kind,q=m.groups()
+  reason=reasons.get(kind+q)
+  if reason not in ('unlisted','offline','validation'):reason='withheld' if prefix else 'pending'
+  gaps[kind+q]=dict(kind=kind,q=q,reason=reason)
+ return list(gaps.values())
+
 def historical_checks(quarters,failed,day):
  # A scheduled run never replays the entire archive because of one outage.
  # Keep a rotating slot even while previously failed quarters are outstanding.
@@ -134,24 +173,43 @@ def historical_checks(quarters,failed,day):
  retry=[q for q in quarters if q in failed and q!=first]
  return [first]+([retry[n%len(retry)]]if retry else [])
 
-def sync(db,today,fetch,prior=None):
+def sync(db,today,fetch,prior=None,*,ledger=None):
  import copy
  result=copy.deepcopy(db)
  issues={s for s in db.get('issues',[]) if re.fullmatch(r'(apps|plans)20[0-9]{2}[1-4]',s)}
+ reasons=result.setdefault('quarterReasons',{})
+ result['catalogueAttempt']=today.isoformat()
  last=str(today.year*10+(today.month-1)//3+1)
  for kind in ['apps','plans']:
   start=max(db[kind])
   def check(q):
    try:
     prev=(prior or db)[kind].get(q,[])
-    rows=verified_quarter(kind,q,fetch(kind,q),prev)
+    raw=fetch(kind,q)
+    legacy=kind=='apps' and q in LEGACY_16 and ledger is not None
+    complete=False
+    if legacy:
+     # Recheck the authorised XML itself. Missing sections never promote
+     # the old XLS supplement, even when the other two sections validate.
+     whole=ET.fromstring(raw)
+     complete=bool(whole.findall('S16/Application'))
+     if not complete:require(not verified16(db,ledger,q),'previously verified section missing')
+    rows=verified_quarter(kind,q,raw,prev,complete=complete)
+    if complete:
+     receipt=xml16_receipt(ledger[kind][q],rows)
+     result.setdefault('verified16',{})[q]=receipt
+     print('TPB section 16 XML verified',q,receipt['count'])
    except Exception as exc:
-    print('::warning::Retained previous planning data',kind,q,type(exc).__name__)
+    reason='unlisted' if isinstance(exc,Unlisted) else 'offline' if isinstance(exc,(OSError,subprocess.SubprocessError)) else 'validation'
+    reasons[kind+q]=reason
+    if reason=='unlisted':print('TPB awaiting open XML catalogue entry',kind,q)
+    else:print('::warning::Retained previous planning data',kind,q,reason,type(exc).__name__)
     issues.add(kind+q)
     return False
    if rows!=prev:print('TPB revised',kind,q,len(prev),'->',len(rows))
    result[kind][q]=rows
    issues.discard(kind+q)
+   reasons.pop(kind+q,None)
    if q>=start:result['checked'][kind]=today.isoformat()
    return True
   if start>=last:continue
@@ -163,7 +221,14 @@ def sync(db,today,fetch,prior=None):
    q=nextq(q)
   if q<last:issues.add(kind+q)
   failed={i[len(kind):] for i in issues if i.startswith(kind)}
-  for q in historical_checks(sorted(db[kind])[:-1],failed,today):check(q)
+  historical=historical_checks(sorted(db[kind])[:-1],failed,today)
+  if kind=='apps' and ledger is not None:
+   # Rotate one legacy quarter per date independently of the long history
+   # sweep. A repaired XML resource will be picked up in at most two runs
+   # on consecutive dates. Preserve the original hearing-key coverage.
+   legacy=[q for q in LEGACY_16 if q in db[kind] and not verified16(db,ledger,q)]
+   if legacy:historical.append(legacy[today.toordinal()%len(legacy)])
+  for q in dict.fromkeys(historical):check(q)
  result['issues']=sorted(issues)
  validate(result)
  return result
@@ -182,14 +247,16 @@ def listed(db,ledger):
  return dict(db,**{k:{q:r for q,r in db[k].items() if q in ledger[k]} for k in catalog.DATASETS})
 def public_db(db):
  # Gate before grouping, so a withheld event cannot affect search, status or links.
- d=listed(db,catalog.read())
+ ledger=catalog.read()
+ d=listed(db,ledger)
  issues=list(db.get('issues',[]))
  for k in catalog.DATASETS:
   for q in sorted(set(db[k])-set(d[k])):issues.append('withheld:'+k+q)
  for q in LEGACY_16:
+  if verified16(db,ledger,q):continue
   old=d['apps'][q]
   d['apps'][q]=[r for r in old if r[1]!='16']
-  if len(old)!=len(d['apps'][q]):issues.append('legacy16:'+q)
+  issues.append('legacy16:'+q)
  d['issues']=sorted(set(issues))
  return d
 def update(db,today,lookup=catalog.refresh,download=pull):
@@ -199,12 +266,12 @@ def update(db,today,lookup=catalog.refresh,download=pull):
   require(all(allowed[k].get(q)==uid for k in old for q,uid in old[k].items()),'catalogue changed')
  except Exception as e:
   print('::warning::TPB catalogue unavailable or changed, retaining verified snapshot',type(e).__name__)
-  return dict(db,issues=sorted(set(db.get('issues',[]))|{'catalogue'})),old
+  return dict(db,issues=sorted(set(db.get('issues',[]))|{'catalogue'}),catalogueAttempt=today.isoformat(),quarterReasons={}),old
  def checked(k,q):
-  require(q in allowed[k],'not an open catalogue resource')
+  if q not in allowed[k]:raise Unlisted('not an open catalogue resource')
   return download(k,q)
  active=listed(db,old)
- new=sync(active,today,checked,db)
+ new=sync(active,today,checked,db,ledger=allowed)
  # Retain pre-existing unverified observations separately. Never promote them
  # just because an endpoint appeared: require a successful fresh fetch first.
  accepted={k:{q:allowed[k][q] for q in new[k]} for k in catalog.DATASETS}

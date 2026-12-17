@@ -26,6 +26,21 @@ with sync_playwright() as pw:
    assert page.evaluate("searchPlaces(norm('HAVA'))[0][0]==='朗天峰' && data.length>0 && !$('gps').disabled")
    assert page.evaluate("typeof Env==='object' && !!assets.cnp && !!assets.eia && !!document.querySelector('#epLayers')")
    page.evaluate("document.getElementById('eC').checked=document.getElementById('eE').checked=true;Env.refresh()")
+   page.evaluate("tab(0)")
+   page.wait_for_selector('#landButtons511',state='attached')
+   assert page.locator('[data-fac511]').count()==6
+   assert page.locator('[data-land511]').count()==9
+   counts=page.evaluate("""async ()=>{
+    const extra=await asset('extra511'), inv=(await asset('health5')).inventory
+    const local=await Land511.nearby(1023,['旺角站',22.3194,114.1694],3000)
+    if(!local.length||!inv||!extra.rows.length||!local.every(r=>r.dates&&r.title&&r.where))throw Error('inventory mismatch')
+    return [inv.sources,extra.rows.length,local.length]
+   }""")
+   page.evaluate("hide();PlanEntry.health()")
+   page.wait_for_selector('#inventory511')
+   assert page.locator('#inventory511 a').count()==9
+   page.evaluate('pop.close()')
+   print('PASS public community filters, layer dates and land/slope queries',counts)
    assert page.evaluate("!document.getElementById('eStatus').textContent.includes('未能')")
    page.click('#findAtlas')
    page.fill('#q','HAVA')

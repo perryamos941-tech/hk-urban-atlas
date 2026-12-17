@@ -30,6 +30,8 @@ def index():
   sources[k]=dict(provider='地政總署',url=r['dataset'],terms=[TERMS,CSDI])
  sources['rail-news']=dict(provider='政府新聞處',url='https://www.info.gov.hk/gia/rss/general_zh.xml',terms=[TERMS])
  sources['osm']=dict(provider=OPEN,url='https://download.geofabrik.de/asia/china/hong-kong.html',terms=[ODBL,'https://opendatacommons.org/licenses/odbl/1-0/'])
+ import extra511
+ sources.update(extra511.catalogue())
  for k,v in read().items():sources[k]['resources']=v
  return dict(credit=CREDIT+' '+OPEN,sources=sources,scope='城規會僅用已核對的季度 XML；不含申請 GIS 地界。地圖底圖服務另見站內條款。')
 def public(name,d):

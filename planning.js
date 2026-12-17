@@ -190,7 +190,7 @@ window.Plan44=(()=>{
  function list(){
   panel('規劃及改劃','<div class="p44"><div class="pair44"><button id="app44" aria-pressed="'+!plans+'">規劃申請</button><button id="oz44" aria-pressed="'+plans+'">法定圖則</button></div><input id="query44" aria-label="搜尋規劃紀錄" placeholder="地名＋用途、地段、門牌或編號">'+
   (plans?'':'<div class="pair44"><select aria-label="按推算地區" id="area44">'+opt('','全港地區')+[...new Set(db.items.map(r=>r[3]))].sort().map(t=>opt(t,t)).join('')+'</select><select aria-label="按申請用途" id="use44">'+opt('','全部用途')+opt('excludeSmall','隱藏小型屋宇')+opt('otherHome','其他住宅（未細分）')+[...new Set(db.items.flatMap(r=>r[2]))].map(t=>opt(t,t)).join('')+'</select></div><div class="pair44"><select aria-label="按規劃狀態" id="phase44">'+opt('','全部狀態')+opt('stars','我的關注')+opt('recent','近期決定（效力另核）')+opt('history','歷史及待核實')+opt('missing','未定位')+opt('landmark','只有參考地標')+Object.entries(labels).map(([k,v])=>opt(k,v)).join('')+opt('address','同門牌屋宇署紀錄')+'</select>'+refs.select()+'</div>')+
-  '<small>資料截至 '+quarter(db.through[plans?1:0])+' · '+(plans?'圖則公告':'按編號合併，用途由本站推算。地段及門牌配對不計入附近發展總數。')+(db.issues.some(k=>!k.startsWith('legacy16:'))?' · 部分季度待核，沿用已核實紀錄':'')+(!plans&&db.issues.some(k=>k.startsWith('legacy16:'))?' · 2021 年第二、三季第 16 條補錄待核，暫未列出':'')+'</small><div id="data44"></div>'+credit()+'</div>')
+  '<small>資料截至 '+quarter(db.through[plans?1:0])+' · '+(plans?'圖則公告':'按編號合併，用途由本站推算。地段及門牌配對不計入附近發展總數。')+(db.issues.some(k=>!k.startsWith('legacy16:'))?' · 部分季度待核，沿用已核實紀錄':'')+(!plans&&db.issues.some(k=>k.startsWith('legacy16:'))?' · 部分季度的第 16 條紀錄待核，缺漏詳見「資料日期及覆蓋」':'')+'</small><div id="data44"></div>'+credit()+'</div>')
   $('app44').onclick=()=>{plans=false;filter='';list()}
   $('oz44').onclick=()=>{plans=true;filter='';list()}
   const input=$('query44');input.value=filter;let timer

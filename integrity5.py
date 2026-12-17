@@ -52,7 +52,12 @@ def report(p,put):
  import sources54
  policy=sources54.public()
  sources54.guard(policy)
- put('health5',dict(planningGIS=policy,quarters=dict(through=d['through'],checked=d['checked']),evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
+ import planning
+ raw=json.loads(planning.DB.read_bytes())
+ attempt=raw.get('catalogueAttempt')
+ if not isinstance(attempt,str) or not re.fullmatch(r'20\d\d-\d\d-\d\d',attempt):attempt=None
+ quarters=dict(through=d['through'],checked=d['checked'],attempt=attempt,gaps=planning.public_gaps(d['issues'],raw))
+ put('health5',dict(planningGIS=policy,quarters=quarters,evidence=load('evidence53')['meta'],sources=out,visible=visible,age=stats,refs=refs,total=len(items),issues=d['issues'],count=len(rows)))
 def clues(snap,put):
  # Keep the OSM name dictionary separate. Locality centres do not identify parcels.
  from collections import defaultdict
