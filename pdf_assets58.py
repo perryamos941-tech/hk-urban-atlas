@@ -86,7 +86,7 @@ def prepare(site):
     # used in stages, labels, contractor categories and source notices.
     chars = set('樓宇挖掘准許證噪音環評鐵路站□')
     for name in ('start', 'landmarks', 'names', 'projects', 'permits', 'cnp', 'eia',
-                 'rail-news', 'rail-osm', 'localities5'):
+                 'rail-news', 'rail-osm', 'localities5', 'lands', 'extra511'):
         chars.update((site / (name + '.json')).read_text(encoding='utf-8'))
     for name in ('report58.js', 'poster.js', 'plus.js', 'atlas.js'):
         chars.update((site / name).read_text(encoding='utf-8'))

@@ -103,7 +103,18 @@ def run():
   frozen,accepted=p.update(db,today,lambda:changed,revisions)
   assert not requested and accepted==ledger and frozen==dict(db,issues=['catalogue'])
   gone,accepted=p.update(db,future,lambda:ledger,revisions)
-  assert len(requested)==4 and accepted==ledger and max(gone['apps'])==through
+  # Both regular rotations plus a single, listed section 16 retry. A
+  # collision with the regular slot must not issue a second download.
+  regular=old[future.toordinal()%len(old)]
+  expected={(kind,q) for kind in ledger for q in (through,regular)}
+  expected.add(('apps',p.LEGACY_16[future.toordinal()%len(p.LEGACY_16)]))
+  assert set(requested)==expected and len(requested)==len(expected)
+  assert accepted==ledger and max(gone['apps'])==through
+  assert sorted(gone['issues'])==['apps20263','plans20263']
+  requested.clear()
+  retry,accepted=p.update(gone,future+dt.timedelta(days=1),lambda:changed,revisions)
+  assert not requested and accepted==ledger and retry==dict(gone,issues=['apps20263','catalogue','plans20263'])
+  assert all(x['reason']!='unlisted' for x in p.public_gaps(retry['issues'],retry))
   assert not any(r[1]=='16'for q in p.LEGACY_16 for r in p.public_db(gone)['apps'][q])
  assert p.dump(db)==prior
 

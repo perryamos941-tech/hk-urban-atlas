@@ -42,7 +42,14 @@ window.Render55=(()=>{
   function badge(x,y,r,color,kind,num){
    for(const [size,fill] of [[r+(num?4:3),white],[r,color]]){
     if(kind==='cnp')box(x-size,y-size,size*2,size*2,fill,Math.max(3,r*.3))
-    else if(kind==='eia'){
+    else if(kind==='extra511'){
+     c.beginPath()
+     for(let i=0;i<6;i++){
+      const a=i*Math.PI/3
+      c.lineTo(x+size*1.2*Math.cos(a),y+size*1.2*Math.sin(a))
+     }
+     c.closePath();c.fillStyle=fill;c.fill()
+    }else if(kind==='eia'){
      c.save();c.translate(x,y);c.rotate(Math.PI/4)
      box(-size*.84,-size*.84,size*1.68,size*1.68,fill,4);c.restore()
     }else dot(x,y,size,fill)
@@ -53,7 +60,8 @@ window.Render55=(()=>{
   const pageName=pg.pages>1?'第 '+(pg.page+1)+' / '+pg.pages+' 組':''
   // Reserve a line for publishers above the three stand-alone licence lines.
   const pdf=summary&&o.pdfCover===true
-  const top=summary?154:184,foot=pdf?H-15:H-177-(d.credits.length-3)*28
+  const extra=d.extra511,strip=extra?88:0,extraColor='#25467f'
+  const headerH=summary?154:184,top=headerH+strip,foot=pdf?H-15:H-177-(d.credits.length-3)*28
   const mw=wide?(map?1260:analysis||summary?960:1050):W
   const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?(summary?72:82):112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
@@ -61,23 +69,42 @@ window.Render55=(()=>{
   const workHeight=20+focus.length*(pdf&&d.summary?.total?50:85)+Math.max(qr?365:0,228+typeHeight)
   const mh=wide?foot-top-lh:
    summary?foot-top-lh-(dev?(qr?444:405):Math.max(390,workHeight)):
-   map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace
+   (map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace)-strip
   const cx=mw/2,cy=top+mh/2,R=mh/2-35,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
-  box(0,0,W,H,white);box(0,0,W,top,ink)
+  box(0,0,W,H,white);box(0,0,W,headerH,ink)
   for(let i=0;i<3;i++)box(42+i*15,i===1?37:29,12,33,'#83e8c5',3)
   const header=summary?d.title.replace(/圖$/,'')+'總覽':d.title
   text('HK URBAN ATLAS   /   '+header+(pageName?' · '+pageName:''),103,57,31,'#c4eee4',700,W-678,'left',true)
   const generated=d.generatedHK?'生成 '+d.generatedHK+' HKT':'基準日 '+d.t
   if(!pdf)text(generated,W-43,58,36,white,700,516,'right',true)
   else if(!dev&&o.permits&&o.workMask&&window.Work59)text(Work59.text(o.workMask),W-43,58,31,'#c4eee4',700,515,'right')
-  const titleY=top-(summary?28:42),range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
+  const titleY=headerH-(summary?28:42),range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
   const metricWidth=summary?440:290
   setFont(summary?64:74,820)
   const nw=Math.min(W-290-metricWidth,c.measureText(name).width)
   text(name,39,titleY,summary?64:74,white,820,nw+4)
   text(range,67+nw,titleY-1,46,'#c3eee3',650,208,'left',true)
   text(metric,W-43,titleY,summary?59:74,'#8aeacc',820,metricWidth,'right',true)
+  // A separate key keeps these records out of permit and development counts.
+  // Give dates the full second line of the right column. Keep the landscape
+  // side panel unchanged so it still has room for all periods and the QR.
+  const added=extra?extra.rows.map(r=>({name:r.title,g:r.g,c:extraColor,k:'extra511',record:r})):[]
+  if(extra){
+   const first=extra.rows[0],w=Math.round(mw*.355)
+   box(0,headerH,mw,strip,'#e5effa')
+   badge(32,headerH+29,13,extraColor,'extra511')
+   text(extra.summary,58,headerH+40,31,extraColor,760,w-68,'left',true)
+   text((extra.stale?'沿用 ':'核對 ')+(extra.checked||'日期待核')+' · '+extra.scope,19,headerH+74,22,extra.stale?'#9a350c':ink,630,w-29,'left',true)
+   line(w,headerH+13,w,top-13,2,'#b8cee4')
+   const lead=first?[first.code,first.label,first.title].filter(Boolean).join('  '):extra.label
+   const distance=first?.where||''
+   setFont(26,700)
+   const side=distance?Math.min(230,Math.ceil(c.measureText(distance).width)+22):0
+   text(lead,w+19,headerH+36,28,extraColor,710,mw-w-32-side)
+   if(distance)text(distance,mw-17,headerH+36,26,extraColor,700,side-12,'right',true)
+   text(first?.dates||(first?'日期待核':'範圍內未見符合條件的紀錄'),w+19,headerH+73,26,ink,640,mw-w-32,'left',true)
+  }
 
   // Physical map extent and distance always refer to the original centre.
   c.save();c.beginPath();c.rect(0,top,mw,mh);c.clip();box(0,top,mw,mh,'#edf3ef')
@@ -109,7 +136,7 @@ window.Render55=(()=>{
   // Clip lines and find the nearest point on the actual feature, never its centroid.
   const spots=[],scores=new Map(),inside=(a,b)=>Math.hypot(a-cx,b-cy)<=R+.35
   c.save();c.beginPath();c.arc(cx,cy,R+.5,0,Math.PI*2);c.clip()
-  for(const rec of d.records){
+  for(const rec of [...added,...d.records]){
    let best=null,min=Infinity
    function consider(a,b){
     const r=Math.hypot(a-cx,b-cy)
@@ -295,9 +322,14 @@ window.Render55=(()=>{
    const historical=type==='eia'&&d.summary?.eiaLabel
    text(historical||label+'  '+n,l+49,t+(dev||historical?12:14),dev?(bands===1?35:30):historical?32:39,ink,740,a-55,'left',true)
   }
-  if(!legend.length)text('範圍內沒有符合條件的項目',40,ly+lh*.5+11,32,muted)
+  if(!legend.length){
+   if(added.length){
+    badge(40,ly+lh*.5,13,extraColor,'extra511')
+    text(extra.label+'  ·  '+added.length+' 筆',69,ly+lh*.5+11,32,ink,690,mw-103)
+   }else text('範圍內沒有符合條件的項目',40,ly+lh*.5+11,32,muted)
+  }
 
-  const left=wide?mw+36:40,right=W-40,body=wide?top+23:ly+lh+23
+  const left=wide?mw+36:40,right=W-40,body=wide?headerH+23:ly+lh+23
   const qsize=wide?300:310,qh=qsize+34
   const span=right-left-(qr&&!wide?qsize+22:0)
   const head=right-left-(qr&&!(wide&&map)?qsize+22:0)
@@ -314,7 +346,7 @@ window.Render55=(()=>{
      rows.push(shortDate(anchor,d.t)+'–'+shortDate(last,d.t)+' 到期  '+ending+' 筆')
     }
     if(o.permits||o.cnp)rows.push('按證號去重，列最早到期分段')
-    else rows.push('環評按登記紀錄列出，不設有效期')
+    else rows.push(o.eia?'環評按登記紀錄列出，不設有效期':'進行中或待加固，按斜坡編號計算')
    }
    const titleSize=wide?36:40
    const splitWide=wide&&qr&&!map&&d.subtitle.length>18&&d.subtitle.includes('·')
@@ -346,7 +378,7 @@ window.Render55=(()=>{
   if(!map&&!summary){
    if(wide&&qr)sy=Math.max(sy,body+qh+12)
    const avail=foot-sy-12,step=Math.min(wide?105:analysis?108:90,avail/4)
-   if(!focus.length)text('範圍內沒有符合條件的紀錄',left,sy+45,31,muted,600,span)
+   if(!focus.length&&!added.length)text('範圍內沒有符合條件的紀錄',left,sy+45,31,muted,600,span)
    for(const [i,row]of focus.entries()){
     const y=sy+i*step,mid=y+step/2,small=step<76
     const size=cap(step*.47,25,41)
@@ -373,7 +405,10 @@ window.Render55=(()=>{
   const short=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
   const message=short?'挖掘篩選 · '+short+' ｜ 許可未必代表施工。環評另列，不設有效期。位置僅供參考。':caveat+'位置僅供參考，點位可重疊。'
   const workNote=(short?'挖掘篩選 · '+short+' ｜ ':'')+'* 街名屬推算，位置僅供參考。直線量至申報範圍或代表點。許可未必代表施工。環評另列。'
-  text(summary&&!dev?workNote:message,40,foot+42,summary&&!dev?27:32,ink,700,W-80,'left',true)
+  const slopeOnly=extra&&!dev&&!o.cnp&&!o.permits&&!o.eia
+  const landNote='土地紀錄不代表動工。年期為預測，位置及鐵路為示意，距離為直線。不計規劃申請線索。'
+  const slopeNote=slopeOnly?'斜坡加固按快照列出，時間表可能更改。位置僅供參考，不表示即時危險。':(summary?workNote:message)+'斜坡另列。'
+  text(extra?(dev?landNote:slopeNote):summary&&!dev?workNote:message,40,foot+42,extra||summary&&!dev?27:32,ink,700,W-80,'left',true)
   text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
   d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))

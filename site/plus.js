@@ -102,7 +102,7 @@ function distance(r,y,x){
  return Math.min(...r.g.map(({type:t,coordinates:c})=>t==='Point'?point(c):t==='MultiPoint'?Math.min(...c.map(point)):t==='Polygon'?poly(c):t==='MultiPolygon'?Math.min(...c.map(poly)):t==='LineString'?line(c):Math.min(...c.map(line))))
 }
 function watchMatch(a,r){
- return a.types.includes(r.category)&&(!a.phase||a.phase===r.phase)&&(!a.facility||r.facilities?.[a.facility])&&distance(r,a.y,a.x)<=a.r
+ return a.types.includes(r.category)&&(!a.phase||a.phase===r.phase)&&(!a.facility||Fac511.matches(r,a.facility))&&distance(r,a.y,a.x)<=a.r
 }
 function newFor(a,r){return eventsFor(r).filter(e=>e[0]>(model.read?.[r.pid]||lastVisit)&&(!a.kind?e[2]!=='rename':e[2]===a.kind))}
 function editArea(i=-1){
@@ -110,7 +110,7 @@ function editArea(i=-1){
  let c=map.getCenter(),a=model.areas[i]||{name:anchor?.[0]||'目前地圖中心',y:anchor?.[1]??c.lat,x:anchor?.[2]??c.lng,r:radiusM||1000,types:[...enabled],facility:ft.value,phase:phase.value==='active'?'':phase.value,kind:''}
  panel('關注地區',`<form id="watchForm"><label>名稱<input required maxlength="100" id="wName" value="${esc(a.name)}"></label><small>${a.y.toFixed(5)} · ${a.x.toFixed(5)}　直線距離</small>
  <label>半徑<select id="wR">${radii.map(n=>opt(n,fmt(n),a.r)).join('')}</select></label>
- <label>民生設施<select id="wF">${[...ft.options].map(o=>opt(o.value,o.text,a.facility)).join('')}</select></label>
+ <label>民生設施<select id="wF">${[...ft.options].filter(o=>!o.hidden||o.value===a.facility).map(o=>opt(o.value,o.text,a.facility)).join('')}</select></label>
  <label>階段<select id="wP">${opt('','全部階段')+[...phase.options].filter(o=>!['active','all'].includes(o.value)).map(o=>opt(o.value,o.text,a.phase)).join('')}</select></label>
  <label>提示類別<select id="wK">${kindOptions(a.kind)}</select></label>
  <fieldset><legend>工程類別</legend>${keys.map(k=>'<label><input type="checkbox" value="'+k+'" '+(a.types.includes(k)?'checked':'')+'>'+cats[k][0]+'</label>').join('')}</fieldset>
@@ -169,6 +169,7 @@ function share(kind='map',id=''){
   v.w59=[Number(xpOn)+2*Number(tdOn),mask,time,time==='custom'?from:'',time==='custom'?to:'']
   try{workLink59(v.w59)}catch{alertText('請檢查道路工程日期，結束日不可早於開始日。');return}
   if(window.Future56?.mask())v.f56=Future56.mask()
+  if(window.Land511?.mask())v.l511=Land511.mask()
   v.env=Env.shareFilters()
   if(!privateView&&q.value.trim()&&q.value.length<=64&&confirm('分享連結包括搜尋字詞「'+q.value+'」？'))v.query=q.value
  }
@@ -192,6 +193,8 @@ function readLink(){
   let h=location.hash.slice(7);if(h.length>4000)throw Error()
   let v=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))))
   if(v.w59!==undefined&&(!v.c||v.id||v.s55!==undefined))throw Error()
+  if(v.l511!==undefined&&(!v.c||v.id||v.s55!==undefined||!window.Land511?.valid(v.l511)))throw Error()
+  if(v.c&&v.f!=null&&(typeof v.f!=='string'||![...ft.options].some(o=>o.value===v.f)))throw Error()
   const works=v.w59===undefined?null:workLink59(v.w59)
   if(v.id&&!v.s55){let r=idx.get(v.id);if(!r)throw Error();openProject(r.idx);return true}
   const point=a=>Array.isArray(a)&&a.length===2&&validPoint(...a)
@@ -202,6 +205,7 @@ function readLink(){
   const batch=!!v.c&&!v.a;batch32=batch
   window.restoringLink59=true
   try{reset();hide()}finally{batch32=false;window.restoringLink59=false}
+  window.Land511?.set(post?.o?.layer511||v.l511||0)
   if(post){
    const hash=location.hash
    anchor=[v.a[0],v.a[1],v.a[2],post.kind,'']
@@ -288,7 +292,7 @@ function placeRows(term){
   const a=term.length>=3&&term.length<=9?[...new Set(estates.filter(x=>{let n=norm(x[0]);return n.length===term.length&&[...term].filter((c,i)=>c!==n[i]).length===1}).map(x=>x[0]))].slice(0,3):[]
   lookupGroups=a;html+=a.length?'是否想搜尋 '+a.map((x,i)=>'<button class="chip" onclick="searchFor(lookupGroups['+i+'])">'+esc(x)+'</button>').join(''):'<p class="note">找不到相符地點</p>'
  }
- const opts=[...ft.options].filter(o=>o.value&&norm(o.value).includes(term)).slice(0,5)
+ const opts=[...ft.options].filter(o=>!o.hidden&&o.value&&norm(o.value).includes(term)).slice(0,5)
  if(opts.length)html+='<div class="subhead">設施及類別</div>'+opts.map(o=>'<button class="chip" onclick="scope(\'amenity\');ft.selectedIndex='+o.index+';tab(1)">'+esc(o.value)+'</button>').join('')
  return html
 }

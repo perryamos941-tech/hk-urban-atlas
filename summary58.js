@@ -6,6 +6,7 @@ window.Summary58=(()=>{
  const split=r=>r.name.split('　')
  const selected=(d,o)=>o.dev||o.permits||o.cnp?d.summary.total:d.summary.eia
  function metric(o,d){
+  if(!o.dev&&!o.permits&&!o.cnp&&!o.eia&&d.extra511)return d.metric
   if(!o.dev&&o.permits&&o.workMask&&window.Work59){
    const title=Work59.text(o.workMask)
    return (title.length>6?'所選挖掘':title)+' '+d.records.filter(r=>r.k==='permits').length+' 張'
@@ -68,6 +69,11 @@ window.Summary58=(()=>{
     const label=(r.kind||split(r)[1]||'工程').replace(/工程$/,'')
     pin(r,[r.code,label||'工程'].filter(Boolean).join('  '),r.where)
    }
+  }
+  const extra=spots.find(s=>s.rec.k==='extra511')
+  if(extra){
+   const r=extra.rec.record
+   pin(extra.rec,r.code+' '+r.label,r.where)
   }
  }
  function body({ctx,o,d,focus,left,body:top,foot,span,text,box,line}){
@@ -186,6 +192,16 @@ window.Summary58=(()=>{
   const head=wide?37:33
   text(d.subtitle,left,y+27,26,muted,590,col,'left',true)
   text(caption,left,y+66,head,ink,750,col,'left',true)
+  if(!o.permits&&!o.cnp&&!o.eia&&d.extra511){
+   const entries=d.extra511.rows.slice(0,3)
+   const space=Math.min(114,(foot-y-123)/Math.max(1,entries.length))
+   for(const [i,r]of entries.entries()){
+    const t=y+82+i*space,size=Math.min(29,space*.37)
+    line(left,t,left+col,t,2,'#cfe1db')
+    text([r.code,r.title,r.where].filter(Boolean).join('  '),left,t+space*.39,size,'#25467f',740,col,'left',true)
+    text(r.dates,left,t+space*.83,size*.92,ink,600,col,'left',true)
+   }
+  }
   if(hasDates){
    const step=Math.min(wide?65:47,(foot-y-112)/buckets.length)
    const bar=col*.45,size=Math.min(wide?30:29,step*.72)

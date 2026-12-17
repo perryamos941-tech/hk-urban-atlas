@@ -31,13 +31,16 @@ def parse(k,response):
  check(response['success'] is True and d['name']==DATASETS[k] and d.get('state','active')=='active','catalogue identity')
  out={}
  for v in d['resources']:
-  if v.get('state','active')!='active' or v.get('format','').lower()!='xml':continue
+  if v.get('state','active')!='active':continue
+  # The two selected catalogues publish quarterly XML only. A new format
+  # or endpoint requires review, not a misleading "not yet listed" status.
+  check(v.get('format','').lower()=='xml','unexpected format')
   link=v['url']
   u=urlsplit(link)
-  if u.scheme!='https' or u.netloc!='www.ozp.tpb.gov.hk' or u.path!='/api/'+ENDPOINT[k] or u.fragment:continue
+  check(u.scheme=='https' and u.netloc=='www.ozp.tpb.gov.hk' and u.path=='/api/'+ENDPOINT[k] and not u.fragment,'unexpected XML origin')
   vals=parse_qs(u.query,keep_blank_values=True,strict_parsing=True)
-  if set(vals)!={'year','quarter','type'} or not all(len(x)==1 for x in vals.values()) or vals['type']!=['xml']:continue
-  if not re.fullmatch(r'20[0-9]{2}',vals['year'][0]) or not re.fullmatch('[1-4]',vals['quarter'][0]):continue
+  check(set(vals)=={'year','quarter','type'} and all(len(x)==1 for x in vals.values()) and vals['type']==['xml'],'unexpected XML query')
+  check(re.fullmatch(r'20[0-9]{2}',vals['year'][0]) and re.fullmatch('[1-4]',vals['quarter'][0]),'invalid quarter')
   q=vals['year'][0]+vals['quarter'][0]
   check(q not in out and re.fullmatch('[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',v['id']),'inconsistent quarter')
   out[q]=v['id']

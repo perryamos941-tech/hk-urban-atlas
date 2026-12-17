@@ -1,5 +1,6 @@
 // Keep the v1 field order. v2 shares both tab selections and appends a work filter.
 // v3 adds a registration-year filter only when needed. v1/v2 decode as all years.
+// v4 preserves the optional land/slope selections for both report tabs.
 // Never serialize a UI model or free-text search.
 window.Share55=(()=>{
  'use strict'
@@ -12,6 +13,7 @@ window.Share55=(()=>{
  const ok=b=>{if(!b)throw Error('分享設定無效')}
  // Eighteen work types in Work59.keys order and one emergency-only flag.
  const validMask=n=>Number.isSafeInteger(n)&&n>=0&&n<2**19
+ const layerOK=n=>Number.isSafeInteger(n)&&n>0&&n<1024&&(!(n&512)||(n&255)!==0)
  function date(t){
   return typeof t==='string'&&/^20\d\d-\d\d-\d\d$/.test(t)&&Number.isFinite(Date.parse(t))&&new Date(t).toISOString().slice(0,10)===t
  }
@@ -59,6 +61,7 @@ window.Share55=(()=>{
   if(d.records.some(r=>r.sections?.length>1))payload.push(d.records.map(r=>r.sections?.map(s=>[s.start,s.end])))
   if(d.workMask)payload.push(d.workMask)
   if(d.records.some(r=>r.tags?.length))payload.push(d.records.map(r=>r.tags))
+  if(d.extra511)payload.push([d.extra511.mask,d.extra511.stale,d.extra511.rows.map(r=>[r.source,r.id,r.dates,r.g,r.location,r.title,r.use,r.contract])])
   const s=JSON.stringify(payload)
   let h=2166136261
   for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
@@ -84,14 +87,17 @@ window.Share55=(()=>{
   const selection=ctx.selection||[],mapFilters=ctx.mapFilters||{}
   const mask=o.workMask===undefined?0:o.workMask
   ok(time>=0&&validMask(mask))
+  const extra=o.layer511===undefined?0:o.layer511,v4=extra!==0
+  if(v4)ok(layerOK(extra))
   const v3=!!(o.eia&&o.age510&&o.age510!=='all')
   if(v3)ok(ageOK(o.age510))
-  const v2=!!(v3||mask||time>5||(dev?time:selection.length||Object.keys(mapFilters).length))
-  const opts=[v3?3:v2?2:1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,time,
+  const v2=!!(v4||v3||mask||time>5||(dev?time:selection.length||Object.keys(mapFilters).length))
+  const opts=[v4?4:v3?3:v2?2:1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,time,
    d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),d.signature||stamp(d),Math.max(0,kinds.indexOf(k))]
   if(dev||v2)opts.push(selection,mapFilters)
   if(v2)opts.push(mask)
-  if(v3)opts.push(o.age510)
+  if(v4)opts.push(v3?o.age510:'all',extra)
+  else if(v3)opts.push(o.age510)
   const bytes=new TextEncoder().encode(JSON.stringify({a:[name,y,x],r:ctx.m,s55:opts}))
   return location.href.split(/[?#]/)[0]+'#atlas='+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
  }
@@ -99,13 +105,15 @@ window.Share55=(()=>{
   const a=v.s55
   ok(!v.c&&!v.id&&Array.isArray(v.a)&&v.a.length===3&&radii.includes(v.r)&&Array.isArray(a))
   const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind]=a
-  const v3=version===3,v2=v3||version===2,withFilters=dev||v2
+  const v4=version===4,v3=version===3,v2=v3||v4||version===2,withFilters=dev||v2
+  const layer511=v4?a[18]:0
   const selection=withFilters?a[14]:[],mapFilters=withFilters?a[15]:{},workMask=v2?a[16]:0
   const int=(n,up)=>Number.isSafeInteger(n)&&n>=0&&n<=up
-  ok(((version===1&&a.length===(dev?16:14))||(v2&&validMask(workMask)&&(v3?a.length===18&&ageOK(a[17])&&(q&4):a.length===17)))&&
+  const year=ageOK(a[17])&&(q&4)
+  ok(((version===1&&a.length===(dev?16:14))||(v2&&validMask(workMask)&&(v4?a.length===19&&layerOK(layer511)&&(year||a[17]==='all'):v3?a.length===18&&year:a.length===17)))&&
    [dev,wide,latest].every(n=>int(n,1))&&int(layout,layouts.length-1)&&int(q,255)&&
    int(page,100000)&&int(time,v2?times.length-1:5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
-  ok((dev||(q&7))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
+  ok((dev||(q&7)||(layer511&256))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
   if(withFilters){
    ok(Array.isArray(selection)&&(selection.length===0||selection.length===4))
    if(selection.length){
@@ -114,7 +122,7 @@ window.Share55=(()=>{
    }
    checkMap(mapFilters)
   }
-  const o={age510:v3?a[17]:'all',time:times[time],layout:layouts[layout],size:wide?'w':'p',workMask}
+  const o={age510:(v3||v4)?a[17]:'all',time:times[time],layout:layouts[layout],size:wide?'w':'p',workMask,layer511}
   flags.forEach((k,i)=>o[k]=!!(q&(1<<i)))
   if(time===5){o.a=x;o.b=y}
   if(latest&&time===5)o.time='now'

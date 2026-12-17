@@ -8,7 +8,9 @@ site.mkdir(exist_ok=True)
 if any(site.iterdir()):raise RuntimeError('Use a clean dist directory')
 for f in Path('site').iterdir():shutil.copyfile(f,site/f.name)
 # Bundle the controller into the versioned core, avoiding another startup request.
-with (site/'atlas.js').open('a') as dest:dest.write('\n;'+Path('work59.js').read_text()+'\n;'+Path('deck.js').read_text()+'\n;'+Path('near54.js').read_text()+'\n;'+Path('future56.js').read_text())
+with (site/'atlas.js').open('a') as dest:
+ for script in ('work59','geo510','fac511','deck','near54','future56','land511'):
+  dest.write('\n;'+Path(script+'.js').read_text())
 with (site/'plus.css').open('a') as dest:dest.write('\n'+Path('deck.css').read_text())
 def read(n):return json.loads((site/(n+'.json')).read_bytes())
 def enc(o):return json.dumps(o,ensure_ascii=False,separators=(',',':')).encode()
@@ -22,9 +24,12 @@ def put(name,d):
  b=enc(d);v[name]=digest(b)
  (site/(name+'.json')).write_bytes(b)
  print('asset',name,len(b),size(d))
+import extra511,inventory511
 put('sources52',rights52.index())
 import environment,works,ledger
 ledger.pack(put)
+extra511.pack(put)
+inventory511.notices(read,put)
 import planning,integrity5
 planning.package(put)
 import evidence53
@@ -89,7 +94,11 @@ assert size(rights52.public('start',bundle))<=350000,'Initial data budget exceed
 put('start',bundle)
 import rail_pack
 rail_pack.pack(put,site)
-integrity5.report(p,put)
+def put_health(name,data):
+ if name=='health5':
+  data['inventory']=inventory511.report(read)
+ put(name,data)
+integrity5.report(p,put_health)
 # Keep source hashes separate from the public distribution hashes.
 manifest=read('manifest')
 for n in ('projects','changes','zones','landmarks'):
@@ -103,9 +112,11 @@ v['search5']=digest((site/'search5.js').read_bytes())
 core=site/'atlas.js'
 core.write_text(Path('plan_entry.js').read_text()+';'+Path('footprint.js').read_text().replace('OP_PERIOD',op_period)+';'+Path('landview.js').read_text()+';'+Path('district.js').read_text()+'\n;'+core.read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('district.css').read_text()+'\n'+Path('footprint.css').read_text()+'\n'+Path('planning.css').read_text()+'\n'+Path('local54.css').read_text())
-(site/'poster.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('rail58','geo510','dev510','snapshot58','summary58','poster55','export58','poster')))
+(site/'poster.js').write_text('\n;'.join(Path(name+'.js').read_text() for name in ('rail58','dev510','snapshot58','summary58','poster55','export58','poster')))
 with (site/'plus.js').open('a') as out:out.write('\n;'+Path('share55.js').read_text())
 with (site/'plus.css').open('a') as out:out.write('\n'+Path('poster.css').read_text()+'\n'+Path('future56.css').read_text()+'\n'+Path('card56.css').read_text()+'\n'+Path('district59.css').read_text()+'\n'+Path('work59.css').read_text())
+with (site/'plus.css').open('a') as out:
+ for name in ('fac511','land511'):out.write('\n'+Path(name+'.css').read_text())
 shutil.copyfile('district_worker.js',site/'district_worker.js')
 for n in ['poster','district_worker','landmarks','vector','vendor','plus','atlas','lookup','location','environment','works','decoder','rail']:
  f=site/(n+('.json' if n=='landmarks' else '.js'))

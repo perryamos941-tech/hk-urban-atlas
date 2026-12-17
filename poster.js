@@ -37,7 +37,7 @@ window.Poster41=(()=>{
  }
  const counts=list=>{const out=new Map();for(const v of list)out.set(v,(out.get(v)||0)+1);return [...out].sort((a,b)=>b[1]-a[1])}
  // Keep stand-alone PNGs and text copies attributable even without a QR code.
- function credits({center,rows},o){
+ function credits({center,rows},o,extra){
   const providers=new Set()
   if(center[3]==='屋苑／地標')providers.add('數字政策辦公室')
   if(center[3]==='行政區')providers.add('民政事務總署')
@@ -51,12 +51,28 @@ window.Poster41=(()=>{
    if(o.permits)providers.add('路政署')
    if(o.cnp||o.eia)providers.add('環境保護署')
   }
+  if(extra)providers.add(o.dev?'地政總署':'土木工程拓展署')
   return [
    '非官方整理'+(providers.size?' · '+[...providers].join('、'):''),
    '資料來源及知識產權　香港特別行政區政府、香港房屋協會（HKHS）及相關機構（如適用） · DATA.GOV.HK',
    'Common Spatial Data Infrastructure (CSDI) Portal · 條款 https://portal.csdi.gov.hk/csdi-webpage/doc/TNC',
    '© OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright'
   ]
+ }
+ // These records never enter the development, permit or expiry totals.
+ // Fetch only when explicitly selected. Do not export partial results as zero.
+ async function supplement(ctx,o,t){
+  const n=o.layer511||0
+  const mask=o.dev?(n&255?n&767:0):n&256
+  if(!mask)return null
+  if(!window.Land511?.valid(mask))throw Error('請重新選擇附加圖層。')
+  const rows=await Land511.nearby(mask,ctx.center,ctx.m,t)
+  const stale=!!rows.stale,checked=rows.checked
+  const label=Land511.label(mask)
+  const scope=mask&512?'全部年份':mask===4?'預售待批不限日期':(mask&4?'近 365 日，預售待批不限日期':'近 365 日')
+  const note=(o.dev?scope+'。土地紀錄不代表動工。':'按資料快照，另列進行中或待加固斜坡，不套用許可日期。')+(stale?'沿用較早資料。':'')
+  const summary=(o.dev?'土地':'斜坡')+'另列 '+rows.length+' 筆'
+  return {mask,rows,checked,stale,label,summary,note,scope:o.dev?scope:'快照 · 不限許可期'}
  }
  async function collect(ctx,o,network){
   const {center:[,y,x],m,rows,load,local}=ctx
@@ -68,9 +84,11 @@ window.Poster41=(()=>{
    const housing=rows.filter(r=>['ho','ha'].includes(r.origin)&&Number.isInteger(r.flats)&&r.flats>0)
    const units=housing.reduce((n,r)=>n+r.flats,0)
    const dated=rows.filter(r=>r.period&&r.origin!=='de'),land=rows.filter(r=>r.period&&r.origin==='de')
-   const facilities=counts(rows.flatMap(r=>Object.keys(r.facilities||{})))
+   const f=ctx.mapFilters?.f
+   const group=f?.startsWith('f511-')?window.Fac511?.label(f):''
+   const facilities=counts(rows.flatMap(r=>group?Fac511.tags(r,f):Object.keys(r.facilities||{})))
    title='未來發展圖';metric=rows.length+' 項'
-   subtitle=ctx.filter+'　·　資料 '+day
+   subtitle=(group?[group,ctx.filter==='目前地圖篩選'?'':ctx.filter].filter(Boolean).join(' · '):ctx.filter)+'　·　資料 '+day
    stats.push('預計落成 '+dated.length+' 項　供地 '+land.length+' 項　年期待定 '+(rows.length-dated.length-land.length)+' 項')
    if(o.units&&housing.length)stats.push('房委會／房協已披露 '+housing.length+' 項，約 '+num(units)+' 伙')
    if(o.fac&&facilities.length)stats.push(facilities.slice(0,3).map(([k,n])=>k+' '+n+' 項').join(' · '))
@@ -87,7 +105,7 @@ window.Poster41=(()=>{
   }else{
    title='工程影響圖'
    subtitle=o.permits||o.cnp?modes[o.time]+'　·　'+period.x+(period.y===period.x?'':' 至 '+period.y):'環評登記紀錄 · 包括歷史資料'
-   if(!o.permits&&!o.cnp&&!o.eia)throw Error('請至少選擇一個工程圖層。')
+   if(!o.permits&&!o.cnp&&!o.eia&&!(o.layer511&256))throw Error('請至少選擇一個工程圖層。')
    const sets=await Promise.all(['permits','cnp','eia'].filter(k=>o[k]).map(async k=>[k,await local(k,y,x,m,k==='permits'&&o.workMask?r=>period.test(r)&&Work59.match(r,o.workMask):period.test),await load(k)]))
    for(const [k,raw,source]of sets){
     const batch=k==='eia'?raw.filter(r=>Share55.includeEIA(r,o.age510,t)):raw
@@ -121,7 +139,7 @@ window.Poster41=(()=>{
    note='准許證不代表實際施工。環評含歷史紀錄，不套用日期。跨區未定位紀錄不計。位置僅供參考。'
   }
   if(o.dev)Dev510.decorate(records,ctx)
-  const rail=await Rail58.collect(ctx,o)
+  const [rail,extra511]=await Promise.all([Rail58.collect(ctx,o),supplement(ctx,o,t)])
   const summary=o.dev?Snapshot58.development(ctx,records,rail):Snapshot58.works(records,period,o)
   if(o.dev&&o.rail){
    records.push(...Rail58.records(rail))
@@ -133,7 +151,18 @@ window.Poster41=(()=>{
   if(o.layout==='summary'){
    metric=o.dev?summary.headline:(o.permits||o.cnp?summary.total+' 筆許可'+(o.eia?' · 環評另列 '+summary.eia+' 筆':''):summary.eia+' 筆環評')
   }
-  return {...Export58.issued(),eiaScope:Share55.eiaScope(o.age510,t),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o)}
+  if(extra511){
+   const e=extra511
+   sources.push((o.dev?'土地':'斜坡')+(e.stale?'沿用 ':'核對 ')+(e.checked||'日期待核'))
+   if(!o.dev&&!o.permits&&!o.cnp&&!o.eia){
+    metric=e.rows.length+' 筆斜坡'
+    subtitle='斜坡加固 · 按資料快照'
+    stats=[];note='合約可包括多個斜坡，位置僅供參考。'
+    summary.headline='進行中或待加固斜坡 '+e.rows.length+' 筆'
+    summary.note='完成時間按公布資料，未必代表目前施工。'
+   }
+  }
+  return {...Export58.issued(),extra511,eiaScope:Share55.eiaScope(o.age510,t),workMask:o.workMask||0,t,title,metric,subtitle,stats,detail,records,legend,note,sources,period,rail,summary,credits:credits(ctx,o,extra511)}
  }
  const maskLabel=mask=>Work59.text(mask)
  function open(ctx){
@@ -142,6 +171,9 @@ window.Poster41=(()=>{
   const radii=[...new Set([500,1000,3000,5000,m])].sort((a,b)=>a-b)
   let asOf=saved?.day||currentHK(),dev=!impact,seq=0,file,network,page=saved?.page||0,outputURL,url,latestUrl
   const check=(id,title,yes=true)=>'<label><input type="checkbox" id="'+id+'41" '+(yes?'checked':'')+'>'+title+'</label>'
+  // Freeze the map selection on entry; subsequent edits affect only this report.
+  const inheritedLayers=saved?.o.layer511??window.Land511?.mask()??0
+  const layer=(id,name)=>'<label><input type="checkbox" id="reportLayer'+id+'" data-mask511="'+id+'" '+(inheritedLayers&id?'checked':'')+'>'+name+'</label>'
   panel(direct?'一鍵 PDF':'一圖分享','<div id="post41"><div class="head55"><b id="place59">'+esc(center[0])+' · '+fmt(m)+'</b><button type="button" id="quick55" disabled>全螢幕</button><button type="button" id="change55">換地點</button></div>'+
    '<div id="radius59" role="group" aria-label="報告範圍">'+radii.map(r=>'<button type="button" data-metres="'+r+'">'+fmt(r)+'</button>').join('')+'</div>'+
    '<small id="scopeNote59" hidden></small>'+
@@ -152,7 +184,10 @@ window.Poster41=(()=>{
    '<div class="grid41" id="custom41" hidden><input type="date" aria-label="開始日期" id="a41" min="2000-01-01" max="2099-12-31" value="'+asOf+'"><input type="date" aria-label="結束日期" id="b41" min="2000-01-01" max="2099-12-31" value="'+iso(Date.parse(asOf)+29*DAY)+'"></div></div>'+
    '<details id="settings55"><summary>版面、圖層與 QR Code</summary><div class="grid41"><select id="layout41" aria-label="圖片內容"><option value="summary">一圖總結</option><option value="all">逐組明細</option><option value="map">地圖版</option><option value="analysis">分析版</option></select><select id="size41" aria-label="圖片比例"><option value="p">直向 4:5</option><option value="w">橫向 16:9</option></select></div>'+
    '<div class="grid41" id="project41">'+check('units','住宅伙數')+check('fac','設施摘要')+check('timeline','落成年期表')+check('rail','未來鐵路及車站')+'</div>'+
-   '<div class="grid41" id="layers41">'+check('permits','道路挖掘')+check('cnp','施工噪音')+check('eia','環評紀錄')+'<select id="age510" aria-label="環評登記年份"><option value="all">全部登記年份</option><option value="5">近 5 年登記</option><option value="10">近 10 年登記</option></select></div>'+check('qr','加入 QR Code 及分享文字連結',!ctx.privateArea)+
+   '<div class="grid41" id="layers41">'+check('permits','道路挖掘')+check('cnp','施工噪音')+check('eia','環評紀錄')+'<select id="age510" aria-label="環評登記年份"><option value="all">全部登記年份</option><option value="5">近 5 年登記</option><option value="10">近 10 年登記</option></select>'+layer(256,'斜坡加固')+'</div>'+
+   '<small id="slopeNote511">斜坡按資料快照另列，不受許可日期篩選。</small>'+
+   '<div id="landReport511"><b>土地及預售 · 另列</b><div class="grid41">'+layer(64,'契約修訂')+layer(128,'換地')+layer(1,'賣地')+layer(2,'收地等公告')+layer(4,'預售待批')+layer(8,'預售已批')+layer(16,'拒絕或撤回')+layer(32,'取消同意書')+'</div>'+layer(512,'包括較早紀錄')+'<small>預設近 365 日，預售待批不限日期。土地紀錄不代表動工。</small></div>'+
+   check('qr','加入 QR Code 及分享文字連結',!ctx.privateArea)+
    '<small>日期包括首尾兩天。環評按登記年份另列，近年包括基準年，與實際工期無關。圖片及連結不含私人備註。連結包含中心坐標，關閉 QR 仍可從圖中辨認位置。</small></details>'+
    '<p id="restore55" class="warn55" hidden></p><button type="button" id="today55" hidden>用今日資料重算</button><p id="msg41" role="status"></p><button id="retry41" hidden>重新載入</button>'+
    '<div id="output41" hidden><div id="pages41" hidden><button id="prev41" aria-label="上一組">‹</button><strong id="page55"></strong><button id="next41" aria-label="下一組">›</button></div>'+
@@ -208,12 +243,20 @@ window.Poster41=(()=>{
   function close(){if(!pop.open)cleanup()}
   watch.observe(pop,{childList:true});pop.addEventListener('close',close)
   if(saved)for(const [id,value] of Object.entries(saved.o)){
-   if(id==='workMask'||id==='age510')continue
+   if(id==='workMask'||id==='age510'||id==='layer511')continue
    const el=get(id)
    if(el.type==='checkbox')el.checked=value
    else el.value=value
   }
-  const values=()=>({workMask,age510:age.value,...Object.fromEntries([...root.querySelectorAll('input[id$="41"],select[id$="41"]')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))})
+  function layerMask(){
+   let mask=0
+   for(const box of root.querySelectorAll('[data-mask511]:checked'))mask|=Number(box.dataset.mask511)
+   const all=$('reportLayer512')
+   all.disabled=!(mask&255)
+   if(all.disabled){all.checked=false;mask&=~512}
+   return mask
+  }
+  const values=()=>({workMask,age510:age.value,layer511:layerMask(),...Object.fromEntries([...root.querySelectorAll('input[id$="41"],select[id$="41"]')].map(el=>[el.id.slice(0,-2),el.type==='checkbox'?el.checked:el.value]))})
   for(const button of $('radius59').children)button.onclick=()=>{
    const next=Number(button.dataset.metres)
    if(next===m)return
@@ -233,6 +276,7 @@ window.Poster41=(()=>{
    file=null;get('output').hidden=true;get('retry').hidden=true
    get('work').setAttribute('aria-pressed',!dev);get('dev').setAttribute('aria-pressed',dev)
    get('project').hidden=!dev;get('layers').hidden=dev
+   $('landReport511').hidden=!dev;$('slopeNote511').hidden=dev
    get('custom').hidden=get('time').value!=='custom'
    get('msg').textContent='整理資料及繪製圖片…'
    get('shareStatus').textContent=''
@@ -287,6 +331,7 @@ window.Poster41=(()=>{
     }
     if(restricted)messages.push('使用了個人化篩選，未加入地圖連結。')
     if(d.rail.status==='unavailable')messages.push('鐵路資料未能載入。可重新勾選鐵路再試。')
+    if(d.extra511?.stale)messages.push((dev?'土地':'斜坡')+'沿用較早資料，請核對來源日期。')
     if(noCode)messages.push('連結過長，圖片不含 QR，請另複製連結。')
     if(!dev&&asOf!==currentHK())messages.push('日期按原基準日計。重新選日期可按今日計算。')
     $('restore55').textContent=messages.join(' ');$('restore55').hidden=!messages.length
@@ -299,7 +344,9 @@ window.Poster41=(()=>{
     })
     if(!dev&&o.eia)details.push(d.summary.eiaLabel+' · '+d.eiaScope)
     if(!dev&&o.layout!=='map'&&(o.permits||o.cnp))details.push('直線距離按選點至申報範圍或噪音許可證代表點計算。* 街名屬推算。')
-    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
+    const ex=d.extra511
+    const extraLines=ex?[ex.summary+' · '+ex.label,...ex.rows.slice(0,2).map(r=>[r.code,r.label,r.title,r.where,r.dates].filter(Boolean).join(' · ')),ex.note]:[]
+    const caption=['📍 '+center[0]+' · '+fmt(m)+' '+d.title+'｜'+d.metric,pg.pages>1?tag:'',d.subtitle,...d.stats,...Snapshot58.lines(d,o),...Rail58.lines(d.rail).slice(o.layout==='summary'?0:1),...(o.layout==='map'?[]:details),...extraLines,d.note,'HK Urban Atlas · 基準日 '+d.t,'資料日期　'+d.sources.join(' / '),...d.credits,o.qr?url:'']
     get('caption').value=caption.filter(Boolean).join('\n')
     const info=(dev?d.t:d.period.x+(d.period.x===d.period.y?'':' 至 '+d.period.y))+' · '+(net.length?'按圖放大':m>5000?'大範圍示意':'街道暫缺，僅示意')
     get('msg').textContent=d.metric+' · '+info
@@ -309,7 +356,8 @@ window.Poster41=(()=>{
      if(o.eia)labels.push('環評 '+d.summary.eia+' 筆')
      get('msg').textContent=labels.join(' · ')+' · '+info
     }
-    if(!dev&&get('dates').hidden)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
+    if(!dev&&get('dates').hidden&&o.eia)get('msg').textContent=d.metric+' · 環評登記紀錄 · 不設有效期'
+    if(ex&&(dev||o.permits||o.cnp||o.eia))get('msg').textContent+=' · '+ex.summary
     if(!dev&&o.eia&&d.summary.eia)get('msg').textContent=get('msg').textContent
      .replace(/環評(?:另列)? \d+ 筆/,d.summary.eiaLabel)
     get('list').innerHTML=d.records.map(r=>{
@@ -319,7 +367,7 @@ window.Poster41=(()=>{
       r.k==='cnp'&&r.sections[0]?.title!==r.location?r.sections[0]?.title:'',
       ...(r.sections?.length>1?r.sections.map(s=>[s.section,s.start+' 至 '+s.end].filter(Boolean).join('　')):[r.sub])]
      return '<p'+(r.kind?.includes('撞擊式打樁')?' class="pile510"':'')+'><span>'+esc(v?.code||r.code||'')+'</span> <b>'+esc(name)+'</b><br>'+desc.filter(Boolean).map(esc).join('<br>')+'</p>'
-    }).join('')||'沒有符合條件的資料'
+    }).join('')+(ex?'<b>'+esc(ex.summary+' · '+ex.label)+'</b><br>'+esc(ex.note)+ex.rows.map(r=>'<p><span>'+esc(r.code)+'</span> <b>'+esc(r.label+' '+r.title)+'</b><br>'+[r.location,r.where,r.use,r.contract,r.dates].filter(Boolean).map(esc).join('<br>')+'</p>').join(''):'')||'沒有符合條件的資料'
     $('today55').hidden=!saved||saved.latest||restricted||asOf===currentHK()&&!saved.custom
     $('quick55').disabled=false
     pdf.ready({ctx,d,o,net,url,values:values()})
@@ -340,7 +388,7 @@ window.Poster41=(()=>{
   get('prev').onclick=()=>{page--;build(false)}
   get('next').onclick=()=>{page++;build(false)}
   get('retry').onclick=()=>build(false)
-  root.onchange=e=>{if(!e.target.id.endsWith('41'))return;if(['time41','a41','b41'].includes(e.target.id)){asOf=currentHK();$('scopeNote59').hidden=true}build()}
+  root.onchange=e=>{if(!e.target.id.endsWith('41')&&!e.target.dataset.mask511)return;if(['time41','a41','b41'].includes(e.target.id)){asOf=currentHK();$('scopeNote59').hidden=true}build()}
   get('zoom').onclick=()=>{
    if(!outputURL||get('output').hidden)return
    preview=document.createElement('dialog');preview.id='full55'
