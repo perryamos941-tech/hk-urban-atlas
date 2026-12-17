@@ -40,6 +40,15 @@ with sync_playwright() as pw:
    assert '工程影響圖' in page.input_value('#caption41')
    from smoke55 import check_recipient
    check_recipient(page)
+   assert page.input_value('#layout41')=='summary' and not page.is_visible('#pages41')
+   assert page.is_checked('#rail41')
+   assert page.input_value('#pdfScope58')=='all'
+   with page.expect_download(timeout=60000) as dl:
+    page.click('#pdfMake58')
+   raw=dl.value.path().read_bytes()
+   assert raw.startswith(b'%PDF-') and b'%%EOF' in raw[-120:] and len(raw)>10000
+   assert page.is_visible('#pdfSave58')
+   print('PASS public summary PNG, same filters and full local PDF',len(raw))
    page.click('#back41')
    page.wait_for_selector('#district32')
    print('PASS public post cards')

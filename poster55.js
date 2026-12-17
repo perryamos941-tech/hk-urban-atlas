@@ -6,6 +6,10 @@ window.Render55=(()=>{
  const cap=(n,a,b)=>Math.max(a,Math.min(b,n))
  const shortDate=(s,t)=>s.slice(0,4)===t.slice(0,4)?s.slice(5).replace('-','/'):s.replaceAll('-','/')
  function paginate(ctx,o,d){
+  if(o.layout==='summary'){
+   const focus=o.dev&&o.timeline===false?[]:(d.summary?.highlights||[]).slice(0,2)
+   return {page:0,pages:1,capacity:2,first:0,last:0,focus}
+  }
   const map=o.layout==='map',capacity=map?6:4,n=d.detail.length
   const pages=map?1:Math.max(1,Math.ceil(n/capacity))
   const page=cap(Number.isSafeInteger(o.page)?o.page:0,0,pages-1),start=page*capacity
@@ -45,26 +49,29 @@ window.Render55=(()=>{
    }
    if(num)text(num,x,y+r*.47,r*1.35,white,800,r*1.66,'center')
   }
-  const pg=paginate(ctx,o,d),{focus}=pg
+  const pg=paginate(ctx,o,d),{focus}=pg,summary=o.layout==='summary'
   const pageName=pg.pages>1?'第 '+(pg.page+1)+' / '+pg.pages+' 組':''
   // Reserve a line for publishers above the three stand-alone licence lines.
   const top=184,foot=H-177-(d.credits.length-3)*28
-  const mw=wide?(map?1260:analysis?960:1050):W
+  const mw=wide?(map?1260:analysis||summary?960:1050):W
   const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?82:112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
-  const mh=wide?foot-top-lh:map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace
+  const mh=wide?foot-top-lh:
+   summary?foot-top-lh-(qr?444:405):
+   map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace
   const cx=mw/2,cy=top+mh/2,R=mh/2-35,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
   box(0,0,W,H,white);box(0,0,W,top,ink)
   for(let i=0;i<3;i++)box(42+i*15,i===1?37:29,12,33,'#83e8c5',3)
-  text('HK URBAN ATLAS   /   '+d.title,103,57,31,'#c4eee4',700,W-625)
+  text('HK URBAN ATLAS   /   '+(summary?d.title.replace(/圖$/,'')+'總覽':d.title),103,57,31,'#c4eee4',700,W-625)
   text([pageName,d.t].filter(Boolean).join('    ·    '),W-43,56,32,'#def4ec',650,494,'right',true)
-  const titleY=top-42,range=fmt(m),metric=d.metric
+  const titleY=top-42,range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
+  const metricWidth=summary?440:290
   setFont(74,820)
-  const nw=Math.min(W-580,c.measureText(name).width)
+  const nw=Math.min(W-290-metricWidth,c.measureText(name).width)
   text(name,39,titleY,74,white,820,nw+4)
   text(range,67+nw,titleY-1,46,'#c3eee3',650,208,'left',true)
-  text(metric,W-43,titleY,74,'#8aeacc',820,290,'right',true)
+  text(metric,W-43,titleY,summary?59:74,'#8aeacc',820,metricWidth,'right',true)
 
   // Physical map extent and distance always refer to the original centre.
   c.save();c.beginPath();c.rect(0,top,mw,mh);c.clip();box(0,top,mw,mh,'#edf3ef')
@@ -128,16 +135,25 @@ window.Render55=(()=>{
      for(const ring of coords){trace(ring,path);path.closePath()}
      if(c.isPointInPath(path,cx,cy,'evenodd'))consider(cx,cy)
     }else return
-    c.lineWidth=rec.c==='#b0274c'?7:5;c.strokeStyle=rec.c;c.stroke(path)
+    if(rec.k==='railLine'){
+     c.save();c.lineWidth=14;c.strokeStyle=white;c.stroke(path)
+     c.setLineDash([20,10]);c.lineWidth=9;c.strokeStyle=rec.c;c.stroke(path);c.restore()
+    }else{c.lineWidth=5;c.strokeStyle=rec.c;c.stroke(path)}
    }
    for(const g of rec.g)drawShape(g.type,g.coordinates)
-   if(best&&inside(...best)){
+   // A line's nearest point is not a station. Only the independent station
+   // features receive a symbol, including in legacy layouts.
+   if(rec.k!=='railLine'&&best&&inside(...best)){
     spots.push({rec,pos:best});scores.set(rec,best)
    }
   }
   c.restore()
   const marker=spots.length>40?8:11
-  for(const {rec,pos:[a,b]}of spots)badge(a,b,marker,rec.c,rec.k)
+  for(const {rec,pos:[a,b]}of spots){
+   if(rec.k==='railStation'){
+    dot(a,b,20,white);dot(a,b,16,rec.c);dot(a,b,8,white)
+   }else badge(a,b,rec.k==='eia'?Math.max(12,marker):marker,rec.c,rec.k)
+  }
 
   // Work and development lists use identical page order in the PNG and caption.
   // Timeline rows point to their member projects, not a synthetic year position.
@@ -162,7 +178,9 @@ window.Render55=(()=>{
     }
    }
   }
-  for(const [i,row] of focus.entries()){
+  if(!network.length)busy.push([0,top,mw/3+30,65])
+  if(summary)Summary58.labels({o,d,focus,name,spots,scores,free,busy,top,mw,mh,cx,cy,box,dot,line,text,setFont,c})
+  else for(const [i,row] of focus.entries()){
    const members=row.members||[row]
    const found=members.filter(r=>scores.has(r))
    if(!found.length)continue
@@ -225,7 +243,10 @@ window.Render55=(()=>{
    const l=17+a*(i%cols),t=ly+h*(Math.floor(i/cols)+.5)
    const type=title==='噪音許可證'?'cnp':title==='環評'?'eia':''
    const label=({挖掘准許證:'挖掘',噪音許可證:'噪音',環評:'環評另列',鐵路示意:'鐵路另列'})[title]||title
-   badge(l+25,t,12,color,type)
+   if(title==='鐵路示意'){
+    c.save();c.setLineDash([11,5]);line(l+4,t,l+45,t,6,color);c.restore()
+    dot(l+25,t,11,color);dot(l+25,t,5,white)
+   }else badge(l+25,t,12,color,type)
    text(label+'  '+n,l+49,t+(dev?12:15),dev?(bands===1?35:30):43,ink,740,a-55,'left',true)
   }
   if(!legend.length)text('範圍內沒有符合條件的項目',40,ly+lh*.5+11,32,muted)
@@ -234,43 +255,47 @@ window.Render55=(()=>{
   const qsize=wide?300:310,qh=qsize+34
   const span=right-left-(qr&&!wide?qsize+22:0)
   const head=right-left-(qr&&!(wide&&map)?qsize+22:0)
-  const rows=dev?d.stats.slice():[]
-  if(!dev){
-   const permits=d.records.filter(r=>r.k!=='eia')
-   const anchor=d.period.x
-   if((o.time==='now'||o.time==='end')&&(o.permits||o.cnp)){
-    const last=new Date(Date.parse(anchor)+7*86400000).toISOString().slice(0,10)
-    const ending=permits.filter(r=>r.order>=anchor&&r.order<=last).length
-    rows.push(shortDate(anchor,d.t)+'–'+shortDate(last,d.t)+' 到期  '+ending+' 筆')
+  let sy
+  if(summary)Summary58.body({o,d,focus,left,body,foot,span,text,box,line})
+  else{
+   const rows=dev?d.stats.slice():[]
+   if(!dev){
+    const permits=d.records.filter(r=>r.k!=='eia')
+    const anchor=d.period.x
+    if((o.time==='now'||o.time==='end')&&(o.permits||o.cnp)){
+     const last=new Date(Date.parse(anchor)+7*86400000).toISOString().slice(0,10)
+     const ending=permits.filter(r=>r.order>=anchor&&r.order<=last).length
+     rows.push(shortDate(anchor,d.t)+'–'+shortDate(last,d.t)+' 到期  '+ending+' 筆')
+    }
+    if(o.permits||o.cnp)rows.push('按證號去重，列最早到期分段')
+    else rows.push('環評按登記紀錄列出，不設有效期')
    }
-   if(o.permits||o.cnp)rows.push('按證號去重，列最早到期分段')
-   else rows.push('環評按登記紀錄列出，不設有效期')
-  }
-  const titleSize=wide?36:40
-  const splitWide=wide&&qr&&!map&&d.subtitle.length>18&&d.subtitle.includes('·')
-  const title=splitWide?d.subtitle.slice(0,d.subtitle.indexOf('·')).trim():d.subtitle
-  text(title,left,body+titleSize-4,titleSize,ink,760,head,'left',true)
-  let sy=body+titleSize+6
-  if(splitWide){
-   text(d.subtitle.slice(d.subtitle.indexOf('·')+1).trim(),left,sy+25,29,muted,560,head,'left',true)
-   sy+=36
-  }
-  for(const [i,row]of rows.entries()){
-   const s=i?30:37
-   text(row,left,sy+s-5,s,i?muted:sea,i?560:720,head,'left',!i||row.includes('伙')||row.length<=22)
-   sy+=s+6
+   const titleSize=wide?36:40
+   const splitWide=wide&&qr&&!map&&d.subtitle.length>18&&d.subtitle.includes('·')
+   const title=splitWide?d.subtitle.slice(0,d.subtitle.indexOf('·')).trim():d.subtitle
+   text(title,left,body+titleSize-4,titleSize,ink,760,head,'left',true)
+   sy=body+titleSize+6
+   if(splitWide){
+    text(d.subtitle.slice(d.subtitle.indexOf('·')+1).trim(),left,sy+25,29,muted,560,head,'left',true)
+    sy+=36
+   }
+   for(const [i,row]of rows.entries()){
+    const s=i?30:37
+    text(row,left,sy+s-5,s,i?muted:sea,i?560:720,head,'left',!i||row.includes('伙')||row.length<=22)
+    sy+=s+6
+   }
   }
   if(qr){
    const code=qrcode(0,'M');code.addData(url);code.make()
    const n=code.getModuleCount(),step=Math.floor(qsize/(n+8))
    // Whole-pixel modules and at least four quiet modules on all four edges.
    const xc=wide&&map?(left+right)/2:right-qsize/2
-   const yc=wide?(map?foot-qsize/2-81:body+qsize/2):body+(foot-body-40)/2
+   const yc=wide?(map||summary?foot-qsize/2-81:body+qsize/2):body+(foot-body-40)/2
    const a=Math.round(xc-n*step/2),b=Math.round(yc-n*step/2)
    for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))box(a+j*step,b+i*step,step,step,ink)
    text(o.qrLabel||'掃碼查看篩選',xc,yc+qsize/2+25,29,sea,720,qsize,'center',true)
   }
-  if(!map){
+  if(!map&&!summary){
    if(wide&&qr)sy=Math.max(sy,body+qh+12)
    const avail=foot-sy-12,step=Math.min(wide?105:analysis?108:90,avail/4)
    if(!focus.length)text('範圍內沒有符合條件的紀錄',left,sy+45,31,muted,600,span)
@@ -294,7 +319,7 @@ window.Render55=(()=>{
    }
   }
   box(0,foot,W,H-foot,'#f0f5f4')
-  const caveat=dev?'年期為預測，鐵路另列。不計規劃申請線索。':'許可紀錄未必代表施工。環評另列，不設有效期。'
+  const caveat=dev?'年期為預測，鐵路為示意，距離為直線。不計規劃申請線索。':'按證號去重，許可未必代表施工。環評另列，不設有效期。'
   text(caveat+'位置僅供參考，點位可重疊。',40,foot+42,32,ink,700,W-80,'left',true)
   text('資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'

@@ -53,3 +53,10 @@
  #post41 .head55 #quick55{display:inline-block}
  #post41 #commands55{position:static}
 }
+#post41 #pdf58{display:block;padding:10px 0 8px;background:none;border-block:1px solid var(--rim);margin:8px 0;max-height:none;overflow:visible}
+#post41 #pdf58 .pick58{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px}
+#workspace #post41 #pdfMake58,#workspace #post41 #pdfShare58{background:#006b60;color:#fff;border:0;font-weight:650;padding:8px 12px}
+#workspace #post41 #pdf58 small{color:var(--muted);display:block}
+#workspace #post41 #pdf58 #pdfStatus58:empty{display:none}
+#workspace #post41 #pdf58 #pdfCancel58{width:100%}
+#post41 #pdf58 a{min-width:0}
