@@ -67,16 +67,19 @@ def buildings():
         fields=rows.fieldnames
         counts=Counter()
         n=0
+        values=[]
         for row in rows:
             n+=1
+            values.append((row.get('AddressTC'),row.get('Shape'),row.get('YearTC'),row.get('MonthTC')))
             counts.update(k for k,v in row.items() if v and str(v).strip() not in ['-','N.A.','N/A'])
         if not n or len(fields)<4 or len(fields)>180:
             raise ValueError('missing columns')
+        print('DETAIL',code,len(set(v[1]for v in values)),len(set(v[0]for v in values)),Counter(v[1].split('(')[0].strip()[:10]for v in values).most_common(3),sorted({v[2]for v in values})[-3:],fields[:25])
         print('BUILDINGS',code,n,{k:counts[k] for k in fields if k and re.search('date|lot|geom|point|shape|year|month|addr|street|location|district|no$|coord',k,re.I)})
 
 
 if __name__=='__main__':
-    for fn in [transport,buildings]:
+    for fn in [buildings]:
         try:
             fn()
         except Exception as exc:
@@ -90,10 +93,17 @@ db=json.loads(p.DB.read_bytes())
 def archive(method,q,**query):
  assert q in c.read()['apps']
  url='https://app.data.gov.hk/v1/historical-archive/'+method+'?'+urllib.parse.urlencode(dict(url=c.endpoint('apps',q),**query))
- return subprocess.check_output(['curl','--disable','--proto','=https','--proto-redir','=https','-fsSL','--max-time','12','--max-filesize','8000000',url],stderr=subprocess.DEVNULL,timeout=14)
+ body=subprocess.check_output(['curl','--disable','--proto','=https','--proto-redir','=https','-sSL','-w','%{http_code}','--max-time','9','--max-filesize','8000000',url],stderr=subprocess.DEVNULL,timeout=11)
+ if body[-3:]!=b'200':
+  print('QHISTORY',q,method,query,body[-3:],re.sub('[^a-zA-Z0-9 ._-]+',' ',body[:170].decode('utf8','ignore')),flush=True)
+  return b'{"timestamps":[]}'
+ return body[:-3]
 def read(q):
  try:
-  versions=json.loads(archive('list-file-versions',q,start='20210901',end=dt.date.today().strftime('%Y%m%d')))['timestamps']
+  versions=[]
+  yesterday=(dt.date.today()-dt.timedelta(days=1)).strftime('%Y%m%d')
+  for y in range(2021,2027):
+   versions+=json.loads(archive('list-file-versions',q,start=str(y)+'0101',end=min(yesterday,str(y)+'1231')))['timestamps']
   stamps=sorted(set(s for s in versions if re.fullmatch(r'\d{8}-\d{4}',s)))
   print('QHISTORY',q,'versions',len(stamps),stamps[:4],stamps[-4:],flush=True)
   for s in list(dict.fromkeys(stamps[-2:]+stamps[:2]+[v for v in stamps if v<'20230818'][-2:])):
