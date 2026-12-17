@@ -110,9 +110,14 @@ def report(p, button, generated=GENERATED, private=False):
             if action and action.get('/URI'):
                 links.append(str(action['/URI']))
     assert 'NEVER_EXPORT' not in str(links)
-    shared = [decoded(u) for u in links if '#atlas=' in u]
+    atlas = [decoded(u) for u in links if '#atlas=' in u]
+    # A project link may carry only the opaque public record ID. All other
+    # links must remain full share payloads with the original date and radius.
+    projects = [d for d in atlas if 'id' in d]
+    assert all(set(d)=={'id'} and re.fullmatch(r'p-[a-f0-9]{24}', d['id']) for d in projects)
+    shared = [d for d in atlas if 'id' not in d]
     if private:
-        assert not shared and '22.434647' not in str(links) and '114.063414' not in str(links)
+        assert not atlas and '22.434647' not in str(links) and '114.063414' not in str(links)
     else:
         assert shared and all(d['s55'][7]==DAY for d in shared)
     fit(p)

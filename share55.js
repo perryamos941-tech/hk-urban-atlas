@@ -1,4 +1,5 @@
 // Keep the v1 field order. v2 shares both tab selections and appends a work filter.
+// v3 adds a registration-year filter only when needed. v1/v2 decode as all years.
 // Never serialize a UI model or free-text search.
 window.Share55=(()=>{
  'use strict'
@@ -63,6 +64,19 @@ window.Share55=(()=>{
   for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
   return (h>>>0).toString(36)
  }
+ // A registration year is not an approval date, a construction year or an expiry.
+ const eiaYear=r=>Number(/\/(19\d{2}|20\d{2})$/.exec(r.reg||r.id||'')?.[1])||0
+ const ageOK=v=>typeof v==='string'&&/^(?:5|10|19\d{2}|20\d{2})$/.test(v)
+ function eiaScope(age,t){
+  if(!age||age==='all')return '全部登記年份'
+  const end=Number(t.slice(0,4))
+  return age.length===4?age+' 年登記':'近 '+age+' 年（'+(end-Number(age)+1)+'–'+end+'）'
+ }
+ function includeEIA(r,age,t){
+  if(!age||age==='all')return true
+  const yr=eiaYear(r),end=Number(t.slice(0,4))
+  return age.length===4?yr===Number(age):yr>0&&yr<=end&&yr>end-Number(age)
+ }
  function encode(ctx,o,d,latest){
   const [n,y,x,k]=ctx.center,name=Array.from(n).slice(0,38).join('')
   const q=flags.reduce((v,k,i)=>v+(o[k]?1<<i:0),0)
@@ -70,11 +84,14 @@ window.Share55=(()=>{
   const selection=ctx.selection||[],mapFilters=ctx.mapFilters||{}
   const mask=o.workMask===undefined?0:o.workMask
   ok(time>=0&&validMask(mask))
-  const v2=!!(mask||time>5||(dev?time:selection.length||Object.keys(mapFilters).length))
-  const opts=[v2?2:1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,time,
+  const v3=!!(o.eia&&o.age510&&o.age510!=='all')
+  if(v3)ok(ageOK(o.age510))
+  const v2=!!(v3||mask||time>5||(dev?time:selection.length||Object.keys(mapFilters).length))
+  const opts=[v3?3:v2?2:1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,time,
    d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),d.signature||stamp(d),Math.max(0,kinds.indexOf(k))]
   if(dev||v2)opts.push(selection,mapFilters)
   if(v2)opts.push(mask)
+  if(v3)opts.push(o.age510)
   const bytes=new TextEncoder().encode(JSON.stringify({a:[name,y,x],r:ctx.m,s55:opts}))
   return location.href.split(/[?#]/)[0]+'#atlas='+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
  }
@@ -82,10 +99,10 @@ window.Share55=(()=>{
   const a=v.s55
   ok(!v.c&&!v.id&&Array.isArray(v.a)&&v.a.length===3&&radii.includes(v.r)&&Array.isArray(a))
   const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind]=a
-  const v2=version===2,withFilters=dev||v2
+  const v3=version===3,v2=v3||version===2,withFilters=dev||v2
   const selection=withFilters?a[14]:[],mapFilters=withFilters?a[15]:{},workMask=v2?a[16]:0
   const int=(n,up)=>Number.isSafeInteger(n)&&n>=0&&n<=up
-  ok(((version===1&&a.length===(dev?16:14))||(v2&&a.length===17&&validMask(workMask)))&&
+  ok(((version===1&&a.length===(dev?16:14))||(v2&&validMask(workMask)&&(v3?a.length===18&&ageOK(a[17])&&(q&4):a.length===17)))&&
    [dev,wide,latest].every(n=>int(n,1))&&int(layout,layouts.length-1)&&int(q,255)&&
    int(page,100000)&&int(time,v2?times.length-1:5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
   ok((dev||(q&7))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
@@ -97,11 +114,11 @@ window.Share55=(()=>{
    }
    checkMap(mapFilters)
   }
-  const o={time:times[time],layout:layouts[layout],size:wide?'w':'p',workMask}
+  const o={age510:v3?a[17]:'all',time:times[time],layout:layouts[layout],size:wide?'w':'p',workMask}
   flags.forEach((k,i)=>o[k]=!!(q&(1<<i)))
   if(time===5){o.a=x;o.b=y}
   if(latest&&time===5)o.time='now'
   return {dev:!!dev,latest:!!latest,day:latest?currentHK():t,original:t,count,signature,page:latest?0:page,o,kind:kinds[kind],selection,mapFilters,custom:time===5}
  }
- return {encode,decode,apply,filters,stamp}
+ return {encode,decode,apply,filters,stamp,eiaYear,eiaScope,includeEIA}
 })()

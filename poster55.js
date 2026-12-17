@@ -16,7 +16,7 @@ window.Render55=(()=>{
   return {page,pages,capacity,first:n?start+1:0,last:Math.min(start+capacity,n),focus:d.detail.slice(start,start+capacity)}
  }
  function draw(ctx,o,d,network,url){
-  const {center:[name,y,x],m}=ctx,{wide,dev,qr}=o,map=o.layout==='map',analysis=o.layout==='analysis'
+  const {center:[place,y,x],m}=ctx,name=ctx.privateArea?'所選位置':place,{wide,dev,qr}=o,map=o.layout==='map',analysis=o.layout==='analysis'
   const W=wide?1920:1200,H=wide?1080:1500,canvas=document.createElement('canvas')
   canvas.width=W;canvas.height=H
   const c=canvas.getContext('2d')
@@ -52,13 +52,15 @@ window.Render55=(()=>{
   const pg=paginate(ctx,o,d),{focus}=pg,summary=o.layout==='summary'
   const pageName=pg.pages>1?'第 '+(pg.page+1)+' / '+pg.pages+' 組':''
   // Reserve a line for publishers above the three stand-alone licence lines.
-  const top=184,foot=H-177-(d.credits.length-3)*28
+  const pdf=summary&&o.pdfCover===true
+  const top=summary?154:184,foot=pdf?H-15:H-177-(d.credits.length-3)*28
   const mw=wide?(map?1260:analysis||summary?960:1050):W
-  const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?82:112
+  const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?(summary?72:82):112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
   const typeHeight=summary?Summary58.typeBlock(o,d).height:0
+  const workHeight=20+focus.length*(pdf&&d.summary?.total?50:85)+Math.max(qr?365:0,228+typeHeight)
   const mh=wide?foot-top-lh:
-   summary?foot-top-lh-Math.max(qr?444:405,typeHeight+397):
+   summary?foot-top-lh-(dev?(qr?444:405):Math.max(390,workHeight)):
    map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace
   const cx=mw/2,cy=top+mh/2,R=mh/2-35,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
@@ -67,12 +69,13 @@ window.Render55=(()=>{
   const header=summary?d.title.replace(/圖$/,'')+'總覽':d.title
   text('HK URBAN ATLAS   /   '+header+(pageName?' · '+pageName:''),103,57,31,'#c4eee4',700,W-678,'left',true)
   const generated=d.generatedHK?'生成 '+d.generatedHK+' HKT':'基準日 '+d.t
-  text(generated,W-43,58,36,white,700,516,'right',true)
-  const titleY=top-42,range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
+  if(!pdf)text(generated,W-43,58,36,white,700,516,'right',true)
+  else if(!dev&&o.permits&&o.workMask&&window.Work59)text(Work59.text(o.workMask),W-43,58,31,'#c4eee4',700,515,'right')
+  const titleY=top-(summary?28:42),range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
   const metricWidth=summary?440:290
-  setFont(74,820)
+  setFont(summary?64:74,820)
   const nw=Math.min(W-290-metricWidth,c.measureText(name).width)
-  text(name,39,titleY,74,white,820,nw+4)
+  text(name,39,titleY,summary?64:74,white,820,nw+4)
   text(range,67+nw,titleY-1,46,'#c3eee3',650,208,'left',true)
   text(metric,W-43,titleY,summary?59:74,'#8aeacc',820,metricWidth,'right',true)
 
@@ -182,6 +185,35 @@ window.Render55=(()=>{
    }
   }
   if(!network.length)busy.push([0,top,mw/3+30,65])
+  // Reserve the centre name before callouts and street labels. Keep a
+  // readable fallback in dense areas rather than dropping the name.
+  setFont(30,730)
+  const cw=Math.min(310,Math.ceil(c.measureText(name).width)+34),ch=55
+  function centreRect(){
+   let fallback
+   for(const gap of [34,84,142,208]){
+    for(const [dx,dy] of [[0,1],[0,-1],[-1,0],[1,0],[1,1],[-1,1],[1,-1],[-1,-1]]){
+     const l=cx+(dx?dx*(gap+cw/2):0)-cw/2
+     const t=cy+(dy?dy*(gap+ch/2):0)-ch/2
+     const rect=[l-5,t-5,cw+10,ch+10]
+     if(!free(rect))continue
+     const u=cap(cx,l+10,l+cw-10)-cx,v=cap(cy,t+10,t+ch-10)-cy
+     let count=0
+     for(const {pos:[a,b],rec}of spots){
+      if(overlaps(rect,[a-marker,b-marker,2*marker,2*marker]))count++
+      if(!focus.includes(rec))continue
+      // Avoid crossing an emphasized permit with the centre leader.
+      const f=cap(((a-cx)*u+(b-cy)*v)/(u*u+v*v||1),0,1)
+      if(Math.hypot(a-cx-f*u,b-cy-f*v)<23)count+=100
+     }
+     if(!count)return rect
+     if(!fallback||count<fallback.count)fallback={rect,count}
+    }
+   }
+   return fallback?.rect||[cx-cw/2-5,cy+32,cw+10,ch+10]
+  }
+  const centre=centreRect()
+  busy.push(centre)
   if(summary)Summary58.labels({o,d,focus,name,spots,scores,free,busy,top,mw,mh,cx,cy,box,dot,line,text,setFont,c})
   else for(const [i,row] of focus.entries()){
    const members=row.members||[row]
@@ -199,9 +231,12 @@ window.Render55=(()=>{
    }
    // Map-only view has no separate key, so label the feature itself.
    const title=row.k?row.name.split('　')[0]:rec.name
-   const width=Math.min(245,R*.82),height=50
+   const sec=rec.displaySection||rec.sections?.[0]
+   const date=dev?rec.dev510?.range:sec?.start&&sec?.end?sec.start+' 至 '+sec.end:''
+   const width=date?Math.min(327,mw*.28):Math.min(245,R*.82),height=date?82:50
    const left=a<cx?16:mw-width-16
-   for(const dy of [0,-68,68,-136,136,-204,204]){
+   for(const delta of [0,-1,1,-2,2,-3,3]){
+    const dy=(height+18)*delta
     const up=cap(b+dy-height/2,top+10,top+mh-height-10)
     const rect=[left-5,up-4,width+10,height+8]
     if(!free(rect,true))continue
@@ -209,6 +244,7 @@ window.Render55=(()=>{
     line(a,b,end,up+25,6,white);line(a,b,end,up+25,3,rec.c)
     box(left,up,width,height,white,9);box(left,up,7,height,rec.c,3)
     text(title,left+17,up+35,27,ink,720,width-25,'left',!!row.k)
+    if(date)text(date,left+17,up+67,24,ink,620,width-25,'left',true)
     busy.push(rect);break
    }
   }
@@ -230,6 +266,12 @@ window.Render55=(()=>{
     busy.push(rect);labels++;break
    }
   }
+  const cl=centre[0]+5,ct=centre[1]+5
+  const ca=cap(cx,cl+10,cl+cw-10),cb=cap(cy,ct+10,ct+ch-10)
+  line(cx,cy,ca,cb,8,white);line(cx,cy,ca,cb,4,ink)
+  box(cl-2,ct-2,cw+4,ch+4,white,11)
+  box(cl,ct,cw,ch,ink,9)
+  text(name,cl+cw/2,ct+39,30,white,730,cw-22,'center')
   dot(cx,cy,19,white);dot(cx,cy,14,ink);dot(cx,cy,5,white)
   box(20,top+mh-84,R/2+36,69,'#ffffffee',10)
   box(38,top+mh-34,R/2,5,ink)
@@ -250,7 +292,8 @@ window.Render55=(()=>{
     c.save();c.setLineDash([11,5]);line(l+4,t,l+45,t,6,color);c.restore()
     dot(l+25,t,11,color);dot(l+25,t,5,white)
    }else badge(l+25,t,12,color,type)
-   text(label+'  '+n,l+49,t+(dev?12:15),dev?(bands===1?35:30):43,ink,740,a-55,'left',true)
+   const historical=type==='eia'&&d.summary?.eiaLabel
+   text(historical||label+'  '+n,l+49,t+(dev||historical?12:14),dev?(bands===1?35:30):historical?32:39,ink,740,a-55,'left',true)
   }
   if(!legend.length)text('範圍內沒有符合條件的項目',40,ly+lh*.5+11,32,muted)
 
@@ -259,7 +302,7 @@ window.Render55=(()=>{
   const span=right-left-(qr&&!wide?qsize+22:0)
   const head=right-left-(qr&&!(wide&&map)?qsize+22:0)
   let sy
-  if(summary)Summary58.body({o,d,focus,left,body,foot,span,text,box,line})
+  if(summary)Summary58.body({ctx,o,d,focus,left,body,foot,span,text,box,line})
   else{
    const rows=dev?d.stats.slice():[]
    if(!dev){
@@ -293,7 +336,8 @@ window.Render55=(()=>{
    const n=code.getModuleCount(),step=Math.floor(qsize/(n+8))
    // Whole-pixel modules and at least four quiet modules on all four edges.
    const xc=wide&&map?(left+right)/2:right-qsize/2
-   const yc=wide?(map||summary?foot-qsize/2-81:body+qsize/2):
+   const yc=summary&&!dev?foot-qsize/2-44:
+    wide?(map||summary?foot-qsize/2-81:body+qsize/2):
     typeHeight?foot-qsize/2-44:body+(foot-body-40)/2
    const a=Math.round(xc-n*step/2),b=Math.round(yc-n*step/2)
    for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))box(a+j*step,b+i*step,step,step,ink)
@@ -309,25 +353,27 @@ window.Render55=(()=>{
     if(i)line(left,y,left+span,y,1,'#d5e4de')
     badge(left+27,mid,Math.min(24,step*.34),row.c,row.k,i+1)
     const start=left+68
-    if(!dev&&row.k!=='eia'&&!analysis){
-     const [id,kind]=row.name.split('　'),sec=row.sections[0]
-     const day=sec.start>d.t?shortDate(sec.start,d.t)+' 起':shortDate(sec.end,d.t)+' 到期'
-     const idWidth=(span-70)*.37,dayWidth=(span-70)*.33,baseline=mid+size*.37
-     text(kind||'工程',start,baseline,size,ink,750,span-92-idWidth-dayWidth,'left',!kind||kind.length<=8)
-     text(id,left+span-dayWidth-idWidth-6,baseline,size*.93,muted,560,idWidth,'left',true)
-     text(day,left+span,baseline,size,sec.end===d.t?'#a43e0d':sea,740,dayWidth,'right',true)
+    if(!dev&&row.k!=='eia'){
+     const [id,kind]=row.name.split('　'),sec=row.displaySection||row.sections[0]
+     const dates=(row.k==='cnp'?'有效期 ':row.sections.length>1?'分段工期 ':'工期 ')+sec.start+' 至 '+sec.end
+     const baseline=mid-3
+     text(kind||'工程',start,baseline,small?24:32,ink,740,(span-90)*.56)
+     text(id,left+span,baseline,small?23:30,muted,610,(span-90)*.44,'right',true)
+     text(dates,start,mid+(small?22:30),small?23:29,sec.end===d.t?'#a43e0d':sea,690,span-82,'left',true)
     }else{
      text(row.name,start,mid-3,small?24:Math.min(34,size),ink,730,span-79)
      text(row.sub,start,mid+(small?21:29),small?21:26,muted,540,span-79,'left',row.k==='permits'||row.k==='cnp')
     }
    }
   }
+  if(pdf)return canvas
   box(0,foot,W,H-foot,'#f0f5f4')
   const caveat=dev?'年期為預測，鐵路為示意，距離為直線。不計規劃申請線索。':'按證號去重，許可未必代表施工。環評另列，不設有效期。'
   const filter=!dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
   const short=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
   const message=short?'挖掘篩選 · '+short+' ｜ 許可未必代表施工。環評另列，不設有效期。位置僅供參考。':caveat+'位置僅供參考，點位可重疊。'
-  text(message,40,foot+42,32,ink,700,W-80,'left',true)
+  const workNote=(short?'挖掘篩選 · '+short+' ｜ ':'')+'* 街名屬推算，位置僅供參考。直線量至申報範圍或代表點。許可未必代表施工。環評另列。'
+  text(summary&&!dev?workNote:message,40,foot+42,summary&&!dev?27:32,ink,700,W-80,'left',true)
   text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
   d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))

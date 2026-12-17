@@ -6,7 +6,10 @@ const Env=(()=>{
  function save(k,v){try{localStorage.setItem('hk24.'+k,JSON.stringify(v));return true}catch{alertText('未能儲存至此裝置');return false}}
  const cn=r=>!!r.issue,expired=r=>cn(r)&&r.end<today(),days=s=>(Date.parse(s)-Date.parse(today()))/86400000
  function state(r){
-  if(!cn(r))return r.status
+  if(!cn(r)){
+   const y=Share55.eiaYear(r),gap=Number(today().slice(0,4))-y
+   return (!y?'年份待核':(gap>=10?'歷史環評':gap>=5?'過往環評':'環評')+' · '+y+' 年登記')+' · '+r.status
+  }
   return expired(r)?'已到期':r.start>today()?'未生效':days(r.end)<=7?'7 日內到期':'有效期內'
  }
  function fresh(){const d=cache.cnp;return d?.status==='ok'&&days(d.ok)>=-1&&days(d.ok)<=0}
@@ -24,7 +27,7 @@ const Env=(()=>{
   if(zone.value&&zone.value!==r.zone||!inArea(pt(r)))return false
   if(!cn(r)){
    const yr=el('eYear').value
-   return (!yr||r.id.endsWith('/'+yr))&&(el('eOld').checked||r.pid&&!['done','withdrawn','stale'].includes(idx.get(r.pid)?.phase))
+   return Share55.includeEIA(r,yr,today())&&(el('eOld').checked||r.pid&&!['done','withdrawn','stale'].includes(idx.get(r.pid)?.phase))
   }
   if(el('ePile').checked&&!r.kind.includes('打樁'))return false
   switch(el('eTime').value){
@@ -53,7 +56,8 @@ const Env=(()=>{
   if(seq!==serial)return
   lastError=ks.filter((k,i)=>results[i].status==='rejected').map(k=>k.toUpperCase()+' 未能載入，請重試').join(' ')
   if(cache.eia&&!el('eYear').dataset.filled){
-   for(let y of [...new Set(cache.eia.rows.map(r=>r.id.slice(-4)))].sort().reverse())el('eYear').add(new Option(y,y))
+   for(const n of ['5','10'])el('eYear').add(new Option('近 '+n+' 個登記年份',n))
+   for(const y of [...new Set(cache.eia.rows.map(Share55.eiaYear).filter(Boolean))].sort().reverse())el('eYear').add(new Option(y,y))
    el('eYear').dataset.filled='1'
   }
   let history=[]

@@ -4,6 +4,7 @@ Only the build host contacts upstream repositories. Checksums also apply to
 cache hits and preinstalled copies. Never run third-party package scripts.
 """
 import hashlib
+import json
 import shutil
 import subprocess
 import tarfile
@@ -90,6 +91,11 @@ def prepare(site):
     for name in ('report58.js', 'poster.js', 'plus.js', 'atlas.js'):
         chars.update((site / name).read_text(encoding='utf-8'))
 
+    # Street hints in reports come from the same named OSM segments as the map.
+    for tile in site.glob('g40_*.json'):
+        for row in json.loads(tile.read_bytes())['lines']:
+            if row[1] in (3, 4) and row[4]:
+                chars.update(row[4])
     ttc = Path('/usr/share/fonts/opentype/noto') / TTC
     if not valid(ttc, TTC_SHA):
         ttc = obtain(TTC_URL, TTC_SHA)
