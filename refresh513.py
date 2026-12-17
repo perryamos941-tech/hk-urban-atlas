@@ -40,8 +40,8 @@ def run(action, seconds=540):
     queue=rec.due(state,moment)
     delayed=queue-scheduled
     wanted=scheduled | queue
-    # Retry-After is a lower bound, including on normal intervals.
-    waiting={k for k,r in state.items() if r['reason']=='rate_limit' and r['next'] and r['next']>rec.stamp(moment)}
+    # Respect cooldown and Retry-After even on routine runs.
+    waiting={k for k,r in state.items() if r['next'] and r['next']>rec.stamp(moment)}
     wanted-=rec.linked(waiting)
     print('Mode',action,'due',sorted(wanted),'selective retry',sorted(delayed))
     if not wanted:

@@ -22,7 +22,7 @@ FIXTURE = """()=>{
  Object.assign(meta.sources.noise,{status:'fallback',ok,check:checked})
  getAsset=async (...args)=>{
    const d=await original(...args)
-   if(args[0]==='cnp')Object.assign(d,{status:'fallback',ok:'2026-12-16',checked:'2026-12-17'})
+   if(args[0]==='cnp')Object.assign(d,{status:'fallback',ok:'2026-12-16',okAt:'2026-12-17T08:30:00+08:00',checked:'2026-12-17'})
    if(args[0]==='eia')d.status='ok'
    if(args[0]==='health5')d.recovery={sources:{
       cnp:{status:'fallback',ok,checked},
@@ -86,6 +86,22 @@ def test(browser, url):
     check('樓宇')
     p.tap('#work41')
     check('噪音許可證')
+    # A failed attempt or conflicting timestamp must never replace success.
+    assert p.evaluate("""async ()=>{
+       const probe=async src=>{
+        const ctx={center:['test',22.448,114.003],m:500,rows:[],local:async()=>[],
+         load:async k=>k==='cnp'?src:{recovery:{sources:{cnp:{ok:'2026-12-17T08:30:00+08:00'}}}}}
+        const d=await Poster41.collect(ctx,{dev:false,cnp:true,time:'now',asOf:'2026-12-17'},[])
+        return d.sources.join(' ')+d.warnings.join(' ')
+       }
+       const base={status:'fallback',ok:'2026-12-16',checked:'2026-12-17'}
+       const legacy=await probe(base)
+       const restored=await probe({...base,okAt:'2026-12-16T07:19:43Z'})
+       const missing=await probe({...base,ok:''})
+       return legacy.includes('最後成功 2026-12-16')&&!legacy.includes(':')&&
+          restored.includes('最後成功 2026-12-16 15:19')&&
+          !missing.includes('2026-12-17')&&missing.includes('日期待核')
+    }""")
     report('brief')
     report('current')
     report('all')

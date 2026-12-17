@@ -75,7 +75,13 @@ def test(site):
          patch.dict(sys.modules, {'planning':planning}):
         run(set(), [])
         reject(lambda:b.run(only={'bad'}), 'unknown project source')
-        first = run({'ho'}, ['ho', 'los'])
+        # Simulate a slow request. The timestamp belongs to validation, not startup.
+        start = b.rec.now() - b.datetime.timedelta(minutes=20)
+        clocks = [start + b.datetime.timedelta(minutes=i) for i in (0, 6, 7)]
+        with patch.object(b.rec, 'now', side_effect=clocks):
+            first = run({'ho'}, ['ho', 'los'])
+        assert first['meta']['checked'] == b.rec.stamp(clocks[-1])
+        assert all(first['meta']['sources'][k]['ok']==b.rec.stamp(clocks[1]) for k in ('ho','los'))
         assert homes(first)['openSpace']['usage']=='ANCILLARY'
         assert all(exc is None for _, exc in notes)
         assert first['meta']['sources']['los']['count']==1
@@ -98,10 +104,46 @@ def test(site):
         bad = run({'ho'}, ['ho','los'])
         assert homes(first)==homes(bad) and bad['meta']['sources']['ho']['status']=='fallback'
         overrides.pop('losdata')
+        prior_changes = json.loads((site/'changes.json').read_bytes())['months']
+        for fault in ('both-moved', 'older', 'truncated', 'duplicate', 'year', 'missing', 'blank'):
+            overrides.clear()
+            offset = .01 if fault=='both-moved' else 0
+            overrides['hodata'] = sample('hodata', 600, offset)
+            los=json.loads(sample('losdata',offset=offset))
+            props=los['features'][0]['properties']
+            if fault=='older': props['LAST_UPDATE'] -= 86400000
+            if fault=='year': props['COMPLETION_YEAR']='2029-30'
+            if fault=='missing': del props['OS_TYPE']
+            if fault=='truncated': los['properties']={'exceededTransferLimit':True}
+            if fault=='duplicate':
+                props['OBJECTID']=1
+                los['features']*=2
+                overrides['loscount']=b'{"count":2}'
+            overrides['losdata']=b'' if fault=='blank' else journal.dump(los)
+            rejected=run({'los'}, ['ho','los'])
+            assert homes(rejected)==homes(first), fault
+            assert all(rejected['meta']['sources'][k]['status']=='fallback' and
+                       rejected['meta']['sources'][k]['ok']==first['meta']['sources'][k]['ok']
+                       for k in ('ho','los')), fault
+            assert json.loads((site/'changes.json').read_bytes())['months']==prior_changes
+        overrides.clear()
+        overrides['hodata']=sample('hodata',600)
         fixed = run({'los'}, ['ho','los'])
         assert homes(fixed)['flats']==600 and homes(fixed)['pid']==homes(first)['pid']
         assert fixed['meta']['sources']['ha']==second['meta']['sources']['ha']
         assert all(fixed['meta']['sources'][k]['status']=='ok' for k in ('ho','los'))
+        # The same pair count alone must not let an existing project lose
+        # its attribution to a different site within a single quarter.
+        home=homes(fixed)
+        space=next(iter(b.refs('los',{'losdata':sample('losdata'),'loscount':sample('loscount')}).values()))
+        old=[dict(home,pid=str(i),title='測試'+str(i)) for i in range(6)]
+        matched={r['pid']:r for r in old}
+        five={i:dict(space,title=r['title']) for i,r in enumerate(old[:-1])}
+        reject(lambda:b.associate(matched,five,old),'housing link mismatch')
+        moved={**matched,'X':dict(old[-1],pid='X')}
+        moved.pop(old[-1]['pid'])
+        reject(lambda:b.associate(moved,dict(five,extra=dict(space,title=old[-1]['title'])),old),
+               'reassigned housing link')
         assert not planning.mock_calls
         with patch.object(b, 'obtain', side_effect=error):
             reject(lambda:b.run(), 'no valid project source')

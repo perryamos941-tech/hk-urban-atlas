@@ -109,28 +109,41 @@ window.Poster41=(()=>{
   let health={}
   try{health=await ctx.load('health5')}catch{} // old offline snapshots
   const sources=[],periods=[],stale=new Map(),devDates=new Set()
-  const stamp=s=>/^20\d\d-\d\d-\d\d/.test(s)?String(s).slice(0,16).replace('T',' '):''
+  function stamp(s){
+   if(!/^20\d\d-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d))?$/.test(s)||!Number.isFinite(Date.parse(s)))return ''
+   if(s.length===10)return iso(Date.parse(s))===s?s:''
+   return new Date(Date.parse(s)+28800000).toISOString().slice(0,16).replace('T',' ')
+  }
   function add(key,label,source){
-   const saved=health.recovery?.sources?.[key],ok=stamp(source.ok)
+   const saved=health.recovery?.sources?.[key]
+   // Excavation uses checked for the successful read. For CNP and EIA
+   // this is an attempt date, never proof of a successful read.
+   const day=stamp(source.ok||(key==='permits'?source.checked:''))
+   const exact=stamp(source.okAt)
+   const ok=day&&exact.startsWith(day)?exact:day
    const precise=stamp(saved?.ok)
-   const matches=precise&&(!ok||precise.startsWith(ok)||ok.startsWith(precise))
+   const matches=precise&&ok&&(precise.startsWith(ok)||ok.startsWith(precise))
    const last=matches&&precise.length>=ok.length?precise:ok
    if(source.stale||source.status==='fallback'||matches&&saved.status==='fallback'){
     const at=last||'日期待核'
     if(!stale.has(at))stale.set(at,[])
     stale.get(at).push(label)
    }
-   return last.slice(0,10)
+   return last
   }
   if(o.dev){
    const names={ho:'房委會',los:'附屬休憩用地',ha:'房協',bd:'樓宇',noise:'隔音屏障',de:'供地',ce:'基建',rd:'道路',walk:'行人設施',water:'供水',work:'工務',plan:'公共建築規劃'}
    // Include selected sources even in an empty radius. A failed refresh
    // must not turn a missing project into proof of no development.
    const layers=ctx.mapFilters?.l,origins=new Set(ctx.rows.map(r=>r.origin))
-   const subset=origins.size&&(ctx.selection?.[0]&&ctx.selection[0]!=='全部'||ctx.mapFilters?.f)
+   const type=ctx.selection?.[0],when=ctx.selection?.[1]
+   const scope=when==='land'?['de']:type==='交通'?['rd','walk']:type==='房屋'?['ho','ha','bd','de']:
+    type==='私人住宅'?['bd']:['公屋','資助出售','混合或未分類'].includes(type)?['ho','ha']:null
+   const subset=!scope&&origins.size&&(type&&type!=='全部'||ctx.mapFilters?.f)
    for(const [k,label]of Object.entries(names)){
     const src=meta.sources?.[k],key=k==='los'?'ho':k
-    if(!src||(subset?!origins.has(key):layers&&!layers.includes(['plan','work'].includes(k)?'ac':key)))continue
+    if(!src||layers&&!layers.includes(['plan','work'].includes(k)?'ac':key))continue
+    if(scope&&!scope.includes(key)||subset&&!origins.has(key)||when==='eta'&&key==='de')continue
     const last=add(k,label,src)
     if(last)devDates.add(last)
     if(src.period)periods.push(label+'資料期 '+src.period)
@@ -143,7 +156,7 @@ window.Poster41=(()=>{
    }
   }else for(const [k,label,src] of work){
    const last=add(k,label,src)
-   sources.push(label+' '+(last||stamp(src.checked).slice(0,10)||'日期待核'))
+   sources.push(label+' '+(last||'日期待核'))
   }
   if(extra){
    const entries=health.inventory?.lines?.filter(r=>Land511.bits[r.id]&extra.mask)||[]

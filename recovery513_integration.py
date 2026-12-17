@@ -13,7 +13,7 @@ import build, environment, works, extra511, lands, replay
 
 def check():
     origin=Path.cwd()
-    with TemporaryDirectory() as tmp,contextlib.chdir(tmp):
+    with TemporaryDirectory() as tmp,contextlib.chdir(tmp),patch.object(build,'site',Path('site')):
         for f in ('site/projects.json','site/changes.json','site/manifest.json','replay.json',
                   'environment/cnp.json','environment/eia.json','observations.json','extra511.json',
                   'excavations.json','closures.json'):

@@ -17,8 +17,13 @@ def fetch(k):
   require(isinstance(result,dict) and 'error' not in result,'error response')
   return result
  total=get('returnCountOnly=true&f=json','count')['count']
- d=get('outFields=*&outSR=4326&f=geojson','data')
- require(not d.get('exceededTransferLimit') and total==len(d['features'])>0,'partial')
+ fields=('PERMIT_NO,PERMIT_TYPE_CHIN,VALIDITY,ISSUE_ON,SITE_ADDRESS_ENG,SITE_ADDRESS_CHIN,DISTRICT_CHIN'
+         if k=='cnp' else 'Applicatio,EIA_Applic,Title_of_t,Chinese_Ti,Register_N')
+ d=get('outFields='+fields+'&outSR=4326&f=geojson','data')
+ require(type(total) is int and not d.get('exceededTransferLimit') and not (d.get('properties') or {}).get('exceededTransferLimit') and total==len(d['features'])>0,'partial')
+ for feature in d['features']:
+  for name in fields.split(','):
+   if name not in feature['properties']:raise KeyError(name)
  return d['features']
 def text(s):
  v=re.sub(r'(?<!\d)\d{4}[ -]?\d{4}(?!\d)','…',s or '')
@@ -76,12 +81,12 @@ def update(k,features,old,today):
  for i,r in prior.items():
   if i not in seen:seen[i]=dict(r,missing=r.get('missing',False) or r.get('end',today)>=today)
  print(k,'received',len(features),'valid',n,'quarantine',dict(bad))
- return dict(source=IDS[k],credit=CREDIT,terms=TERMS,ok=today,checked=today,received=len(features),bad=dict(bad),status='ok',rows=sorted(seen.values(),key=lambda x:x['id']))
+ return dict(source=IDS[k],baseline=bool(old.get("ok") and old.get("rows")),credit=CREDIT,terms=TERMS,ok=today,checked=today,received=len(features),bad=dict(bad),status='ok',rows=sorted(seen.values(),key=lambda x:x['id']))
 def sync(root=ROOT,get=fetch,today=None,force=False,only=None):
  today=today or dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date().isoformat()
  if only is not None and IDS.keys().isdisjoint(only):return
  root.mkdir(exist_ok=True)
- for k in IDS:
+ for k in ("cnp","eia"):
   if only is not None and k not in only:continue
   p=root/(k+'.json');old=json.loads(p.read_bytes()) if p.exists() else {}
   require(today>=max(old.get('ok',''),old.get('checked','')),'clock')

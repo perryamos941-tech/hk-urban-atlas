@@ -24,7 +24,7 @@ def live():
   try:
    r=json.loads(get('release.json'))
    assert r['commit']==os.environ['GITHUB_SHA'] and r['schema']==4 and r['version']==VERSION
-   for n in ['index.html','start.json','lands.json','extra511.json','notices511.json','atlas.js','plus.js','offline5.js','poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','evidence53.json','plan-points.json','replay.json']+PDF_FILES:
+   for n in ['index.html','start.json','environment.js','environment-meta.json','cnp.json','lands.json','extra511.json','notices511.json','atlas.js','plus.js','offline5.js','poster.js','construction.json','search5.js','health5.json','sources52.json','localities5.json','planning.js','planning.json','evidence53.json','plan-points.json','replay.json']+PDF_FILES:
     assert sha(get(n))==r['files'][n],n
    print('PASS public RC',r['commit']);return
   except Exception:

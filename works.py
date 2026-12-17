@@ -27,7 +27,7 @@ def fetch(i):
    f=Path(cache)/hashlib.sha256(u.encode()).hexdigest()
    if f.exists():return json.loads(f.read_bytes())
   raw=download(u);d=json.loads(raw)
-  require('error' not in d,str(d.get('error'))[:120])
+  require('error' not in d,'service error')
   if cache:f.write_bytes(raw)
   return d
  count=get('returnCountOnly=true&f=json')['count']
@@ -43,7 +43,7 @@ def fetch(i):
   print('layer',i,len(rows),count,flush=True)
  require(len(rows)==count,'changed during sync')
  check=get('returnIdsOnly=true&f=json')
- require(set(check['objectIds'])==ids,'incomplete IDs')
+ require(len(check['objectIds'])==count and set(check['objectIds'])==ids,'incomplete IDs')
  return rows
 def all_layers():
  with ThreadPoolExecutor(3) as pool:return list(pool.map(fetch,range(3)))
@@ -86,7 +86,7 @@ def assemble(layers,old,day):
  require(len(counts)==3 and all(counts),'missing layers')
  require(old.get('checked','')<=day,'clock rollback')
  for n,prev in zip(counts,old.get('counts',[])):require(n>=prev*.8,'unusual count drop')
- groups={};seen=set();perms=defaultdict(set);hist=old.get('history',{})
+ groups={};seen=set();perms=defaultdict(set);hist={k:list(v) for k,v in old.get('history',{}).items()}
  for i,layer in enumerate(layers):
   for row in layer:
    p=row['properties'];num=p['PLAN_ID'];sec=p['SECTION_ID'] or ''

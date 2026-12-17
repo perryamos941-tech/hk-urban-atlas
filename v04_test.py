@@ -29,9 +29,18 @@ relations(pair)
 assert pair[0]['revoked']==b and 'revoked' not in pair[2]
 print('PASS exact cancellation and different unit count')
 from unittest.mock import patch
-for err in (subprocess.CalledProcessError(22,'curl'),subprocess.CalledProcessError(28,'curl'),b'{"error":{"code":429}}',b'{"error":{"code":403}}',b'{"error":{"code":500}}',b'bad'):
- with patch('subprocess.check_output',side_effect=[err,err,b'{"ok":true}'])as mock,patch('time.sleep'):
-  assert request('https://example.org')=={'ok':True} and mock.call_count==3
+# Exercise the actual shared reader, including errors inside a 200 body.
+url='https://portal.csdi.gov.hk/test'
+for fault in ((28,0,b'',0),(0,504,b'',0),(0,200,b'{"error":{"code":500}}',0),(0,200,b'bad',0)):
+ rec.start()
+ with patch.object(rec,'request',side_effect=[fault,(0,200,b'{"ok":true}',0)]) as mock,patch.object(rec.time,'sleep'):
+  assert request(url,'land_sale','ids')=={'ok':True} and mock.call_count==2
+for fault in ((0,403,b'',0),(0,429,b'',60),(0,200,b'{"error":{"code":429}}',0),(0,200,b'{"error":{"code":403}}',0)):
+ rec.start()
+ with patch.object(rec,'request',return_value=fault)as mock,patch.object(rec.time,'sleep'):
+  reject(lambda:request(url,'land_sale','ids'))
+  assert mock.call_count==1
+print('PASS bounded retry on transient errors and no immediate retry on 403 or 429')
 
 # Original Gazette text remains part of the stable identifier. Date keys
 # are derived when building public data, even on fallback snapshots.

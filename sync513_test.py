@@ -27,7 +27,7 @@ def feature(k, number):
     if k == 'cnp':
         d = dict(PERMIT_TYPE_CHIN='一般建築工程', PERMIT_NO=f'GW-T00{number}-26',
                  ISSUE_ON=DAY, VALIDITY=DAY + ' - 2027-01-31', SITE_ADDRESS_CHIN='天水圍',
-                 SITE_ADDRESS_ENG='Tin Shui Wai', PERMITTEE_NAME_ENG='PRIVATE_CANARY')
+                 SITE_ADDRESS_ENG='Tin Shui Wai', DISTRICT_CHIN='元朗區', PERMITTEE_NAME_ENG='PRIVATE_CANARY')
     elif k == 'eia':
         g = dict(type='MultiPoint', coordinates=[POINT['coordinates']])
         d = dict(Applicatio='EIA-1/2025', EIA_Applic='Approved without conditions',

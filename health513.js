@@ -30,6 +30,34 @@ window.Recovery513=(()=>{
   badge.classList.toggle('delayed',!!label)
   badge.title=label?'在「更多」查看資料日期及覆蓋':''
  }
+ // Match the map layer controls, independently of the number visible in the viewport.
+ const opened=new Date(Date.now()+28800000).toISOString().slice(0,16).replace('T',' ')
+ function selected(d,names){
+  const ids=new Set()
+  if(!$('deck0')?.classList.contains('solo56')&&scopeMode!=='planning'){
+   for(const k of enabled){
+    if(k==='ac'){ids.add('work');ids.add('plan')}
+    else ids.add(k)
+    if(k==='ho')ids.add('los')
+   }
+  }
+  for(const [toggle,id] of [['north','north'],['eC','cnp'],['eE','eia'],['xpOn','permits']]){
+   if($(toggle)?.checked)ids.add(id)
+  }
+  if(window.railEntry?.enabled?.())ids.add('rail-news')
+  const mask=window.Land511?.mask()||0
+  for(const [k,bit] of Object.entries(window.Land511?.bits||{}))if(bit&mask)ids.add(k)
+  const time=value=>value?esc(String(value).slice(0,16).replace('T',' ')):'未列明'
+  const rows=[...d.sources,...(d.inventory?.lines||[])].filter(r=>ids.has(r.id))
+  if(!rows.length)return ''
+  const lines=rows.map(r=>{
+   const a=detail(d,r),name=esc(names[r.id]||land[r.id]||cats[r.id]?.[0]||r.id)
+   return {stale:a.stale,html:'<p><b>'+name+'</b>'+(a.stale?' · 沿用上次資料':'')+'<br><small>最後成功 '+time(a.ok)+' · '+(land[r.id]?'紀錄至 ':'資料期 ')+time(r.period)+'</small></p>'}
+  })
+  const prior=lines.filter(x=>x.stale),other=lines.filter(x=>!x.stale)
+  return '<article id="selected513"><b>已選圖層 · 香港時間</b><small>地圖開啟 '+opened+'</small>'+
+   prior.map(x=>x.html).join('')+(other.length?'<details><summary>其他已選圖層（'+other.length+'）</summary>'+other.map(x=>x.html).join('')+'</details>':'')+'</article>'
+ }
  function note(d,names){
   const items=stale(d)
   if(!items.length)return ''
@@ -44,5 +72,5 @@ window.Recovery513=(()=>{
   return '<details id="recovery513"><summary>'+items.length+' 類沿用上次資料<small>查看原因及重試時間</small></summary>'+
    '<small>香港時間 · 上次成功後可能有新紀錄。重試須等候排程，成功後才會更新。</small><ul>'+rows.join('')+'</ul></details>'
  }
- return {load,land,detail,note,data:()=>load().then(d=>d.recovery||{},()=>({}))}
+ return {load,land,detail,note,selected,data:()=>load().then(d=>d.recovery||{},()=>({}))}
 })()

@@ -26,7 +26,7 @@ def main():
     assert all('cron: '+repr(v) in yaml for v in flow.SCHEDULES)
     assert r.linked({'ho','consent_cancel'})==r.SALES|{'ho','los'}
     output=StringIO()
-    with patch.object(r,'now',return_value=t), contextlib.redirect_stdout(output):
+    with patch.object(r,'now',return_value=t), patch.object(r.random,'randint',return_value=0), contextlib.redirect_stdout(output):
         r.start()
         url='https://portal.csdi.gov.hk/test?PRIVATE_CANARY'
         def read():return r.fetch(url,'cnp','page')
@@ -70,6 +70,11 @@ def main():
             bad=deepcopy(s);bad['land_sale']['reason']='example'
             rejected(lambda:r.save(bad))
             assert r.read_state()==s
+        r.start()
+        r.note('cnp',r.FetchError('rate_limit',86400))
+        delayed=r.finish(state,{'cnp'})
+        assert delayed['cnp']['next']==r.stamp(t+timedelta(days=1))
+        assert not r.due(delayed,t+timedelta(hours=12))
         r.start();r.note('ho')
         rejected(lambda:r.finish(state,set()))
     assert 'PRIVATE_CANARY' not in output.getvalue()

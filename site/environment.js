@@ -14,10 +14,20 @@ const Env=(()=>{
  }
  // A stale snapshot can still prove that a permit was observed, but cannot
  // certify that there are no new permits or justify sending an alert.
+ const dateOK=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s
  function verifiedDay(){
   const day=cache.cnp?.ok
-  return /^\d{4}-\d\d-\d\d$/.test(day)&&days(day)<=0&&new Date(day).toISOString().slice(0,10)===day?day:''
+  return dateOK(day)&&day<=today()?day:''
  }
+ const known=r=>r.new===true&&dateOK(r.first)&&r.first<=cache.cnp.ok
+ // First-ever imports cannot prove zero additions. Before the baseline flag,
+ // a verified addition is evidence that a comparison actually took place.
+ function comparable(){
+  const d=cache.cnp
+  return !!verifiedDay()&&Array.isArray(d.rows)&&d.rows.length>0&&(d.baseline??d.rows.some(known))===true
+ }
+ const noComparison=()=>el('eTime').value==='new'&&(!comparable()||days(cache.cnp.ok)<=-7)
+ const unknown='暫未能核實'
  function fresh(){const day=verifiedDay();return !!day&&cache.cnp.status==='ok'&&days(day)>=-1}
  function lastGood(){
   const day=verifiedDay()
@@ -41,9 +51,10 @@ const Env=(()=>{
  }
  function permitCount(n){
   if(fetching59)return '載入中'
+  if(noComparison())return unknown
   if(!cache.cnp||lastError.includes('CNP')||lastError.includes('歷史資料'))return '資料暫缺'
   if(fresh())return n+' 張'
-  return n?'已知 '+n+' 張 · 舊資料':'暫待核實'
+  return n?'已知 '+n+' 張 · 舊資料':unknown
  }
  function totals(n=visible.filter(cn).length){
   return [el('eC').checked?'許可證 '+permitCount(n):'',el('eE').checked?'環評 '+el('eRows').dataset.eia:''].filter(Boolean).join(' · ')||'未開啟環境圖層'
@@ -57,8 +68,7 @@ const Env=(()=>{
   return pending[k]
  }
  const metaKey='environment-meta'
- function isRecent(r){return r.new&&r.first<=verifiedDay()&&days(r.first)>-7&&days(r.first)<=0}
- function match(r){
+ function match(r,canCompare){
   if(zone.value&&zone.value!==r.zone||!inArea(pt(r)))return false
   if(!cn(r)){
    const yr=el('eYear').value
@@ -68,7 +78,7 @@ const Env=(()=>{
   switch(el('eTime').value){
    case 'old':return expired(r)&&(!month||r.end.startsWith(month))
    case 'next':return r.start>today()&&days(r.start)<=7
-   case 'new':return !expired(r)&&isRecent(r)
+   case 'new':return canCompare&&!expired(r)&&known(r)&&days(r.first)>-7
    case '7':case '30':return r.start<=today()&&!expired(r)&&days(r.end)<=Number(el('eTime').value)
    default:return !expired(r)&&r.start<=today()
   }
@@ -76,7 +86,7 @@ const Env=(()=>{
  function health(k){
   const v=cache[k];if(!v)return ''
   const issues=v.bad||{},bad=Object.values(issues).reduce((a,b)=>a+b,0)
-  const stamp=k==='cnp'?lastGood()+(fresh()?'':' · 沿用舊資料，可能尚有更新，新證提醒暫停'):v.ok+' 取得'+(v.status!=='ok'||days(v.ok)<-9?' · 沿用舊資料':'')
+  const stamp=k==='cnp'?lastGood()+(!fresh()?' · 沿用舊資料，可能尚有更新，新證提醒暫停':!comparable()?' · 未有可比較的紀錄，新證提醒暫停':''):v.ok+' 取得'+(v.status!=='ok'||days(v.ok)<-9?' · 沿用舊資料':'')
   return k.toUpperCase()+' · '+stamp+(bad?' · '+bad+' 項待核實':'')+(issues.lateIssue?' · 簽發晚於生效 '+issues.lateIssue:'')+(issues.futureIssue?' · 簽發日未到 '+issues.futureIssue:'')
  }
  async function refresh(){
@@ -86,7 +96,7 @@ const Env=(()=>{
   el('cOptions').hidden=!el('eC').checked;el('eOptions').hidden=!el('eE').checked
   fetching59=!!ks.length
   el('eRows').dataset.cnp=el('eRows').dataset.eia='載入中'
-  if(ks.length)el('eStatus').textContent='載入中…'
+  if(ks.length)el('eRows').textContent=el('eStatus').textContent='載入中…'
   layer?.clearLayers()
   const results=await Promise.allSettled(ks.map(load))
   if(seq!==serial)return
@@ -111,11 +121,13 @@ const Env=(()=>{
   update()
  }
  function showStatus(){
-  el('eStatus').textContent=[lastError,el('eC').checked?health('cnp'):'',el('eE').checked?health('eia'):''].filter(Boolean).join(' ｜ ')
+  const note=el('eC').checked&&el('eTime').value==='new'&&el('eRows').dataset.cnp===unknown?'近 7 日新收錄'+unknown:''
+  el('eStatus').textContent=fetching59?'載入中…':[note,lastError,el('eC').checked?health('cnp'):'',el('eE').checked?health('eia'):''].filter(Boolean).join(' ｜ ')
  }
  function update(){
   if(!layer)return
-  visible=active.filter(match)
+  const canCompare=!noComparison()
+  visible=active.filter(r=>match(r,canCompare))
   if(anchor)visible.sort((a,b)=>dist(a)-dist(b))
   const n=visible.filter(cn).length
   const eia=cache.eia
@@ -151,15 +163,15 @@ const Env=(()=>{
  function bind(){
   pop.querySelectorAll('[data-env]').forEach(b=>b.onclick=()=>open(b.dataset.env))
  }
- function list(rows=visible,title='環境及施工'){
-  const uncertain=(rows===visible?el('eC').checked:rows.some(cn))&&!fresh()
-  const warning=uncertain?'<p>'+esc(health('cnp')||'噪音許可證資料暫缺')+'</p>':''
+ function list(rows=visible,title='環境及施工',notice=''){
+  const uncertain=rows===visible?el('eC').checked&&(!fresh()||noComparison()||fetching59):rows.some(cn)&&!fresh()
+  const warning=(notice?'<p>'+esc(notice)+'</p>':'')+(uncertain?'<p>'+esc(health('cnp')||'噪音許可證資料暫缺')+'</p>':'')
   const count=uncertain?(rows===visible?totals():'已知 '+rows.length+' 筆'):rows.length
   panel(title+' · '+count,warning+'<input id="epFind" aria-label="篩選環境紀錄" placeholder="地址、合約、許可證或環評編號"><div id="epMatches"></div><button id="epMore">顯示更多</button>')
   let limit=35
   function fill(){
    let term=norm(el('epFind').value),a=term?rows.filter(r=>norm([r.id,r.title,r.contract,r.en,r.reg].join(' ')).includes(term)):rows
-   el('epMatches').innerHTML=a.slice(0,limit).map(row).join('')||(uncertain?'<p>現有資料未見符合條件的紀錄，最新情況暫待核實。</p>':'<p>所選範圍及條件沒有紀錄。</p>')
+   el('epMatches').innerHTML=a.slice(0,limit).map(row).join('')||(uncertain?'<p>現有資料未見符合條件的紀錄，最新情況暫未能核實。</p>':'<p>所選範圍及條件沒有紀錄。</p>')
    el('epMore').hidden=a.length<=limit;bind()
   }
   el('epFind').oninput=()=>{limit=35;fill()};el('epMore').onclick=()=>{limit+=35;fill()};fill()
@@ -255,16 +267,23 @@ const Env=(()=>{
   try{
    const d=await load('cnp')
    if(seq!==watchSeq)return
-   if(!fresh()){el('epAlerts').textContent='關注範圍 · 新證提醒暫停，保留未讀紀錄';return}
+   if(!comparable()){el('epAlerts').textContent='關注範圍 · 暫未能核實，暫停提醒並保留未讀紀錄';return}
    const seen=new Set(permitIds('seen'))
-   watch=d.rows.filter(r=>!r.wide&&!expired(r)&&r.new&&r.first<=d.ok&&!seen.has(r.id)&&model.areas.some(a=>dist(r,['',a.y,a.x])<=a.r))
+   watch=d.rows.filter(r=>!r.wide&&!expired(r)&&known(r)&&!seen.has(r.id)&&model.areas.some(a=>dist(r,['',a.y,a.x])<=a.r))
+   if(!fresh()){
+    el('epAlerts').textContent='關注範圍 · 新證提醒暫停，保留'+(watch.length?' '+watch.length+' 張':'')+'未讀紀錄'
+    return
+   }
    el('epAlerts').textContent='關注範圍 · '+watch.length+' 張未讀新證'
    const notified=new Set(permitIds('announced'))
    const added=watch.filter(r=>!notified.has(r.id)&&!announced.has(r.id))
    if(added.length){
     for(const r of added){announced.add(r.id);notified.add(r.id)}
-    save('announced',[...notified].slice(-5000))
-    alertText('關注範圍 · '+added.length+' 張新收錄許可證')
+    // Keep receipts for all active permits, even across large refreshes.
+    const activeIds=new Set(d.rows.filter(r=>!expired(r)).map(r=>r.id))
+    const previous=[...notified].filter(id=>!activeIds.has(id)).slice(-5000)
+    if(save('announced',previous.concat([...notified].filter(id=>activeIds.has(id)))))
+     alertText('關注範圍 · '+added.length+' 張新收錄許可證')
    }
    return true
   }catch{if(seq===watchSeq)el('epAlerts').textContent='關注資料未能載入'}
@@ -295,6 +314,7 @@ const Env=(()=>{
    if(!read('watch',false))return alertText('請先勾選新證提醒')
    if(!await alerts()){
     if(!read('watch',false)||!model.areas.length)return
+    if(watch.length&&!fresh())return list(watch,'關注範圍新證','新證提醒暫停。以下未讀紀錄已保留，待更新後再核實。')
     return panel('新證提醒暫停','<p>'+esc(health('cnp')||'暫時無法取得噪音許可證資料。')+'</p><p>未讀紀錄已保留，待資料更新後再核實。</p>')
    }
    const shownIds=watch.map(r=>r.id)

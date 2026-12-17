@@ -1,7 +1,7 @@
 from tracking import *
-from journal import de_site_id, bind_de_sites, sig
+from journal import de_site_id, merge, sig
 import recovery513 as rec
-import facilities,datetime,subprocess,sys,os
+import csv,io,facilities,datetime,sys,os
 from pathlib import Path
 from shapely.geometry import box,mapping
 from pyproj import Transformer
@@ -26,6 +26,24 @@ def inputs(k):
  if k=='bd':return [p+str(n) for n in range(53,57) for p in ('bd','cnt')]
  if k in ('work','plan'):return ['new'+k]
  return [k+'data',k+'count']
+def total(raw,key):
+ d=json.loads(raw[key]);n=d['count']
+ require(type(n) is int and n>0 and 'error' not in d and not d.get('exceededTransferLimit'),'bad layer count')
+ return n
+
+def feature_rows(k,raw):
+ data=json.loads(raw[k+'data'])
+ rows=data['features']
+ require('error' not in data and not data.get('exceededTransferLimit') and
+         not (data.get('properties') or {}).get('exceededTransferLimit') and
+         isinstance(rows,list) and len(rows)==total(raw,k+'count'),'incomplete layer')
+ # Object IDs are local to one service. They can catch a duplicate page,
+ # but are not foreign keys across the two different Housing Authority feeds.
+ ids=[row.get('id',row['properties'].get('OBJECTID')) for row in rows]
+ if any(i is not None for i in ids):
+  require(None not in ids and len(set(ids))==len(rows),'duplicate or incomplete layer IDs')
+ return rows
+
 def sources(k,raw,old,zones):
  results={}
  if k in ['work','plan']:
@@ -43,9 +61,7 @@ def sources(k,raw,old,zones):
    ds=sorted(set(ds))
    results[pid]=dict(pid=pid,title=t,category='ac',phase='build' if k=='work' else 'plan',url=approved[k]['url'],publisher='建築署',label=code+' · '+p['projectType'],period=p['scheduledProjectCompletion'],start=p['scheduledProjectStart'],g=geom,districts=ds,buildingType=clean(p['buildingType']))
  else:
-  f=json.loads(raw[k+'data']);a=f['features']
-  require(len(a)==json.loads(raw[k+'count'])['count'] and not f.get('exceededTransferLimit'),'incomplete layer')
-  for item in a:
+  for item in feature_rows(k,raw):
    g=json.loads(encode(mapping(shape(item['geometry']))));s=shape(g);p=item['properties'];ds=sorted([n for n,z in zones.items() if z.intersects(s)])
    require(not s.is_empty and ds and box(113.7,22.1,114.6,22.61).covers(s),'bad geometry')
    template=approved[k];url=template['url'];period=units=None;phase='forecast';label='';alias=[]
@@ -89,29 +105,54 @@ def scrub(s):
  require(not re.search(r'@|[A-Za-z]{1,2}\d{6}\([\dAa]\)|(?<!\d)[2356789][0-9]{3}[ -]?\d{4}(?!\d)|<script|javascript:|\.pdf\b|HTTP 403|A/[A-Z]+-[A-Z]+/[0-9]+|PRIVATE_CANARY',s,re.I),'sensitive string')
 from pyproj import Geod
 geo=Geod(ellps='WGS84')
-def associate(homes,spaces):
+def points(geometries):
+ pts=[]
+ for g in geometries:
+  require(g['type'] in ('Point','MultiPoint'),'unexpected housing geometry')
+  pts.extend(g['coordinates'] if g['type']=='MultiPoint' else [g['coordinates']])
+ require(pts,'empty housing geometry')
+ return pts
+
+def separation(geoms,other):
+ return min(geo.inv(*a[:2],*b[:2])[2] for a in points(geoms) for b in points(other))
+
+def associate(homes,spaces,previous=()):
  pairs={};claimed={}
  for lid,x in spaces.items():
   if x['phase']!='plan':continue
   opts=[h for h in homes.values() if not h.get('missing') and h.get('period')==x['year'] and ''.join(h['title'].split())==''.join(x['title'].split())]
   if len(opts)!=1:continue
-  h=opts[0];pts=[pt for g in h['g'] for pt in (g['coordinates'] if g['type']=='MultiPoint' else [g['coordinates']])]
-  d=min(geo.inv(*a,*b)[2] for a in pts for b in x['geo']['coordinates'])
+  h=opts[0]
+  d=separation(h['g'],[x['geo']])
   if d<=100:claimed.setdefault(h['pid'],[]).append((lid,d))
  for pid,cases in claimed.items():
   if len(cases)==1:
    lid,d=cases[0];pairs[pid]={**spaces[lid],'distance':round(d)}
+ # LOS covers only a subset of homes. Unmatched new sites must not get
+ # a facility by proximity alone. An established link that no longer
+ # validates on a continuing home blocks the entire two-source replacement.
+ linked=[r for r in previous if r['origin']=='ho' and 'openSpace' in r and
+         r['phase'] not in ('done','withdrawn','stale')]
+ require(pairs and sum(r['pid'] in pairs for r in linked)>=.8*len(linked),'missing housing links')
+ confirmed={(''.join(homes[pid]['title'].split()),homes[pid]['period']):pid for pid in pairs}
+ for old in linked:
+  pid=old['pid']
+  key=(''.join(old['title'].split()),old['period'])
+  require(confirmed.get(key,pid)==pid,'reassigned housing link')
+  if pid not in homes:continue
+  require(pid in pairs and pairs[pid]['asof']>=old['openSpace']['asof'] and
+          separation(old['g'],homes[pid]['g'])<=100,'housing link mismatch')
  return pairs
 def refs(k,raw):
- rows=json.loads(raw[k+'data'])
- require(not rows.get('exceededTransferLimit') and len(rows['features'])==json.loads(raw[k+'count'])['count']>0,'partial reference data')
  out={}
- for i,f in enumerate(rows['features']):
+ for i,f in enumerate(feature_rows(k,raw)):
   p=f['properties'];g=shape(f['geometry'])
   require(g.is_valid and box(113.7,22.1,114.6,22.61).covers(g),'bad reference')
   if k=='north':
    name=clean(p['Name_Chi']);scrub(name)
-   out[i]=dict(title=name,geo=mapping(g),hectares=round(float(p['Area_ha']),1),url=approved[k]['url'])
+   area=float(p['Area_ha'])
+   require(name and math.isfinite(area) and area>0,'invalid boundary')
+   out[i]=dict(title=name,geo=mapping(g),hectares=round(area,1),url=approved[k]['url'])
   elif p['OS_STATUS']=='Planned':
    require(p['OS_TYPE'] in ('PUBLIC','ANCILLARY'),'unknown type')
    out[i]=dict(phase='plan',year=p['COMPLETION_YEAR'],title=clean(p['BLDG_CHTNM']),geo=mapping(g),usage=p['OS_TYPE'],url=approved[k]['url'],asof=datetime.datetime.fromtimestamp(p['LAST_UPDATE']/1000,datetime.timezone(datetime.timedelta(hours=8))).date().isoformat())
@@ -145,13 +186,13 @@ def run(only=None,allow_verified=False):
  previous=json.loads((site/'projects.json').read_text())
  if allow_verified or only is not None:verify_baseline(previous)
  prior=previous['meta'];prev=[r for r in previous['records'] if r['phase'] not in ('done','withdrawn')]
- day=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
+ day=rec.stamp(rec.now())
  keys=[i for k in approved if k in selected for i in inputs(k)]
  with ThreadPoolExecutor(2) as pool:raw=dict(zip(keys,pool.map(download,keys)))
  records=[];completed={};states={};stats={};latest=prior['latest'];north=[]
- def health(k,ok):
+ def health(k,ok,checked):
   old=prior['sources'].get(k,{})
-  stats[k]=dict(status='ok' if ok else 'fallback',days=120,period=latest if k=='bd' else '',basis='月報' if k=='bd' else '官方資料期',check=day,ok=day if ok else old.get('ok',prior['checked']))
+  stats[k]=dict(status='ok' if ok else 'fallback',days=120,period=latest if k=='bd' else '',basis='月報' if k=='bd' else '官方資料期',check=checked,ok=checked if ok else old.get('ok',''))
  for group in groups():
   if not group:continue
   if selected.isdisjoint(group):
@@ -170,10 +211,10 @@ def run(only=None,allow_verified=False):
     if k=='north':
      north=list(refs('north',raw).values());require(len(north)>=max(1,len(prior['north'])*.8),'north count');continue
     if k=='los':
-     homes={r['pid']:r for r in records if r['origin']=='ho'}
-     paired=associate(homes,refs('los',raw))
-     prior_pairs=sum('openSpace' in r for r in prev if r['origin']=='ho' and r['phase']!='stale')
-     require(len(paired)>=.8*prior_pairs,'housing reference count')
+     # Resolve renames against the same public IDs that save() will write.
+     merge(previous['records'],records[start:],{},{},day,{'ho'})
+     homes={r['pid']:r for r in records[start:] if r['origin']=='ho'}
+     paired=associate(homes,refs('los',raw),prev)
      for pid,v in paired.items():
       r=homes[pid];r['openSpace']={t:v[t] for t in ['usage','url','asof']}
       name='附屬休憩用地' if v['usage']=='ANCILLARY' else '公眾休憩用地'
@@ -182,7 +223,17 @@ def run(only=None,allow_verified=False):
     if k=='bd':
      events={}
      for n in range(53,57):
-      events.update(parse(n,raw['bd'+str(n)].decode('utf8'),json.loads(raw['cnt'+str(n)])['count']))
+      txt=raw['bd'+str(n)].decode('utf8')
+      rows=csv.reader(io.StringIO(txt.lstrip('\ufeff')))
+      header=[c.lower().replace('_','') for c in next(rows)]
+      columns=set(header)
+      required=set('domesticgfaen nondomesticgfaen gmlid yearen monthen longitude latitude addressen buildingtypeen noofblocksen'.split())
+      if n!=53:required.add('noofdomesticunitsen')
+      if required-columns:raise KeyError(sorted(required-columns)[0])
+      index=header.index('gmlid')
+      count=total(raw,'cnt'+str(n))
+      require(len({row[index] for row in rows if row})==count,'incomplete BD identities')
+      events.update(parse(n,txt,count))
      latest=max(e['date'] for e in events.values())
      rows=projects(*join(events,{}),{},zones,latest)
     else:rows=sources(k,raw,{},zones)
@@ -202,7 +253,7 @@ def run(only=None,allow_verified=False):
     print(k,len(records)-before)
    chunk=records[start:]
    # Restore public IDs before validating, fingerprinting or writing the snapshot.
-   if 'de' in group:bind_de_sites(previous['records'],chunk,states)
+   if 'ho' not in group:merge(previous['records'],chunk,completed,states,day,group)
    for r in chunk:scrub(encode({n:v for n,v in r.items() if n not in ('g','url','pid')}))
    prior_active=[r for r in prev if r['origin'] in group and r['phase']!='stale']
    import integrity5
@@ -213,16 +264,22 @@ def run(only=None,allow_verified=False):
    latest=last;states=oldstates;completed=oldcompleted
    records[start:]=[r for r in prev if r['origin'] in group and r['phase']!='stale']
    if 'north' in group:north=prior['north']
-   for k in group:health(k,False);rec.note(k,exc)
+   checked=rec.stamp(rec.now())
+   for k in group:health(k,False,checked);rec.note(k,exc)
   else:
-   for k in group:health(k,True);rec.note(k)
+   checked=rec.stamp(rec.now())
+   for k in group:health(k,True,checked);rec.note(k)
  require(allow_verified or any(v['status']=='ok' for k,v in stats.items() if k not in ('north','los')),'no valid project source')
  require(len({x['pid'] for x in records})==len(records),'duplicate')
+ day=rec.stamp(rec.now())
  for k,src in stats.items():
   if k not in selected:continue
   current=sorted([r for r in records if r['origin']==k],key=lambda r:r['pid'])
   if k=='north':current=north
-  if k=='los':current=sorted([r for r in records if 'openSpace' in r],key=lambda r:r['pid'])
+  if k=='los':
+   current=sorted([r for r in records if 'openSpace' in r],key=lambda r:r['pid'])
+   dates={r['openSpace']['asof'] for r in current}
+   if len(dates)==1:src['period']=dates.pop()
   old=prior['sources'].get(k,{})
   if src['status']=='ok':
    import integrity5

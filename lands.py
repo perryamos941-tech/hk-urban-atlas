@@ -86,6 +86,7 @@ def fetch(k):
   check(not b.get('exceededTransferLimit') and sorted(t['properties']['OBJECTID'] for t in b['features'])==page,'partial page')
   rows+=b['features']
  check(request(q+'returnCountOnly=true&f=json',k,'count')['count']==len(ids),'count')
+ check(sorted(request(q+'returnIdsOnly=true&f=json',k,'ids')['objectIds'])==ids,'incomplete or changing source IDs')
  return batch(k,ids,rows)
 def sync(only=None,path=Path('observations.json'),today=None,get=fetch):
  from ledger import update

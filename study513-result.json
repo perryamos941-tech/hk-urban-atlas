@@ -1,0 +1,76 @@
+{
+  "atlas_received": 2037,
+  "atlas_recent": 49,
+  "atlas_rows": 2014,
+  "day": "2026-12-17",
+  "geojson": {
+    "kept": 2014,
+    "quarantine": {
+      "futureIssue": 2,
+      "lateIssue": 21
+    },
+    "received": 2037,
+    "vs_atlas": {
+      "changed": {
+        "contract": 0,
+        "end": 0,
+        "issue": 0,
+        "kind": 0,
+        "start": 0,
+        "title": 0,
+        "wide": 0
+      },
+      "left_only": 0,
+      "max_m": 0.055598,
+      "moved": 47,
+      "over_1m": 0,
+      "right_only": 0
+    }
+  },
+  "geojson_sha256": "7110b696603983e27930334e29d4778184bc5ba07318a6517acc909cac248a9e",
+  "gml": {
+    "kept": 2014,
+    "quarantine": {
+      "futureIssue": 2,
+      "lateIssue": 21
+    },
+    "received": 2037,
+    "vs_atlas": {
+      "changed": {
+        "contract": 0,
+        "end": 0,
+        "issue": 0,
+        "kind": 0,
+        "start": 0,
+        "title": 0,
+        "wide": 0
+      },
+      "left_only": 0,
+      "max_m": 0.0,
+      "moved": 0,
+      "over_1m": 0,
+      "right_only": 0
+    }
+  },
+  "gml_sha256": "2763da22266d4fdc5f8a1291e8ad016bf78ae28784dc95aad7e31b6a5c9b1d3b",
+  "outside_gml_envelope": 954,
+  "raw_comparison": {
+    "changed": {
+      "DISTRICT_CHIN": 0,
+      "ISSUE_ON": 0,
+      "LAT": 0,
+      "LONG": 0,
+      "PERMIT_NO": 0,
+      "PERMIT_TYPE_CHIN": 0,
+      "SITE_ADDRESS_CHIN": 0,
+      "SITE_ADDRESS_ENG": 0,
+      "VALIDITY": 0
+    },
+    "left_only": 0,
+    "max_m": 0.055598,
+    "moved": 47,
+    "over_1m": 0,
+    "right_only": 0
+  },
+  "same_within_1m": true
+}

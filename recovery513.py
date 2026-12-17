@@ -135,10 +135,19 @@ def fetch(url, source, stage, timeout=40, limit=20000000, fmt='json'):
             start=time.monotonic()
             code,status,raw,delay = request(url,min(budget,timeout),limit)
             why=classify(code,status,raw,fmt)
-            msg=dict(stage=stage,tryNo=attempt,http=status,curl=code,ms=round((time.monotonic()-start)*1000),
+            service=None
+            if fmt=='json' and why in ('rate_limit','service','http') and status==200:
+                try:
+                    number=int(json.loads(raw)['error']['code'])
+                    if 0<number<=999999:service=number
+                except (ValueError,KeyError,TypeError,OverflowError):
+                    pass
+            msg=dict(stage=stage,tryNo=attempt,retry=attempt-1,fmt=fmt,http=status,curl=code,service=service,ms=round((time.monotonic()-start)*1000),
                      bytes=len(raw),reason=why,at=stamp(now()))
             with LOCK:
-                events.setdefault(source,[]).append(msg)
+                series=events.setdefault(source,[])
+                msg['request']=len(series)+1
+                series.append(msg)
                 if why=='rate_limit' or (why=='gateway' and delay):
                     cooldown[parts.hostname]=max(cooldown.get(parts.hostname,now()),now()+timedelta(seconds=delay or 60))
             print('feed',source,json.dumps(msg,separators=(',',':')),flush=True)
@@ -149,6 +158,24 @@ def fetch(url, source, stage, timeout=40, limit=20000000, fmt='json'):
         time.sleep(random.uniform(1.0,3.0))
     raise AssertionError('attempts')
 
+# Missing keys must be field names from the known contracts. Dynamic KeyErrors
+# may contain a record value (e.g. a new status), never print their raw messages.
+_FIELDS = set("""features count objectIds fields name alias type geometry geometryType coordinates
+properties maxRecordCount OBJECTID data result resources id title url listing success state project catalogue TNID StartEffectiveDate projectCode projectTitle
+easting northing projectType scheduledProjectCompletion scheduledProjectStart buildingType URL
+ProjectName Status Traditional_Chinese_Title ProjectCode English_Title CategoryID Project_Title_TC
+PROJECT_TITLE_TC COMPLETION_YEAR ESTIMATED_FLAT_NUMBER DISTRICT_COUNCIL_DISTRICTS_TC HOUSING_TYPE_TC
+Site_tc Site_en Status_tc Estimated_Land_Availability_Year_tc Estimated_Flat_Number_About ProjectType
+PROJECT PROGRESS Name_Chi Area_ha OS_STATUS OS_TYPE BLDG_CHTNM LAST_UPDATE VALIDITY ISSUE_ON
+PERMIT_NO PERMIT_TYPE_CHIN SITE_ADDRESS_ENG SITE_ADDRESS_CHIN Applicatio EIA_Applic Title_of_t
+Chinese_Ti Register_N NAME_TC ADDRESS_TC SEARCH01_TC LPMWORKS_SLOPE_NUM LPMWORKS_LOCATION
+LPMWORKS_C_LOCATION LPMWORKS_D_CBOARD LPMWORKS_CONTRACT LPMWORKS_DATE_START_C LPMWORKS_DATE_COMP_C
+SECTION_ID PLAN_ID REF_ID_1 VERSION Start_Date End_Date XP_Purpose XP_TYPE gmlid yearen monthen
+longitude latitude addressen buildingtypeen noofblocksen domesticgfaen nondomesticgfaen noofdomesticunitsen
+Publication_Date""".split())
+_FIELDS.update(f"NSEARCH{i:02}_TC" for i in range(1, 30))
+_FIELDS.update(['ADDRESS_TC', 'BD_TYPE', 'FeatureID', 'Government_Notice', 'NAME_TC', 'NSEARCH01_TC', 'NSEARCH02_TC', 'NSEARCH03_TC', 'NSEARCH09_TC', 'NSEARCH10_TC', 'NSEARCH11_TC', 'NSEARCH12_TC', 'NSEARCH13_TC', 'NSEARCH14_TC', 'NSEARCH15_TC', 'Project_Title', 'Publication_Date', 'Type', 'items', 'rows'])
+
 def note(source, exc=None):
     if source not in ALL:
         raise ValueError('unknown feed')
@@ -157,7 +184,7 @@ def note(source, exc=None):
     field=''
     if isinstance(exc,KeyError) and exc.args:
         key=str(exc.args[0])
-        if key in ('count','features','properties','objectIds','fields','geometry','type','coordinates','rows','items','maxRecordCount') or key in ('OBJECTID','NAME_TC','ADDRESS_TC','PERMIT_NO','VALIDITY','PERMIT_TYPE_CHIN','ISSUE_ON','PLAN_ID','SEARCH01_TC','NSEARCH01_TC','BD_TYPE','PROJECT_TITLE_TC'):
+        if key in _FIELDS:
             field=key
     when=now()
     hold=getattr(exc,'delay',0) if isinstance(exc,FetchError) else 0
@@ -178,13 +205,13 @@ def seed(when):
     for k,v in loaded('site/projects.json')['meta']['sources'].items():
         remember(k,v['ok'],v['check'],v['status']=='fallback')
     for k,v in loaded('extra511.json')['sources'].items():
-        remember(k,v['ok'],v['checked'],v['status']=='fallback')
+        remember(k,v.get('okAt') or v['ok'],v['checked'],v['status']=='fallback')
     for v in loaded('observations.json').values():
         for k in v['counts']:
-            remember(k,v['checked'],v.get('fallback') or v['checked'],bool(v.get('fallback')))
+            remember(k,v.get('okAt') or v['checked'],v.get('fallback') or v['checked'],bool(v.get('fallback')))
     for k in ENV:
         v=loaded('environment/'+k+'.json')
-        remember(k,v['ok'],v['checked'],v['status']=='fallback')
+        remember(k,v.get('okAt') or v['ok'],v['checked'],v['status']=='fallback')
     for k,f in [('permits','excavations.json'),('closures','closures.json')]:
         t=loaded(f)['checked']
         remember(k,t,t,False)
@@ -254,9 +281,12 @@ def finish(s, retrying):
         if stamp(when)<prev['checked']:
             raise ValueError('clock rollback')
         again=''
-        if why in TRANSIENT and n<MAX_RECOVERIES:
-            wait=max(delay,1800 if not n else 7200)
-            again=stamp(when+timedelta(seconds=wait))
+        if why in TRANSIENT and (n<MAX_RECOVERIES or delay or why=='rate_limit'):
+            wait=max(delay,(1800 if not n else 7200)+random.randint(0,120))
+            after=when+timedelta(seconds=wait)
+            if n>=MAX_RECOVERIES:
+                after=max(after,(when+timedelta(days=1)).replace(hour=0,minute=0,second=0))
+            again=stamp(after)
         fresh[k]=dict(ok=prev['ok'] if why else stamp(when),checked=stamp(when),
                       failures=fails,reason=why,next=again,day=day,retries=n,
                       status='fallback' if why else 'ok')

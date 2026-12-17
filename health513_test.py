@@ -69,11 +69,15 @@ def exercise(browser, root, fault, width):
         p.evaluate("Promise.all([Recovery513.data(),Recovery513.data()])")
         assert p.inner_text('#atlasState') == ('部分沿用舊資料' if fault else 'HK Urban Atlas')
     assert p.evaluate("$('findAtlas').scrollWidth<=$('findAtlas').clientWidth+2")
-    p.evaluate("moreMenu()")
+    p.evaluate("enabled=new Set(['bd']);$('eC').checked=true;moreMenu()")
     assert '已發佈' in p.inner_text('#reloadScope513')
     p.click('#coverage513')
     p.wait_for_selector('#inventory511')
     assert p.locator('#inventory511 a').count() == 9
+    selected = p.text_content('#selected513')
+    assert '屋宇署月報' in selected and '施工噪音許可證' in selected and '隔音屏障' not in selected
+    if fault == 'cnp':
+        assert '沿用上次資料' in selected and '最後成功 2026-12-17 14:25' in selected
     if fault in ('land', 'cnp'):
         assert '1 類' in p.inner_text('#recovery513 summary')
         p.click('#recovery513 summary')
