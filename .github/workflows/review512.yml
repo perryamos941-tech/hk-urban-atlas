@@ -21,13 +21,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python extra511_test.py && python -u extra511.py --strict
-      - uses: actions/upload-artifact@v4
-        with:
-          name: verified-public-observations
-          path: extra511.json
-          retention-days: 1
+      - run: python extra511_test.py
   verify:
-    needs: observations
+    # The reviewed revision includes a validated snapshot. Test it in parallel
+    # with the strict network check, so an outage cannot mask report failures.
     strategy:
       fail-fast: false
       matrix:
@@ -47,9 +44,6 @@ jobs:
           key: atlas-pdf58-v1-${{ hashFiles('pdf_assets58.py', 'subset58.py', 'requirements.txt') }}
       - run: python -m pip install -r requirements.txt playwright pillow zxing-cpp pypdf
       - run: for f in *.js site/*.js; do node --check "$f" || exit 1; done
-      - uses: actions/download-artifact@v4
-        with:
-          name: verified-public-observations
       - if: matrix.suite == 'planning'
         run: python -c 'import planning; planning.refresh({},False)'
       - run: python verify.py && python pack.py && python inventory511_test.py dist && python release04.py && python sources54_test.py --dist dist
