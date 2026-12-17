@@ -1,23 +1,15 @@
-import json,pathlib,subprocess,concurrent.futures
-def req(url):
- return json.loads(subprocess.check_output(['curl','--disable','--retry','1','--max-time','60','--max-filesize','16000000','--proto','=https','-fsS','--compressed',url]))
-d=pathlib.Path('preview')
-d.mkdir(exist_ok=True)
-def run(pair):
- k,r=pair
- u='https://portal.csdi.gov.hk/server/rest/services/common/'+r+'/FeatureServer/0'
- s=req(u+'?f=json')
- fields='OBJECTID,LPMWORKS_SLOPE_NUM,LPMWORKS_LOCATION,LPMWORKS_C_LOCATION,LPMWORKS_D_CBOARD,LPMWORKS_CONTRACT,LPMWORKS_DATE_START_C,LPMWORKS_DATE_COMP_C' if k=='slope' else 'OBJECTID,NAME_TC,ADDRESS_TC,SEARCH01_TC,NSEARCH01_TC,NSEARCH02_TC,NSEARCH03_TC,NSEARCH04_TC'+(',NSEARCH05_TC'if k=='exchange' else '')
- q=u+'/query?where=1%3D1&'
- rows=req(q+'outFields='+fields+'&outSR=4326&f=geojson')
- assert len(rows['features'])==req(q+'returnCountOnly=true&f=json')['count']
- print('CSDI',k,len(rows['features']))
- for name,obj in [(k,rows),(k+'-schema',s)]:
-  obj['credit']='© Hong Kong SAR Government, Lands Department and Civil Engineering and Development Department, via CSDI Portal. https://portal.csdi.gov.hk/csdi-webpage/doc/TNC'
-  (d/(name+'.json')).write_text(json.dumps(obj,ensure_ascii=False))
-with concurrent.futures.ThreadPoolExecutor(3)as pool:list(pool.map(run,[('lease','landsd_rcd_1637225104335_55505'),('exchange','landsd_rcd_1637224372675_83413'),('slope','cedd_rcd_1636520198665_14775')]))
-for id in ('hk-td-tis_22-traffic-notices','hk-td-tis_14-routes-fares-xml','hk-bd-opendata-monthly-digests','tpd-tpb1-planning-applications-under-12a-16-17-17b','tpd-tpb1-digital-planning-data-of-statutory-plans'):
+import re,io,csv,subprocess,xml.etree.ElementTree as ET,collections
+def download(u):
+ return subprocess.check_output(['curl','--disable','--max-time','55','--proto','=https','--max-filesize','90000000','-fsS','--compressed',u])
+for name in ['Notices_on_Public_Transports','Special_Traffic_and_Transport_Arrangement','STOP_BUS','RSTOP_BUS','STOP_GMB']:
  try:
-  for a in req('https://data.gov.hk/tc-data/api/3/action/package_show?id='+id)['result']['resources']:
-   print('CAT',id,a['name'][:48],a['url'][:165])
- except Exception as e:print('CAT skip',id,type(e).__name__)
+  b=download(('https://static.data.gov.hk/td/routes-fares-xml/' if name.isupper() else 'https://www.td.gov.hk/datagovhk_tis/traffic-notices/')+name+'.xml')
+  root=ET.fromstring(b)
+  print('TD511',name,len(b),len(root),root.tag,[(e.tag,(e.text or '')[:22])for e in root[0]][:25])
+ except Exception as e:print('TD511',name,type(e).__name__,str(e)[:80])
+for t in ['11','12','13','14','15','16','17','25']:
+ try:
+  b=download('https://static.data.gov.hk/bd/opendata/monthlydigests/Md'+t+'.csv')
+  rows=list(csv.reader(io.StringIO(b.decode('utf-8-sig',errors='replace'))))
+  print('BD511',t,len(rows),rows[0][:18])
+ except Exception as e:print('BD511',t,type(e).__name__)
