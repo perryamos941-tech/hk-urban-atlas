@@ -69,6 +69,12 @@ with sync_playwright() as pw:
  const t='2026-12-15',f=Poster41.range('7',t).test,g=Poster41.range('end',t).test
  return f({start:t,end:t})&&f({start:'2026-12-21',end:'2027-01-01'})&&!f({start:'2026-12-22',end:'2026-12-23'})&&!f({start:t})&&!g({start:'2026-12-16',end:'2026-12-17'})&&g({start:t,end:'2026-12-22'})
  }""")
+ assert ev('''()=>{
+   const t='2026-12-17',range=k=>Poster41.range(k,t).test
+   const ongoing={start:'2026-12-16',end:t},last={start:'2026-12-24',end:'2026-12-24'}
+   return range('7')(ongoing)&&!range('start7')(ongoing)&&!range('7')(last)&&range('start7')(last)&&
+     range('active')(ongoing)&&range('start0')({start:t,end:t})&&!range('start0')(ongoing)
+ }''')
  for mode,label in [('ok','系統'),('AbortError','取消'),('NotAllowedError','下載'),('no','下載')]:
   ev("""m=>{Object.defineProperties(navigator,{canShare:{configurable:true,value:()=>m!=='no'},share:{configurable:true,value:async({files,text})=>{window.testFile=files[0];window.testCaption=text;if(m!=='ok')throw new DOMException('test',m)}}})}""",mode)
   p.click('#send41')

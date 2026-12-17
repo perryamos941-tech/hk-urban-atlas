@@ -1,5 +1,6 @@
 const Env=(()=>{
  const el=id=>document.getElementById(id),today=()=>currentHK(),byId=new Map(),pending={},cache={},stars=new Set(read('saved',[]))
+ let fetching59=false
  let layer,active=[],visible=[],watch=[],serial=0,month='',lastError='',noticeCount=0
  function read(k,d){try{return JSON.parse(localStorage.getItem('hk24.'+k))??d}catch{return d}}
  function save(k,v){try{localStorage.setItem('hk24.'+k,JSON.stringify(v));return true}catch{alertText('未能儲存至此裝置');return false}}
@@ -44,6 +45,8 @@ const Env=(()=>{
   if(el('eC').checked)ks.push('cnp')
   if(el('eE').checked)ks.push('eia')
   el('cOptions').hidden=!el('eC').checked;el('eOptions').hidden=!el('eE').checked
+  fetching59=!!ks.length
+  el('eRows').dataset.cnp=el('eRows').dataset.eia='載入中'
   if(ks.length)el('eStatus').textContent='載入中…'
   layer?.clearLayers()
   const results=await Promise.allSettled(ks.map(load))
@@ -63,6 +66,7 @@ const Env=(()=>{
   }
   if(seq!==serial)return
   el('eMonth').hidden=el('eTime').value!=='old'||!month
+  fetching59=false
   active=ks.flatMap(k=>cache[k]?.rows||[]).concat(history)
   update()
  }
@@ -71,6 +75,11 @@ const Env=(()=>{
   visible=active.filter(match)
   if(anchor)visible.sort((a,b)=>dist(a)-dist(b))
   const n=visible.filter(cn).length
+  for(const k of ['cnp','eia']){
+   const missing=lastError.includes(k.toUpperCase())||(k==='cnp'&&lastError.includes('歷史資料'))||!cache[k]
+   const stale=!missing&&(cache[k].status!=='ok'||(k==='cnp'?!fresh():days(cache[k].ok)<-9))
+   el('eRows').dataset[k]=fetching59?'載入中':missing?'資料暫缺':(k==='cnp'?n+' 張':visible.length-n+' 份')+(stale?' · 舊資料':'')
+  }
   el('eStatus').textContent=[lastError,el('eC').checked?health('cnp'):'',el('eE').checked?health('eia'):''].filter(Boolean).join(' ｜ ')
   el('eRows').textContent='許可證 '+n+' 張 · 環評 '+(visible.length-n)+' 份 ›'
   el('eRows').hidden=!el('eE').checked&&!el('eC').checked

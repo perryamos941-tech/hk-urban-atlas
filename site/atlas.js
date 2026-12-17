@@ -668,7 +668,8 @@ function around(m){
  }
  updateArea();render()
 }
-function inArea(g){
+function inArea(g){return areaAt59(g,viewBox,radiusM,anchor)}
+function areaAt59(g,viewBox,radiusM,anchor){
  if(!viewBox&&!radiusM)return true
  let c=g.coordinates,center=anchor&&L.latLng(anchor[1],anchor[2])
  const ll=p=>L.latLng(p[1],p[0]),point=p=>viewBox?viewBox.contains(ll(p)):center.distanceTo(ll(p))<=radiusM

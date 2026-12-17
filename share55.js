@@ -1,12 +1,16 @@
-// v1 positional format keeps QR codes compact. Never serialize a UI model or free-text search.
+// Keep the v1 field order. v2 shares both tab selections and appends a work filter.
+// Never serialize a UI model or free-text search.
 window.Share55=(()=>{
  'use strict'
- const layouts=['all','map','analysis','summary'],times=['now','7','30','90','end','custom']
+ const layouts=['all','map','analysis','summary']
+ const times=['now','7','30','90','end','custom','start7','start30','start90','start0','active']
  const flags=['permits','cnp','eia','units','fac','timeline','rail','qr']
  const kinds=['分享位置','行政區','地名','屋苑／地標','建築','屋苑','工廠地標']
  const dates=['','1','3','5','10','known','unknown','7d','30d','90d','eta','land']
  const ids=['timing','precision','duration','days','eventType','from','to','epYear','epFrom','epTo','epHome']
  const ok=b=>{if(!b)throw Error('分享設定無效')}
+ // Eighteen work types in Work59.keys order and one emergency-only flag.
+ const validMask=n=>Number.isSafeInteger(n)&&n>=0&&n<2**19
  function date(t){
   return typeof t==='string'&&/^20\d\d-\d\d-\d\d$/.test(t)&&Number.isFinite(Date.parse(t))&&new Date(t).toISOString().slice(0,10)===t
  }
@@ -52,6 +56,8 @@ window.Share55=(()=>{
   const payload=[d.sources,d.legend,d.stats,d.detail.map(r=>[r.name,r.sub]),d.records.map(r=>[r.name,r.g])]
   if(d.rail&&d.rail.status!=='off')payload.push([d.rail.status,d.rail.missing,d.rail.items.map(r=>[r.id,r.phase,r.year,r.milestone,r.stations.map(s=>s.name)])])
   if(d.records.some(r=>r.sections?.length>1))payload.push(d.records.map(r=>r.sections?.map(s=>[s.start,s.end])))
+  if(d.workMask)payload.push(d.workMask)
+  if(d.records.some(r=>r.tags?.length))payload.push(d.records.map(r=>r.tags))
   const s=JSON.stringify(payload)
   let h=2166136261
   for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)
@@ -60,22 +66,30 @@ window.Share55=(()=>{
  function encode(ctx,o,d,latest){
   const [n,y,x,k]=ctx.center,name=Array.from(n).slice(0,38).join('')
   const q=flags.reduce((v,k,i)=>v+(o[k]?1<<i:0),0)
-  const custom=!o.dev&&o.time==='custom',dev=o.dev?1:0
-  const opts=[1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,dev?0:times.indexOf(o.time),
+  const time=times.indexOf(o.time??'now'),custom=time===5,dev=o.dev?1:0
+  const selection=ctx.selection||[],mapFilters=ctx.mapFilters||{}
+  const mask=o.workMask===undefined?0:o.workMask
+  ok(time>=0&&validMask(mask))
+  const v2=!!(mask||time>5||(dev?time:selection.length||Object.keys(mapFilters).length))
+  const opts=[v2?2:1,dev,layouts.indexOf(o.layout),Number(o.wide),q,latest?0:o.page,time,
    d.t,custom?o.a:'',custom?o.b:'',Number(latest),parseInt(d.metric),d.signature||stamp(d),Math.max(0,kinds.indexOf(k))]
-  if(dev)opts.push(ctx.selection||[],ctx.mapFilters||{})
+  if(dev||v2)opts.push(selection,mapFilters)
+  if(v2)opts.push(mask)
   const bytes=new TextEncoder().encode(JSON.stringify({a:[name,y,x],r:ctx.m,s55:opts}))
   return location.href.split(/[?#]/)[0]+'#atlas='+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_')
  }
  function decode(v){
   const a=v.s55
   ok(!v.c&&!v.id&&Array.isArray(v.a)&&v.a.length===3&&radii.includes(v.r)&&Array.isArray(a))
-  const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind,selection=[],mapFilters={}]=a
+  const [version,dev,layout,wide,q,page,time,t,x,y,latest,count,signature,kind]=a
+  const v2=version===2,withFilters=dev||v2
+  const selection=withFilters?a[14]:[],mapFilters=withFilters?a[15]:{},workMask=v2?a[16]:0
   const int=(n,up)=>Number.isSafeInteger(n)&&n>=0&&n<=up
-  ok(version===1&&a.length===(dev?16:14)&&[dev,wide,latest].every(n=>int(n,1))&&int(layout,layouts.length-1)&&int(q,255)&&
-   int(page,100000)&&int(time,5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
+  ok(((version===1&&a.length===(dev?16:14))||(v2&&a.length===17&&validMask(workMask)))&&
+   [dev,wide,latest].every(n=>int(n,1))&&int(layout,layouts.length-1)&&int(q,255)&&
+   int(page,100000)&&int(time,v2?times.length-1:5)&&int(count,1000000)&&int(kind,kinds.length-1)&&date(t)&&typeof signature==='string'&&/^[0-9a-z]{1,7}$/.test(signature))
   ok((dev||(q&7))&&(time===5?date(x)&&date(y)&&x<=y:x===''&&y===''))
-  if(dev){
+  if(withFilters){
    ok(Array.isArray(selection)&&(selection.length===0||selection.length===4))
    if(selection.length){
     const [category,when,horizon,year]=selection
@@ -83,7 +97,7 @@ window.Share55=(()=>{
    }
    checkMap(mapFilters)
   }
-  const o={time:times[time],layout:layouts[layout],size:wide?'w':'p'}
+  const o={time:times[time],layout:layouts[layout],size:wide?'w':'p',workMask}
   flags.forEach((k,i)=>o[k]=!!(q&(1<<i)))
   if(time===5){o.a=x;o.b=y}
   if(latest&&time===5)o.time='now'

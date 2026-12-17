@@ -51,6 +51,23 @@ with sync_playwright() as pw:
    print('PASS public summary PNG, same filters and full local PDF',len(raw))
    page.click('#back41')
    page.wait_for_selector('#district32')
+   for sel in ('#directPdf59','#share41'):
+    assert page.is_visible(sel)
+   with page.expect_download(timeout=60000) as dl:
+    page.click('#directPdf59')
+   raw=dl.value.path().read_bytes()
+   assert raw.startswith(b'%PDF-') and b'%%EOF' in raw[-120:]
+   assert 'HKT' in page.inner_text('#pdfStatus58')
+   page.click('#work41')
+   page.wait_for_selector('#save41')
+   page.select_option('#workKind59','water')
+   page.click('#radius59 [data-metres="500"]')
+   page.wait_for_selector('#save41',timeout=45000)
+   assert '500 m' in page.input_value('#caption41') and '水管' in page.input_value('#caption41')
+   assert page.evaluate('radiusM===1000&&Work59.keys.length===18')
+   print('PASS public direct PDF, Hong Kong time, water and independent 500 m scope')
+   page.click('#back41')
+   page.wait_for_selector('#district32')
    print('PASS public post cards')
    print('PASS public 1 km',page.inner_text('#district32 .dhead'))
    page.evaluate("pop.close();clearArea();render();true")

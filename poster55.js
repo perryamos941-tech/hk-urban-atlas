@@ -56,15 +56,18 @@ window.Render55=(()=>{
   const mw=wide?(map?1260:analysis||summary?960:1050):W
   const legend=d.legend.slice(),bands=legend.length>4?2:1,lh=bands===1?82:112
   const devSpace=dev?Math.max(0,d.stats.length-1)*27+(bands-1)*20:0
+  const typeHeight=summary?Summary58.typeBlock(o,d).height:0
   const mh=wide?foot-top-lh:
-   summary?foot-top-lh-(qr?444:405):
+   summary?foot-top-lh-Math.max(qr?444:405,typeHeight+397):
    map?(qr?664-(bands-1)*30:809):analysis?450:572-devSpace
   const cx=mw/2,cy=top+mh/2,R=mh/2-35,scale=R/m,[u,v]=grid04(x,y)
   const pt=([a,b])=>{const [i,j]=grid04(a,b);return [cx+(i-u)*scale,cy+(v-j)*scale]}
   box(0,0,W,H,white);box(0,0,W,top,ink)
   for(let i=0;i<3;i++)box(42+i*15,i===1?37:29,12,33,'#83e8c5',3)
-  text('HK URBAN ATLAS   /   '+(summary?d.title.replace(/圖$/,'')+'總覽':d.title),103,57,31,'#c4eee4',700,W-625)
-  text([pageName,d.t].filter(Boolean).join('    ·    '),W-43,56,32,'#def4ec',650,494,'right',true)
+  const header=summary?d.title.replace(/圖$/,'')+'總覽':d.title
+  text('HK URBAN ATLAS   /   '+header+(pageName?' · '+pageName:''),103,57,31,'#c4eee4',700,W-678,'left',true)
+  const generated=d.generatedHK?'生成 '+d.generatedHK+' HKT':'基準日 '+d.t
+  text(generated,W-43,58,36,white,700,516,'right',true)
   const titleY=top-42,range=fmt(m),metric=summary?Summary58.metric(o,d):d.metric
   const metricWidth=summary?440:290
   setFont(74,820)
@@ -290,7 +293,8 @@ window.Render55=(()=>{
    const n=code.getModuleCount(),step=Math.floor(qsize/(n+8))
    // Whole-pixel modules and at least four quiet modules on all four edges.
    const xc=wide&&map?(left+right)/2:right-qsize/2
-   const yc=wide?(map||summary?foot-qsize/2-81:body+qsize/2):body+(foot-body-40)/2
+   const yc=wide?(map||summary?foot-qsize/2-81:body+qsize/2):
+    typeHeight?foot-qsize/2-44:body+(foot-body-40)/2
    const a=Math.round(xc-n*step/2),b=Math.round(yc-n*step/2)
    for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(code.isDark(i,j))box(a+j*step,b+i*step,step,step,ink)
    text(o.qrLabel||'掃碼查看篩選',xc,yc+qsize/2+25,29,sea,720,qsize,'center',true)
@@ -320,8 +324,11 @@ window.Render55=(()=>{
   }
   box(0,foot,W,H-foot,'#f0f5f4')
   const caveat=dev?'年期為預測，鐵路為示意，距離為直線。不計規劃申請線索。':'按證號去重，許可未必代表施工。環評另列，不設有效期。'
-  text(caveat+'位置僅供參考，點位可重疊。',40,foot+42,32,ink,700,W-80,'left',true)
-  text('資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
+  const filter=!dev&&o.permits&&o.workMask&&window.Work59?Work59.text(o.workMask).split('、'):[]
+  const short=filter.length>2?filter[0]+'等 '+filter.length+' 類':filter.join('、')
+  const message=short?'挖掘篩選 · '+short+' ｜ 許可未必代表施工。環評另列，不設有效期。位置僅供參考。':caveat+'位置僅供參考，點位可重疊。'
+  text(message,40,foot+42,32,ink,700,W-80,'left',true)
+  text('篩選基準日 '+d.t+'   ·   資料日期   '+d.sources.join('   /   '),40,foot+78,27,muted,590,W-80,'left',true)
   setFont(22,540);c.fillStyle='#294e49';c.textAlign='left'
   d.credits.forEach((s,i)=>c.fillText(s,40,foot+102+i*28,W-80))
   return canvas

@@ -17,17 +17,39 @@ window.District=(()=>{
   return '<details class="audit32"><summary>本站追蹤紀錄 · '+esc(m.stage)+'</summary><p>首次收錄 '+stamp(m.first_seen)+'<br>最近變更 '+stamp(m.last_changed)+'<br>來源核對 '+stamp(m.last_verified)+'</p><small>由本站開始記錄起計，並非官方首次公布日期。</small></details>'
  }
  let posterTask
- async function poster(rows,filter='',impact=false,selection=[],saved=null){
-  if((privateView||anchor?.[3]==='關注地區')&&!confirm('分享圖會標示附近位置。開啟 QR Code 會包含中心座標，請確認可以分享。'))return
+ async function poster(rows,filter='',impact=false,selection=[],saved=null,directPdf=false){
+  if((privateView||anchor?.[3]==='關注地區')&&!confirm('圖片和 PDF 會顯示附近位置，QR Code 和分享連結會包含中心座標。請確認可以分享。'))return
   const near=!!(anchor&&radiusM),c=map.getCenter(),center=near?anchor.slice():['地圖中心',c.lat,c.lng]
   if(privateView||center[3]==='關注地區')center[0]='所選位置'
   const m=near?radiusM:1000
-  if(!near&&!confirm('未選附近範圍。要以目前地圖中心 1 公里製圖嗎？'))return
+  if(!near&&!confirm('未選附近範圍。將以目前地圖中心 1 公里內全部現行項目製作圖片或 PDF，繼續嗎？'))return
   const privateArea=privateView||center[3]==='關注地區'
   const restricted=!!(near&&(onlyStars||watchFilter||$('days').value==='last'||salesFilter.value))
-  const mapFilters=near?Share55.filters():{}
-  const selected=near?rows.slice():data.filter(r=>!['done','stale','withdrawn'].includes(r.phase)&&inside(r,center[1],center[2],m))
-  panel('一圖分享','<p id="loading41">載入製圖工具…</p>')
+  // Freeze non-spatial choices while the controls still exist. In particular,
+  // shown contains only the original circle and cannot be used to expand it.
+  const allCurrent=!near||!!(saved?.dev&&!selection.length)
+  const mapFilters=allCurrent?{}:Share55.filters()
+  const choices=allCurrent?[]:selection.length?selection.slice():['全部','','',2030]
+  const workMask=saved?(saved.o.workMask??0):(window.Work59?.selected()||0)
+  const pool=allCurrent?data.filter(r=>!['done','stale','withdrawn'].includes(r.phase)):
+   data.filter(r=>r.g.length&&!territoryPlan(r)&&(salesFilter.value||enabled.has(r.category))&&eligible32(r))
+  const ref=saved?.day||currentHK()
+  function nearby(meters){
+   const [,y,x]=center
+   const scoped=pool.filter(r=>r.site&&!allCurrent?areaAt59(r.site,null,meters,center):inside(r,y,x,meters))
+   if(allCurrent)return scoped
+   return selectSummary(sortNearby(scoped,center),choices,ref)
+  }
+  const original=allCurrent?nearby(m):selection.length?rows.slice():sortNearby(rows.slice(),center)
+  const context={
+   center,m,rows:original,filter:allCurrent?'全部現行項目':filter,impact,load,local,roadNames,
+   back:()=>summary(null,selection),saved,selection:choices,mapFilters,restricted,privateArea,workMask,directPdf,
+   async forRadius(meters){
+    if(!radii.includes(meters))throw Error('距離超出支援範圍')
+    return {...context,m:meters,rows:meters===m?original.slice():nearby(meters)}
+   }
+  }
+  panel(directPdf?'一鍵 PDF':'一圖分享','<p id="loading41">載入製圖工具…</p>')
   const el=$('loading41')
   try{
    if(!window.Poster41)await(posterTask??=new Promise((ok,no)=>{
@@ -36,7 +58,7 @@ window.District=(()=>{
     s.integrity='sha256-'+btoa(String.fromCharCode(...hash.match(/../g).map(t=>parseInt(t,16))))
     s.onload=ok;s.onerror=no;document.head.append(s)
    }))
-   if(el?.isConnected&&pop.open)Poster41.open({center,m,rows:selected,filter:near?filter:'全部現行項目',impact,load,local,roadNames,back:()=>summary(),saved,selection:near?selection:[],mapFilters,restricted,privateArea})
+   if(el?.isConnected&&pop.open)Poster41.open(context)
   }catch{posterTask=null;if(el?.isConnected)el.textContent='無法載入製圖工具，請檢查連線並重試。'}
  }
  const catalog=new Map()
@@ -107,20 +129,47 @@ window.District=(()=>{
   return '只計本站收錄的變更，最近核對 '+last+'。'
  }
  function reopen(saved){
+  if(saved.selection.length)return summary(saved)
   if(!saved.dev)return poster(shown,'目前地圖篩選',true,[],saved)
-  if(!saved.selection.length)return poster(data.filter(r=>!['done','stale','withdrawn'].includes(r.phase)&&inside(r,anchor[1],anchor[2],radiusM)),'全部現行項目',false,[],saved)
-  summary(saved)
+  return poster([],'全部現行項目',false,[],saved)
  }
- function summary(saved=null){
+ function sortNearby(rows,at,distances=new Map()){
+  for(const r of rows)distances.set(r,distance(r,at[1],at[2]))
+  return rows.sort((a,b)=>Number(PlanEntry.months(a)>=36)-Number(PlanEntry.months(b)>=36)||distances.get(a)-distances.get(b))
+ }
+ function changesSince(r,n,today){
+  return eventsFor(r).filter(e=>{const d=today-Date.parse(e[0].slice(0,10));return d>=0&&d<n*86400000})
+ }
+ // Shared predicate for the live summary and every re-scoped report.
+ function selectSummary(rows,[category,t,horizon,end],ref){
+  const y=Number(ref.slice(0,4)),today=Date.parse(ref),days=t.endsWith('d')?parseInt(t):0
+  const selected=rows.filter(r=>{
+   if(!groups[category](r))return false
+   if(t==='land'||t==='eta')return !!r.period&&((r.origin==='de')===(t==='land'))
+   if(days)return changesSince(r,days,today).length
+   if(!horizon&&(!t||t==='known'||t==='unknown'))return !t||!!r.period===(t==='known')
+   const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
+   if(!m)return false
+   const last=m[2]?2000+Number(m[2]):+m[1]
+   if(horizon)return horizon==='until'?last<=end:+m[1]<=end&&end<=last
+   return last>=y&&+m[1]<=y+Number(t)
+  })
+  if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
+  return selected
+ }
+ function summary(saved=null,preserved=[]){
   if(!saved?.o)saved=null
   const rows=shown.slice(),at=anchor&&radiusM?anchor:null
-  const distances=new Map(at?rows.map(r=>[r,distance(r,at[1],at[2])]):[])
-  if(at)rows.sort((a,b)=>Number(PlanEntry.months(a)>=36)-Number(PlanEntry.months(b)>=36)||distances.get(a)-distances.get(b))
+  const distances=new Map()
+  if(at)sortNearby(rows,at,distances)
   const known=rows.filter(r=>r.period).length,fac=rows.filter(groups['民生']).length
-  const ref=saved?.day||currentHK(),y=Number(ref.slice(0,4)),today=Date.parse(ref)
-  const rolling=(r,n)=>eventsFor(r).filter(e=>{const d=today-Date.parse(e[0].slice(0,10));return d>=0&&d<n*86400000})
+  const ref=saved?.day||currentHK(),today=Date.parse(ref)
+  const rolling=(r,n)=>changesSince(r,n,today)
   const label=title()
-  panel('地區發展摘要','<div id="district32"><div class="dhead"><strong>'+esc(label)+'</strong><small>依目前地圖篩選 · '+esc(day)+'</small><div class="dnums">'+
+  const distances59=at?'<div class="distRadius59" role="group" aria-label="附近半徑">'+[500,1000,3000,5000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join('')+'</div>':''
+  panel('地區發展摘要','<div id="district32"><div class="dhead"><strong>'+esc(label)+'</strong><small>依目前地圖篩選 · '+esc(day)+'</small>'+distances59+
+   '<div class="distActions59"><button id="share41">一圖分享</button><button id="directPdf59">一鍵 PDF</button></div>'+
+   '<small id="distHint59">'+(at?'PDF 包括工程及發展總覽與清單。':'匯出以地圖中心 1 km 內全部現行項目為準。')+'</small><div class="dnums">'+
    [[rows.length,'發展項目'],[fac,'涉及設施'],[known,'有發展期'],[rows.length-known,'日期未明']].map(([n,t])=>'<button><b>'+n+'</b>'+t+'</button>').join('')+'</div></div>'+
    '<small>項目可涉及多種用途。按記錄位置計算，供地不等於落成。鐵路及許可證另列。社群施工圖形不計入總數。</small>'+
    '<div class="fpSteps">'+['規劃','獲批','施工'].map(k=>'<button data-step="'+k+'" aria-pressed="false">'+k+' · '+rows.filter(groups[k]).length+'</button>').join('')+'</div>'+
@@ -134,37 +183,34 @@ window.District=(()=>{
   if(at)PlanEntry.go('hint',plans,at[1],at[2],radiusM)
   const old=rows.filter(r=>PlanEntry.months(r)>=24).length
   if(old)plans.insertAdjacentHTML('afterend','<small class="age5">'+old+' 項樓宇紀錄至少兩年未更新 · 只反映最後確認階段</small>')
-  host.querySelector('.dhead').insertAdjacentHTML('afterend','<button class="entry41" id="share41">一圖分享　<span>發展 ／ 工程影響　›</span></button>')
   const supply=rows.filter(r=>r.period&&r.origin==='de').length
-  host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button></div><small id="coverage52">'+esc(coverageNote(today))+'</small>'+housing(rows)+'<div class="dlinks">'+(at?[500,1000,3000,5000].map(v=>'<button data-radius="'+v+'" aria-pressed="'+(radiusM===v)+'">'+fmt(v)+'</button>').join(''):'')+'<button id="land04">土地與預售</button></div>')
+  host.querySelector('.dhead').insertAdjacentHTML('afterend','<div class="dlinks"><button id="completion04">預計落成 '+(known-supply)+'</button><button id="supply04">供地 '+supply+'</button><button id="recent04">近 30 日變更 '+rows.filter(r=>rolling(r,30).length).length+'</button><button id="land04">土地與預售</button></div><small id="coverage52">'+esc(coverageNote(today))+'</small>'+housing(rows))
   $('land04').onclick=()=>LandView.open(!!at||!!viewBox)
-  host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{around(+b.dataset.radius);summary()})
+  host.querySelectorAll('[data-radius]').forEach(b=>b.onclick=()=>{
+   const m=+b.dataset.radius
+   if(radiusM===m)return
+   const state=selection59()
+   around(m);summary(null,state)
+   pop.querySelector('[data-radius][aria-pressed="true"]')?.focus({preventScroll:true})
+  })
   $('sum32').insertAdjacentHTML('beforebegin','<details id="future04"><summary>預計進度與歷史比較</summary><div class="future04"><select id="horizon04" aria-label="時間模式">'+[['','一般篩選'],['year','指定年份'],['until','截至該年']].map(([k,t])=>opt(k,t)).join('')+'</select><input type="number" id="year04" aria-label="自訂年份" min="2000" max="2100" value="2030" list="years04"><datalist id="years04">'+[2026,2028,2030,2035,2040].map(n=>'<option value="'+n+'">').join('')+'</datalist></div><small>跨年按可能涵蓋列出，累計按期末。未知年份另列，通車資料見鐵路卡。</small><p>本站變更紀錄由 '+esc(journal.baseline?.slice(0,10)||'未列明日期')+' 起。選日期比較當日及現時範圍。</p><div class="future04"><input aria-label="歷史日期" id="asof04" type="date" max="'+meta.checked.slice(0,10)+'" value="'+meta.checked.slice(0,10)+'"><button id="compare04">比較歷史</button></div><div id="diff04"></div></details>')
   const cls=$('class32'),time=$('time32'),list=$('sum32')
   for(const b of host.querySelectorAll('[data-step]'))b.onclick=()=>{
    cls.value=cls.value===b.dataset.step?'全部':b.dataset.step
    time.value='';$('horizon04').value='';fill();list.scrollIntoView({block:'nearest'})
   }
+  const selection59=()=>[cls.value,time.value,$('horizon04').value,Math.min(2100,Math.max(2000,Math.round(+$('year04').value||2030)))]
   function fill(limit=40){
    for(const b of host.querySelectorAll('[data-step]'))b.setAttribute('aria-pressed',cls.value===b.dataset.step)
    if(time.value)$('horizon04').value=''
-   const t=time.value,days=t.endsWith('d')?parseInt(t):0
-   const selected=rows.filter(r=>{
-    if(!groups[cls.value](r))return false
-    if(t==='land'||t==='eta')return !!r.period&&((r.origin==='de')===(t==='land'))
-    if($('horizon04').value){
-     const end=+$('year04').value,m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
-     if(!m)return false
-     const last=m[2]?2000+Number(m[2]):+m[1]
-     return $('horizon04').value==='until'?last<=end:+m[1]<=end&&end<=last
-    }
-    if(days)return rolling(r,days).length
-    if(!t||t==='known'||t==='unknown')return !t||!!r.period===(t==='known')
-    const m=/^(20\d\d)(?:-(\d\d))?$/.exec(r.period||'')
-    return m&&+(m[2]?'20'+m[2]:m[1])>=y&&+m[1]<=y+Number(t)
-   })
-   $('share41').onclick=()=>poster(selected,[cls.value==='全部'?'':cls.value,t?time.selectedOptions[0].textContent:'',$('horizon04').value?$('horizon04').selectedOptions[0].textContent+$('year04').value:''].filter(Boolean).join(' · ')||'目前地圖篩選',false,[cls.value,t,$('horizon04').value,Math.min(2100,Math.max(2000,Math.round(+$('year04').value||2030)))],saved)
-   if(+t)selected.sort((a,b)=>String(a.period).localeCompare(String(b.period)))
+   const state=selection59(),[category,t,horizon,end]=state,days=t.endsWith('d')?parseInt(t):0
+   const selected=selectSummary(rows,state,ref)
+   const title=[category==='全部'?'':category,t?time.selectedOptions[0].textContent:'',horizon?$('horizon04').selectedOptions[0].textContent+end:''].filter(Boolean).join(' · ')
+   if(at&&title)$('distHint59').textContent=title+' · '+selected.length+' 項發展，另列工程。'
+   else if(at)$('distHint59').textContent='PDF 包括工程及發展總覽與清單。'
+   const openReport=direct=>poster(selected,title||'目前地圖篩選',!!saved&&!saved.dev,state,saved,direct)
+   $('share41').onclick=()=>openReport(false)
+   $('directPdf59').onclick=()=>openReport(true)
    const labels=$('horizon04').value?'<p>預計落成 '+selected.filter(v=>v.origin!=='de').length+' · 供地 '+selected.filter(v=>v.origin==='de').length+' · 年期待定 '+rows.filter(v=>groups[cls.value](v)&&!v.period).length+'</p>':''
    list.innerHTML=labels+(cls.value==='獲批'?'<small>包括圖則獲批、獲准施工及規劃獲批。獲批不代表已動工。</small>':cls.value==='規劃'?'<small>包括規劃、預測及審議中的項目，方案可能更改。</small>':'')+'<h3 aria-live="polite">'+selected.length+' 項'+(days?' · 本站觀測紀錄':'')+'</h3>'+(days?'<small>新收錄指本站首次發現。只計目前範圍及篩選內的發展項目。</small>':'')+
     selected.slice(0,limit).map((r,i)=>'<button class="drow" data-j="'+i+'"><b>'+esc(r.title)+'</b><small>'+esc((at?Math.round(distances.get(r))+' 米 · ':'')+stageName(r)+' · '+period(r))+'</small>'+(days?rolling(r,days).map(e=>'<small>'+esc(e[0].slice(0,10)+' '+describe(e))+'</small>').join(''):'')+'</button>').join('')+(selected.length>limit?'<button id="more32">更多項目 ↓</button>':'')
@@ -197,8 +243,8 @@ window.District=(()=>{
    $('watch32').onclick=()=>editArea()
    $('works32').onclick=()=>surround(at,radiusM)
   }
-  if(saved){
-   const [c,w,h,year]=saved.selection
+  if(saved||preserved.length){
+   const [c,w,h,year]=saved?.selection||preserved
    if(!Object.hasOwn(groups,c)){alertText('分享分類已更新，請重新選擇');saved=null}
    else{cls.value=c;time.value=w;$('horizon04').value=h;$('year04').value=year}
   }
@@ -211,7 +257,7 @@ window.District=(()=>{
  }
  const roadNames={surface:'路面重鋪',water:'水管',cable:'電纜及管道',drain:'排水及污水',light:'街燈及街道設施',walk:'行人路',road:'道路維修',cover:'井蓋',lift:'升降機',trial:'試坑',utility:'公用設施',gas:'燃氣',power:'供電',pipe:'管道',restore:'修復工程',slope:'斜坡',survey:'土地勘查',other:'挖掘工程'}
  function label(n,r){
-  const kind=n==='permits'?roadNames[r.cat]||'掘路':n==='cnp'?r.kind||'噪音許可證':'環評'
+  const kind=n==='permits'?[...new Set((r.sections||[r]).map(s=>Work59.label(s)))].join('、'):n==='cnp'?r.kind||'噪音許可證':'環評'
   return kind+' · '+(r.title||r.en||r.zone||'內容待核')
  }
  async function jump(n,id){
@@ -258,9 +304,11 @@ window.District=(()=>{
  }
  async function surroundings(el,y,x,m){
   const names=['cnp','permits','eia']
-  const values=await Promise.allSettled(names.map(n=>local(n,y,x,m)))
+  const mask=Work59.selected(),day=currentHK()
+  const rule=r=>r.start<=day&&r.end>=day&&Work59.match(r,mask)
+  const values=await Promise.allSettled(names.map(n=>local(n,y,x,m,n==='permits'?rule:null)))
   if(!el.isConnected)return
-  el.innerHTML='<small>只計有效期內的許可證，未必正在施工。挖掘按分段圖形去重，環評按代表點。</small>'
+  el.innerHTML='<small>只計有效期內的許可證，未必正在施工。挖掘按證號去重，環評另列。'+(mask?'挖掘篩選 · '+esc(Work59.text(mask)):'')+'</small>'
   values.forEach((v,i)=>section(el,names[i],v.value))
  }
  function surround(a,m){
